@@ -153,6 +153,9 @@ export function ritmo(c) {
   const tolerancia = Math.max(0.5 / prog.total, 0.01);
   res.status = diff > tolerancia ? 'adiantado' : diff < -tolerancia ? 'atrasado' : 'ritmo';
   if (res.diffAssuntos === 0) res.status = 'ritmo';
+  // Sem nenhum assunto concluído não dá para dizer que está "no ritmo" (nem adiantado):
+  // enquanto ainda não estiver atrasado, fica como "começando".
+  if (prog.concluidos === 0 && res.status !== 'atrasado') res.status = 'inicio';
 
   const restantes = prog.total - prog.concluidos;
   const semanas = Math.max(res.diasMeta, 1) / 7;

@@ -139,7 +139,9 @@ function App() {
 
 applyTheme();
 restoreSession();
-render(html`<${App} />`, document.getElementById('app'));
+const raiz = document.getElementById('app');
+raiz.textContent = ''; // remove o "Carregando…" do index.html (o Preact não o apaga quando o 1º render é vazio)
+render(html`<${App} />`, raiz);
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

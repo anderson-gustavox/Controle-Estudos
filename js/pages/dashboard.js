@@ -20,6 +20,7 @@ export function StatusRitmo({ r, compacto = false }) {
   const txt = {
     adiantado: [`Adiantado`, `você está ${plural(r.diffAssuntos, 'assunto', 'assuntos')} à frente`],
     ritmo: ['No ritmo', 'continue assim'],
+    inicio: ['Começando', 'conclua o primeiro assunto para medir seu ritmo'],
     atrasado: ['Atrasado', `você está ${plural(r.diffAssuntos, 'assunto', 'assuntos')} atrás`],
   }[r.status];
   return html`<div class="ritmo">
@@ -89,6 +90,7 @@ export function Dashboard({ concurso }) {
     </section>`}
 
     <div class="grade-dash">
+      <div class="coluna-dash">
       <section class="card card-proximo">
         <h2 class="card-titulo">${ciclo && modoCiclo(ciclo) === 'livre' ? 'Escolha a matéria' : 'Próximo bloco'}</h2>
         ${ciclo && modoCiclo(ciclo) === 'livre'
@@ -116,6 +118,17 @@ export function Dashboard({ concurso }) {
             <button class="btn btn-primario" onClick=${() => navigate(`/c/${cid}/ciclo`)}><${Icon} name="refresh" /> ${ultimo ? 'Iniciar próximo ciclo' : 'Montar ciclo'}</button>`}
       </section>
 
+      <section class="card card-horas">
+        <h2 class="card-titulo">Horas líquidas</h2>
+        <div class="kpis">
+          <div class="kpi"><span class="kpi-valor">${fmtHM(hs.hoje)}</span><span class="kpi-label">hoje</span></div>
+          <div class="kpi"><span class="kpi-valor">${fmtHM(hs.semana)}</span><span class="kpi-label">nesta semana</span></div>
+          <div class="kpi"><span class="kpi-valor"><${Icon} name="flame" size=${20} cls=${seq ? 'txt-primaria' : ''} /> ${seq}</span><span class="kpi-label">${seq === 1 ? 'dia seguido' : 'dias seguidos'}</span></div>
+          <div class="kpi"><span class="kpi-valor">${fmtHM(totalSegundos(cid), { short: true })}</span><span class="kpi-label">total · ${plural(ciclosCompletos, 'ciclo', 'ciclos')}</span></div>
+        </div>
+      </section>
+      </div>
+      <div class="coluna-dash">
       <section class="card card-ciclo-mini">
         <h2 class="card-titulo">Ciclo atual</h2>
         ${ciclo
@@ -137,22 +150,7 @@ export function Dashboard({ concurso }) {
           : html`<p class="texto-suave">Nenhum ciclo em andamento.</p>`}
       </section>
 
-      <section class="card card-ritmo">
-        <h2 class="card-titulo">Edital <span class="texto-suave">· ${r.concluidos}/${r.total} assuntos</span></h2>
-        <${StatusRitmo} r=${r} />
-      </section>
-
-      <section class="card">
-        <h2 class="card-titulo">Horas líquidas</h2>
-        <div class="kpis">
-          <div class="kpi"><span class="kpi-valor">${fmtHM(hs.hoje)}</span><span class="kpi-label">hoje</span></div>
-          <div class="kpi"><span class="kpi-valor">${fmtHM(hs.semana)}</span><span class="kpi-label">nesta semana</span></div>
-          <div class="kpi"><span class="kpi-valor"><${Icon} name="flame" size=${20} cls=${seq ? 'txt-primaria' : ''} /> ${seq}</span><span class="kpi-label">${seq === 1 ? 'dia seguido' : 'dias seguidos'}</span></div>
-          <div class="kpi"><span class="kpi-valor">${fmtHM(totalSegundos(cid), { short: true })}</span><span class="kpi-label">total · ${plural(ciclosCompletos, 'ciclo', 'ciclos')}</span></div>
-        </div>
-      </section>
-
-      <section class="card">
+      <section class="card card-questoes">
         <h2 class="card-titulo">Questões</h2>
         ${qs.geral.feitas
           ? html`<div class="kpis">
@@ -170,6 +168,12 @@ export function Dashboard({ concurso }) {
           : html`<p class="texto-suave">Nenhuma questão registrada ainda.</p>`}
         <button class="btn btn-link" onClick=${() => navigate(`/c/${cid}/questoes`)}>Lançar questões <${Icon} name="arrowRight" size=${14} /></button>
       </section>
+      </div>
+      <div class="coluna-dash">
+      <section class="card card-ritmo">
+        <h2 class="card-titulo">Edital <span class="texto-suave">· ${r.concluidos}/${r.total} assuntos</span></h2>
+        <${StatusRitmo} r=${r} />
+      </section>
 
       <section class="card card-infos">
         <h2 class="card-titulo">Informações do edital</h2>
@@ -185,6 +189,7 @@ export function Dashboard({ concurso }) {
         </dl>
         <button class="btn btn-link" onClick=${() => navigate(`/c/${cid}/meta`)}>Dados do concurso e meta <${Icon} name="arrowRight" size=${14} /></button>
       </section>
+      </div>
     </div>
   </main>`;
 }

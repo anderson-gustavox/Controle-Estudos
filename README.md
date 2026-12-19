@@ -11,7 +11,7 @@ Aplicação web (responsiva e instalável como PWA) para quem estuda para concur
 ## Rodar
 
 ```bash
-python -m http.server 5173
+python servidor.py
 ```
 
 Abra http://localhost:5173 (no Windows, basta `iniciar.bat`). Detalhes em [COMO_RODAR.md](COMO_RODAR.md). A especificação completa está em [README.txt](README.txt).

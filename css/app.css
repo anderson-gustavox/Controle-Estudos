@@ -681,3 +681,20 @@ textarea { resize: vertical; }
   .sessao-controles .btn-redondo { width: 50px; height: 50px; }
   .sessao-controles .btn-grande { min-width: 0; }
 }
+
+/* Início: três colunas independentes (sem buracos entre cards de alturas diferentes) */
+.coluna-dash { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; }
+@media (max-width: 1020px) {
+  .coluna-dash { display: contents; }
+  .grade-dash .card-proximo { order: 1; }
+  .grade-dash .card-ciclo-mini { order: 2; }
+  .grade-dash .card-ritmo { order: 3; }
+  .grade-dash .card-horas { order: 4; }
+  .grade-dash .card-questoes { order: 5; }
+  .grade-dash .card-infos { order: 6; }
+}
+
+/* Ritmo: ainda sem assunto concluído */
+.ritmo-inicio { background: var(--card-2); color: var(--texto-suave); border: 1px solid var(--borda); }
+.ritmo-inicio b { color: var(--texto); }
+.ritmo-inicio .ritmo-ponto { background: var(--texto-fraco); }

@@ -239,6 +239,16 @@ t('ritmo: atrasado / adiantado', () => {
   r = S.ritmo(S.getConcurso(conc.id));
   eq(r.status, 'adiantado');
 });
+t('ritmo: sem nada concluído no início = começando (não "no ritmo")', () => {
+  const c2 = A.criarConcurso({ nome: 'Zerado' });
+  aplicarImportacao(c2.id, previa, 'adicionar');
+  const hoje = todayISO();
+  A.salvarConcurso(c2.id, { dataInicio: hoje, dataMetaZerar: addDaysISO(hoje, 54) });
+  eq(S.ritmo(S.getConcurso(c2.id)).status, 'inicio');
+  A.salvarConcurso(c2.id, { dataInicio: addDaysISO(hoje, -20) });
+  eq(S.ritmo(S.getConcurso(c2.id)).status, 'atrasado');
+  A.excluirConcurso(c2.id);
+});
 t('fechar ciclo ao concluir todos os blocos', () => {
   const c = S.cicloAtual(conc.id);
   for (const b of c.blocos) if (b.status !== 'feito') A.alternarBloco(c.id, b.id);

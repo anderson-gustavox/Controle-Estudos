@@ -5,7 +5,7 @@ App web estático (HTML + CSS + JavaScript em módulos), sem etapa de build.
 ## Iniciar
 
 - **Windows:** dê dois cliques em `iniciar.bat`. Ele abre http://localhost:5173 no navegador (precisa do Python instalado).
-- **Qualquer sistema:** `python -m http.server 5173` nesta pasta e abra http://localhost:5173.
+- **Qualquer sistema:** `python servidor.py` nesta pasta e abra http://localhost:5173.
 
 O app precisa ser aberto por `http://localhost` (não por `file://`): módulos JS, contas (criptografia da senha) e o PWA só funcionam assim.
 
@@ -36,3 +36,4 @@ Com o servidor rodando, abra http://localhost:5173/tests/test.html: são testes 
 | `js/pages/*` | Telas: login, concursos, início, edital, ciclo, questões, estatísticas, meta |
 | `vendor/` | Preact + htm e SheetJS (incluídos localmente) |
 | `sw.js`, `manifest.webmanifest`, `icons/` | PWA / offline |
+| `servidor.py`, `iniciar.bat` | Servidor local (sem cache, para sempre carregar a versão nova) |
