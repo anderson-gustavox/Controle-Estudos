@@ -302,6 +302,14 @@ export function SessaoOverlay() {
     } catch {}
   }
 
+  function cancelar() {
+    if (!confirm('Cancelar esta sessão? O tempo não será registrado em lugar nenhum.')) return;
+    descartarSessao();
+    setUi({ finalizar: false, sessaoMinimizada: false });
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    toast('Sessão cancelada. Nada foi registrado.');
+  }
+
   const progresso = Math.min(1, seg / s.alvoSeg);
   const acabou = resta <= 0;
   const noLimite = !!s.limiteSeg && seg >= s.limiteSeg;
@@ -339,6 +347,9 @@ export function SessaoOverlay() {
     </div>`}
 
     <div class="sessao-controles">
+      <button class="btn btn-redondo btn-cancelar" onClick=${cancelar} title="Cancelar sessão (não registra o tempo)" aria-label="Cancelar sessão">
+        <${Icon} name="x" size=${22} />
+      </button>
       <button class="btn btn-redondo" onClick=${() => adicionarTempo(5)} disabled=${!podeAdicionar}
         title=${podeAdicionar ? 'Adicionar 5 minutos' : 'Limite da matéria no ciclo atingido'}><span>+5</span></button>
       ${pausado

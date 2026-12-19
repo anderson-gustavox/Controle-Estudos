@@ -290,6 +290,7 @@ t('render: Sessão (relógio)', () => {
   render(null, palco);
   render(html`<${SessaoOverlay} />`, palco);
   ok(palco.textContent.includes('Estudando'), 'sem relógio');
+  ok(palco.querySelector('[aria-label="Cancelar sessão"]'), 'sem botão cancelar');
   ui.finalizar = true;
   render(null, palco);
   render(html`<${SessaoOverlay} />`, palco);
