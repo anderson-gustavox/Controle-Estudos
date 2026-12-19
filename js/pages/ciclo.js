@@ -1,0 +1,366 @@
+import { html, useState } from '../../vendor/preact-htm.js';
+import { setUi } from '../store.js';
+import { salvarCiclo, encerrarCiclo, alternarBloco, definirModoCiclo } from '../actions.js';
+import {
+  disciplinasDe, ciclosDe, cicloAtual, ultimoCiclo, cicloProgresso, proximoBloco, corDisciplina, nomeDisciplina,
+  totalSegundos, sessoesDe, assuntosDe, proximoAssunto, labelAssunto, materiasDoCiclo, modoCiclo,
+} from '../selectors.js';
+import { gerarCiclo, pesosSugeridos, distribuirHoras, contarBlocos, PESO_MAX } from '../cycle.js';
+import { Donut } from '../charts.js';
+import { Icon, Empty, navigate, toast, ProgressBar, Field } from '../ui.js';
+import { fmtHM, fmtPct, fmtNum, fmtDate, tsToISO, plural, clamp } from '../utils.js';
+
+/* -------------------------------- Wizard -------------------------------- */
+
+function Pips({ valor, onChange, cor }) {
+  return html`<div class="pips" role="slider" aria-valuemin="0" aria-valuemax=${PESO_MAX} aria-valuenow=${valor} tabindex="0"
+    onKeyDown=${(e) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') onChange(clamp(valor + 1, 0, PESO_MAX));
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') onChange(clamp(valor - 1, 0, PESO_MAX));
+    }}>
+    ${Array.from({ length: PESO_MAX }, (_, i) => html`<button type="button" class="pip ${i < valor ? 'on' : ''}" tabindex="-1"
+      style=${i < valor ? { background: cor } : null} aria-label=${`Peso ${i + 1}`}
+      onClick=${() => onChange(valor === i + 1 ? i : i + 1)}></button>`)}
+  </div>`;
+}
+
+function CicloWizard({ concurso, base, substituir, onClose }) {
+  const cid = concurso.id;
+  const discs = disciplinasDe(cid);
+  const sugeridos = pesosSugeridos(discs);
+  const pesosIniciais = {};
+  for (const d of discs) {
+    const anterior = base?.disciplinas.find((x) => x.disciplinaId === d.id);
+    pesosIniciais[d.id] = base ? (anterior ? anterior.peso : sugeridos[d.id]) : sugeridos[d.id];
+  }
+  const [horasDia, setHorasDia] = useState(base?.horasDia ?? 3);
+  const [dias, setDias] = useState(base?.diasSemana ?? 6);
+  const [totalManual, setTotalManual] = useState(base && base.horasTotal !== base.horasDia * base.diasSemana ? base.horasTotal : null);
+  const [duracao, setDuracao] = useState(base?.duracaoBlocoMin ?? 50);
+  const [pesos, setPesos] = useState(pesosIniciais);
+  const [prioriza, setPrioriza] = useState(base?.priorizaIncidencia ?? true);
+  const [passo, setPasso] = useState(1);
+
+  const sugerido = Math.round(Number(horasDia) * Number(dias) * 10) / 10;
+  const horasTotal = totalManual ?? sugerido;
+  const horas = distribuirHoras(pesos, Number(horasTotal) || 0);
+  const blocos = contarBlocos(horas, Number(duracao) || 50);
+  const totalBlocos = Object.values(blocos).reduce((a, b) => a + b, 0);
+  const horasReais = (totalBlocos * (Number(duracao) || 0)) / 60;
+  const ativos = discs.filter((d) => pesos[d.id] > 0);
+  const numero = substituir ? substituir.numero : (ultimoCiclo(cid)?.numero ?? 0) + 1;
+
+  const valido = horasDia > 0 && dias > 0 && horasTotal > 0 && duracao >= 5 && ativos.length > 0;
+
+  function gerar() {
+    if (!valido) return toast('Revise as configurações: horas, dias, duração e ao menos uma disciplina com peso.', 'erro');
+    if (substituir && !confirm('Reconfigurar o ciclo atual recria os blocos e zera o progresso dos blocos deste ciclo (as horas continuam no histórico de sessões). Continuar?')) return;
+    const ciclo = gerarCiclo({
+      concursoId: cid, numero, horasDia: Number(horasDia), diasSemana: Number(dias), horasTotal: Number(horasTotal),
+      duracaoBlocoMin: Number(duracao), priorizaIncidencia: prioriza, pesos, ordem: discs.map((d) => d.id), modo: base?.modo,
+    });
+    salvarCiclo(ciclo, { substituirId: substituir?.id });
+    toast(`Ciclo ${numero} criado com ${plural(ciclo.blocos.length, 'bloco', 'blocos')}.`);
+    onClose?.();
+  }
+
+  const preview = html`<div class="wizard-preview">
+    <${Donut} size=${200} thickness=${24} slices=${ativos.map((d) => ({
+      key: d.id, value: blocos[d.id] * duracao, filled: 1, color: corDisciplina(d.id), label: `${d.nome}: ${fmtHM(blocos[d.id] * duracao * 60)}`,
+    }))}>
+      <span class="rosca-pct">${fmtNum(horasReais, horasReais % 1 ? 1 : 0)}h</span>
+      <span class="texto-suave pequeno">${plural(totalBlocos, 'bloco', 'blocos')}</span>
+    <//>
+    ${Math.abs(horasReais - horasTotal) >= 0.05 && horasTotal > 0 && html`<p class="texto-suave pequeno centro">
+      Arredondado para blocos inteiros de ${duracao} min (meta: ${fmtNum(horasTotal, 1)}h).
+    </p>`}
+  </div>`;
+
+  return html`<section class="card wizard">
+    <header class="wizard-topo">
+      <div>
+        <p class="sobretitulo">${substituir ? `Reconfigurar ciclo ${numero}` : `Montar ciclo ${numero}`}</p>
+        <h2 class="card-titulo">${['', 'Sua rotina', 'Peso das disciplinas', 'Revisar e gerar'][passo]}</h2>
+      </div>
+      <div class="wizard-passos">${[1, 2, 3].map((p) => html`<button class="wizard-passo ${p === passo ? 'ativo' : p < passo ? 'feito' : ''}" onClick=${() => setPasso(p)}>${p}</button>`)}</div>
+      ${onClose && html`<button class="btn-icone" onClick=${onClose} aria-label="Fechar"><${Icon} name="x" /></button>`}
+    </header>
+
+    ${passo === 1 && html`<div class="wizard-corpo">
+      <div class="grade-form">
+        <${Field} label="1. Horas líquidas por dia">
+          <div class="stepper">
+            <button type="button" class="btn-icone" onClick=${() => setHorasDia(Math.max(0.5, Number(horasDia) - 0.5))}><${Icon} name="minus" /></button>
+            <input type="number" min="0.5" max="16" step="0.5" value=${horasDia} onInput=${(e) => setHorasDia(e.target.value)} />
+            <button type="button" class="btn-icone" onClick=${() => setHorasDia(Math.min(16, Number(horasDia) + 0.5))}><${Icon} name="plus" /></button>
+          </div>
+        <//>
+        <${Field} label="2. Dias de estudo por semana">
+          <div class="chips">${[1, 2, 3, 4, 5, 6, 7].map((n) => html`<button type="button" class="chip ${Number(dias) === n ? 'ativo' : ''}" onClick=${() => setDias(n)}>${n}</button>`)}</div>
+        <//>
+      </div>
+      <div class="destaque-calculo">
+        <div>
+          <span class="sobretitulo">3. Tamanho do ciclo</span>
+          <p><b>${fmtNum(horasDia, 1)}h</b> × <b>${dias} dias</b> = <b class="txt-primaria">${fmtNum(sugerido, 1)}h líquidas por semana</b></p>
+          <p class="texto-suave pequeno">Sugerimos esse total como tamanho do ciclo. Você estuda o próximo bloco em qualquer dia; quando terminar todos, o ciclo fecha.</p>
+        </div>
+        <${Field} label="Horas do ciclo">
+          <input type="number" min="1" step="0.5" class="input-curto" value=${horasTotal}
+            onInput=${(e) => setTotalManual(e.target.value === '' ? null : Number(e.target.value))} />
+        <//>
+      </div>
+      <${Field} label="4. Duração de cada bloco (min)">
+        <div class="chips">
+          ${[30, 50, 60, 90, 120].map((m) => html`<button type="button" class="chip ${Number(duracao) === m ? 'ativo' : ''}" onClick=${() => setDuracao(m)}>${m}</button>`)}
+          <input type="number" min="5" max="240" class="input-curto" value=${duracao} onInput=${(e) => setDuracao(e.target.value)} />
+        </div>
+      <//>
+      <div class="wizard-rodape"><span class="espaco"></span><button class="btn btn-primario" onClick=${() => setPasso(2)}>Próximo: pesos <${Icon} name="arrowRight" /></button></div>
+    </div>`}
+
+    ${passo === 2 && html`<div class="wizard-corpo wizard-pesos">
+      <div>
+        <p class="texto-suave">Dê mais blocos para o que cai mais e para onde você tem mais dificuldade. Clique nos bloquinhos ou use − / +. Peso zero tira a disciplina do ciclo.</p>
+        <div class="pesos">
+          ${discs.map((d) => html`<div class="peso-linha ${pesos[d.id] ? '' : 'inativa'}" key=${d.id}>
+            <span class="peso-nome"><span class="ponto-cor" style=${{ background: corDisciplina(d.id) }}></span>${d.nome}
+              ${d.qtdQuestoes && html`<small class="texto-suave"> · ${d.qtdQuestoes}q${d.peso ? ` × ${d.peso}` : ''}</small>`}</span>
+            <div class="peso-controle">
+              <button type="button" class="btn-icone btn-icone-p" onClick=${() => setPesos({ ...pesos, [d.id]: clamp(pesos[d.id] - 1, 0, PESO_MAX) })} aria-label="Menos peso"><${Icon} name="minus" size=${16} /></button>
+              <${Pips} valor=${pesos[d.id]} cor=${corDisciplina(d.id)} onChange=${(v) => setPesos({ ...pesos, [d.id]: v })} />
+              <button type="button" class="btn-icone btn-icone-p" onClick=${() => setPesos({ ...pesos, [d.id]: clamp(pesos[d.id] + 1, 0, PESO_MAX) })} aria-label="Mais peso"><${Icon} name="plus" size=${16} /></button>
+            </div>
+            <span class="peso-horas">${pesos[d.id] ? html`<b>${fmtHM(blocos[d.id] * duracao * 60)}</b><small class="texto-suave">${plural(blocos[d.id], 'bloco', 'blocos')}</small>` : html`<small class="texto-suave">fora do ciclo</small>`}</span>
+          </div>`)}
+        </div>
+        <div class="linha-acoes">
+          <button class="btn btn-link" onClick=${() => setPesos(sugeridos)}><${Icon} name="refresh" size=${15} /> Usar sugestão do edital</button>
+          <button class="btn btn-link" onClick=${() => setPesos(Object.fromEntries(discs.map((d) => [d.id, 5])))}>Pesos iguais</button>
+        </div>
+      </div>
+      ${preview}
+      <div class="wizard-rodape span-total">
+        <button class="btn" onClick=${() => setPasso(1)}><${Icon} name="chevronLeft" /> Voltar</button>
+        <span class="espaco"></span>
+        <button class="btn btn-primario" onClick=${() => setPasso(3)}>Próximo <${Icon} name="arrowRight" /></button>
+      </div>
+    </div>`}
+
+    ${passo === 3 && html`<div class="wizard-corpo wizard-pesos">
+      <div>
+        <dl class="lista-dados">
+          <div><dt>Rotina</dt><dd>${fmtNum(horasDia, 1)}h/dia · ${dias} dias/semana</dd></div>
+          <div><dt>Ciclo</dt><dd>${fmtNum(horasReais, 1)}h em ${plural(totalBlocos, 'bloco', 'blocos')} de ${duracao} min</dd></div>
+          <div><dt>Disciplinas</dt><dd>${ativos.length} de ${discs.length}</dd></div>
+          <div><dt>Duração estimada</dt><dd>~${fmtNum(Math.ceil(horasReais / horasDia))} dias de estudo</dd></div>
+        </dl>
+        <label class="check check-card">
+          <input type="checkbox" checked=${prioriza} onChange=${(e) => setPrioriza(e.target.checked)} />
+          <span><b>Priorizar incidência</b><br /><small class="texto-suave">Sugerir primeiro os assuntos de incidência Alta, depois Média, depois Baixa (dentro de cada disciplina).</small></span>
+        </label>
+        <p class="texto-suave pequeno">Os blocos são intercalados para não repetir a mesma disciplina em sequência.</p>
+      </div>
+      ${preview}
+      <div class="wizard-rodape span-total">
+        <button class="btn" onClick=${() => setPasso(2)}><${Icon} name="chevronLeft" /> Voltar</button>
+        <span class="espaco"></span>
+        <button class="btn btn-primario" disabled=${!valido} onClick=${gerar}><${Icon} name="check" /> ${substituir ? 'Recriar ciclo' : 'Gerar ciclo'}</button>
+      </div>
+    </div>`}
+  </section>`;
+}
+
+/* ----------------------------- Ciclo atual ----------------------------- */
+
+function CicloAtualView({ concurso, ciclo, onReconfigurar }) {
+  const prog = cicloProgresso(ciclo);
+  const prox = proximoBloco(ciclo);
+  const livre = modoCiclo(ciclo) === 'livre';
+  const sugestao = prox && proximoAssunto(prox.disciplinaId, ciclo.priorizaIncidencia);
+
+  return html`<div class="ciclo-grid">
+    <section class="card ciclo-resumo">
+      <div class="ciclo-rosca">
+        <${Donut} size=${240} thickness=${28} title="Progresso do ciclo por disciplina" slices=${ciclo.disciplinas.map((d) => {
+          const p = prog.porDisc[d.disciplinaId];
+          return {
+            key: d.disciplinaId, value: p?.total || 0, filled: p ? p.feito / p.total : 0, color: corDisciplina(d.disciplinaId),
+            label: `${nomeDisciplina(d.disciplinaId)}: ${fmtHM(p?.feito || 0)} de ${fmtHM(p?.total || 0)}`,
+          };
+        })}>
+          <span class="rosca-pct">${fmtPct(prog.pct)}</span>
+          <span class="texto-suave pequeno">do ciclo ${ciclo.numero}</span>
+        <//>
+      </div>
+      <div class="ciclo-numeros">
+        <div class="kpis">
+          <div class="kpi"><span class="kpi-valor">${fmtHM(prog.feito)}</span><span class="kpi-label">estudadas</span></div>
+          <div class="kpi"><span class="kpi-valor">${fmtHM(prog.total)}</span><span class="kpi-label">total do ciclo</span></div>
+          <div class="kpi"><span class="kpi-valor">${fmtHM(prog.restante)}</span><span class="kpi-label">restantes</span></div>
+        </div>
+        <${ProgressBar} value=${prog.pct} alto label="Progresso do ciclo" />
+        <p class="texto-suave pequeno">${prog.blocosFeitos} de ${prog.blocosTotal} blocos · iniciado em ${fmtDate(tsToISO(ciclo.iniciadoEm))}</p>
+        <div class="seletor-modo" role="radiogroup" aria-label="Como seguir o ciclo">
+          <button role="radio" aria-checked=${!livre} class=${!livre ? 'ativo' : ''} onClick=${() => definirModoCiclo(ciclo.id, 'sequencial')}>
+            <${Icon} name="list" size=${15} /> Ordem sugerida
+          </button>
+          <button role="radio" aria-checked=${livre} class=${livre ? 'ativo' : ''} onClick=${() => definirModoCiclo(ciclo.id, 'livre')}>
+            <${Icon} name="grip" size=${15} /> Escolha livre
+          </button>
+        </div>
+        ${livre && html`<div class="proximo-compacto escolha-livre-aviso">
+          <div>
+            <span class="sobretitulo">Escolha livre</span>
+            <p class="texto-suave pequeno">Estude a matéria que quiser, na ordem que quiser. Cada uma tem um tempo máximo neste ciclo: ao atingir, o app avisa para passar para outra.</p>
+          </div>
+          <button class="btn btn-primario" onClick=${() => setUi({ iniciar: {} })}><${Icon} name="play" /> Escolher matéria</button>
+        </div>`}
+        ${!livre && prox && html`<div class="proximo proximo-compacto" style=${{ '--cor': corDisciplina(prox.disciplinaId) }}>
+          <span class="proximo-faixa"></span>
+          <div>
+            <span class="sobretitulo">Próximo bloco · ${prox.posicao + 1}</span>
+            <h3 class="proximo-nome">${nomeDisciplina(prox.disciplinaId)}</h3>
+            <p class="texto-suave pequeno">${sugestao ? labelAssunto(sugestao) : 'Revisão / questões'} · ${prox.duracaoMin} min</p>
+          </div>
+          <button class="btn btn-primario" onClick=${() => setUi({ iniciar: { blocoId: prox.id } })}><${Icon} name="play" /> Iniciar</button>
+        </div>`}
+        <div class="linha-acoes">
+          <button class="btn btn-pequeno" onClick=${onReconfigurar}><${Icon} name="settings" size=${15} /> Reconfigurar ciclo</button>
+          <button class="btn btn-pequeno" onClick=${() => {
+            if (confirm(`Encerrar o ciclo ${ciclo.numero} agora (com ${fmtPct(prog.pct)} feito) e partir para o próximo?`)) encerrarCiclo(ciclo.id);
+          }}><${Icon} name="check" size=${15} /> Encerrar ciclo</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-titulo">Matérias no ciclo <span class="texto-suave">· tempo máximo por matéria</span></h2>
+      <table class="tabela tabela-materias">
+        <thead><tr><th>Disciplina</th><th class="num">Feito</th><th class="num">Máximo</th><th class="num">Resta</th><th></th></tr></thead>
+        <tbody>
+          ${materiasDoCiclo(ciclo).map((m) => html`<tr class=${m.saldo < 60 ? 'materia-completa' : ''}>
+            <td><span class="ponto-cor" style=${{ background: corDisciplina(m.disciplinaId) }}></span> ${nomeDisciplina(m.disciplinaId)}
+              <div class="barra-celula"><${ProgressBar} value=${m.total ? m.feito / m.total : 0} cor=${corDisciplina(m.disciplinaId)} /></div></td>
+            <td class="num">${fmtHM(m.feito)}</td>
+            <td class="num">${fmtHM(m.total)}</td>
+            <td class="num">${m.saldo >= 60 ? html`<b>${fmtHM(m.saldo)}</b>` : html`<span class="txt-ok"><${Icon} name="check" size=${14} /> completa</span>`}</td>
+            <td>${m.saldo >= 60 && html`<button class="btn-icone btn-icone-p" title=${`Estudar ${nomeDisciplina(m.disciplinaId)} (até ${fmtHM(m.saldo)})`}
+              onClick=${() => setUi({ iniciar: { disciplinaId: m.disciplinaId } })}><${Icon} name="play" size=${14} /></button>`}</td>
+          </tr>`)}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card span-total">
+      <h2 class="card-titulo">Blocos do ciclo <span class="texto-suave">· ${livre ? 'referência (na escolha livre, o tempo preenche os blocos da matéria)' : 'ordem sugerida, intercalada'}</span></h2>
+      <ol class="blocos">
+        ${ciclo.blocos.map((b) => {
+          const estado = b.status === 'feito' ? 'feito' : !livre && b.id === prox?.id ? 'proximo' : 'pendente';
+          const parcial = b.status !== 'feito' && b.segundosFeitos > 0 ? Math.min(1, b.segundosFeitos / (b.duracaoMin * 60)) : 0;
+          return html`<li class="bloco bloco-${estado}" key=${b.id} style=${{ '--cor': corDisciplina(b.disciplinaId) }}>
+            <button class="bloco-check" onClick=${() => alternarBloco(ciclo.id, b.id)} title=${estado === 'feito' ? 'Marcar como pendente' : 'Marcar como feito'}>
+              ${estado === 'feito' ? html`<${Icon} name="check" size=${14} />` : b.posicao + 1}
+            </button>
+            <div class="bloco-texto">
+              <span class="bloco-nome">${nomeDisciplina(b.disciplinaId)}</span>
+              <span class="texto-suave pequeno">${b.duracaoMin} min${parcial ? ` · ${fmtHM(b.segundosFeitos)} feitos` : ''}${estado === 'proximo' ? ' · próximo' : ''}</span>
+              ${parcial > 0 && html`<span class="bloco-parcial" style=${{ width: parcial * 100 + '%' }}></span>`}
+            </div>
+            ${estado !== 'feito' && html`<button class="btn-icone btn-icone-p" title="Estudar este bloco" onClick=${() => setUi({ iniciar: { blocoId: b.id } })}><${Icon} name="play" size=${14} /></button>`}
+          </li>`;
+        })}
+      </ol>
+    </section>
+  </div>`;
+}
+
+/* ------------------------------ Histórico ------------------------------ */
+
+function Historico({ concurso }) {
+  const ciclos = ciclosDe(concurso.id);
+  const completos = ciclos.filter((c) => c.concluidoEm);
+  if (!ciclos.length) return null;
+  const sessoes = sessoesDe(concurso.id);
+  return html`<section class="card">
+    <h2 class="card-titulo">Acumulador de ciclos</h2>
+    <div class="kpis">
+      <div class="kpi"><span class="kpi-valor">${completos.length}</span><span class="kpi-label">${completos.length === 1 ? 'ciclo completo' : 'ciclos completos'}</span></div>
+      <div class="kpi"><span class="kpi-valor">${fmtHM(totalSegundos(concurso.id), { short: true })}</span><span class="kpi-label">horas totais estudadas</span></div>
+    </div>
+    <table class="tabela">
+      <thead><tr><th>Ciclo</th><th>Início</th><th>Fim</th><th class="num">Horas</th><th>Distribuição de pesos</th></tr></thead>
+      <tbody>
+        ${[...ciclos].reverse().map((c) => {
+          const prog = cicloProgresso(c);
+          const segSessoes = sessoes.filter((s) => s.cicloId === c.id).reduce((t, s) => t + s.segundosLiquidos, 0);
+          const somaPesos = c.disciplinas.reduce((t, d) => t + d.peso, 0) || 1;
+          return html`<tr>
+            <td><b>${c.numero}</b> ${!c.concluidoEm && html`<span class="badge badge-primaria">atual</span>`}</td>
+            <td>${fmtDate(tsToISO(c.iniciadoEm))}</td>
+            <td>${c.concluidoEm ? fmtDate(tsToISO(c.concluidoEm)) : '—'}</td>
+            <td class="num" title=${`Sessões vinculadas a blocos: ${fmtHM(segSessoes)}`}>${fmtHM(prog.feito)} <small class="texto-suave">/ ${fmtHM(prog.total)}</small></td>
+            <td><div class="barra-empilhada">${c.disciplinas.map((d) => html`<span title=${`${nomeDisciplina(d.disciplinaId)}: peso ${d.peso}`}
+              style=${{ width: (d.peso / somaPesos) * 100 + '%', background: corDisciplina(d.disciplinaId) }}></span>`)}</div></td>
+          </tr>`;
+        })}
+      </tbody>
+    </table>
+  </section>`;
+}
+
+/* -------------------------------- Página -------------------------------- */
+
+export function CicloPage({ concurso }) {
+  const cid = concurso.id;
+  const discs = disciplinasDe(cid);
+  const atual = cicloAtual(cid);
+  const ultimo = ultimoCiclo(cid);
+  const [wizard, setWizard] = useState(null); // null | 'novo' | 'reconfigurar'
+
+  if (!discs.length || !discs.some((d) => assuntosDe(d.id).length)) {
+    return html`<main class="pagina"><${Empty} icon="refresh" title="Cadastre o edital primeiro">
+      <p>O ciclo é montado a partir das disciplinas do edital.</p>
+      <button class="btn btn-primario" onClick=${() => navigate(`/c/${cid}/edital`)}>Ir para o edital</button>
+    <//></main>`;
+  }
+
+  const mostrarWizard = wizard || !ultimo;
+
+  return html`<main class="pagina">
+    <div class="pagina-topo">
+      <div>
+        <p class="sobretitulo">Ciclo de estudos</p>
+        <h1 class="titulo">${atual ? `Ciclo ${atual.numero}` : ultimo ? `Ciclo ${ultimo.numero} concluído` : 'Monte seu ciclo'}</h1>
+      </div>
+      ${!mostrarWizard && !atual && html`<div class="acoes">
+        <button class="btn" onClick=${() => {
+          const c = gerarCiclo({
+            concursoId: cid, numero: ultimo.numero + 1, horasDia: ultimo.horasDia, diasSemana: ultimo.diasSemana,
+            horasTotal: ultimo.horasTotal, duracaoBlocoMin: ultimo.duracaoBlocoMin, priorizaIncidencia: ultimo.priorizaIncidencia, modo: ultimo.modo,
+            pesos: Object.fromEntries(ultimo.disciplinas.map((d) => [d.disciplinaId, d.peso])),
+            ordem: discs.map((d) => d.id),
+          });
+          salvarCiclo(c);
+          toast(`Ciclo ${c.numero} iniciado com a mesma configuração.`);
+        }}><${Icon} name="refresh" /> Repetir configuração</button>
+        <button class="btn btn-primario" onClick=${() => setWizard('novo')}><${Icon} name="settings" /> Ajustar pesos e iniciar ciclo ${ultimo.numero + 1}</button>
+      </div>`}
+    </div>
+
+    ${mostrarWizard && html`<${CicloWizard} key=${wizard || 'primeiro'} concurso=${concurso} base=${wizard === 'reconfigurar' ? atual : ultimo}
+      substituir=${wizard === 'reconfigurar' ? atual : null} onClose=${ultimo ? () => setWizard(null) : null} />`}
+
+    ${!mostrarWizard && atual && html`<${CicloAtualView} concurso=${concurso} ciclo=${atual} onReconfigurar=${() => setWizard('reconfigurar')} />`}
+
+    ${!mostrarWizard && !atual && ultimo && html`<section class="card celebracao">
+      <${Icon} name="trophy" size=${34} />
+      <div>
+        <h2>Parabéns! Você fechou o ciclo ${ultimo.numero}.</h2>
+        <p class="texto-suave">Aproveite para ajustar os pesos: dê mais blocos às disciplinas em que está mais fraco.</p>
+      </div>
+    </section>`}
+
+    <${Historico} concurso=${concurso} />
+  </main>`;
+}

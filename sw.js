@@ -1,0 +1,44 @@
+// Service worker: deixa o app funcionando offline (PWA).
+// Estratégia: rede primeiro para arquivos do app (pega atualizações), com cache como reserva.
+const CACHE = 'zera-edital-v2';
+const ARQUIVOS = [
+  './', 'index.html', 'manifest.webmanifest', 'css/app.css',
+  'js/app.js', 'js/store.js', 'js/utils.js', 'js/selectors.js', 'js/actions.js', 'js/cycle.js',
+  'js/importer.js', 'js/importModal.js', 'js/session.js', 'js/ui.js', 'js/charts.js',
+  'js/pages/auth.js', 'js/pages/concursos.js', 'js/pages/dashboard.js', 'js/pages/edital.js',
+  'js/pages/ciclo.js', 'js/pages/questoes.js', 'js/pages/estatisticas.js', 'js/pages/meta.js',
+  'vendor/preact-htm.js', 'vendor/xlsx.full.min.js',
+  'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  const fontes = url.hostname.endsWith('googleapis.com') || url.hostname.endsWith('gstatic.com');
+  if (url.origin !== location.origin && !fontes) return;
+  // 'no-cache' revalida com o servidor (304 se não mudou), evitando servir versão antiga do app.
+  e.respondWith(
+    (url.origin === location.origin ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(req))
+      .then((res) => {
+        if (res.ok || res.type === 'opaque') {
+          const copia = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copia));
+        }
+        return res;
+      })
+      .catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match('index.html'))),
+  );
+});

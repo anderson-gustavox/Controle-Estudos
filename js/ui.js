@@ -1,0 +1,162 @@
+// Componentes de interface reutilizáveis: ícones, modal, toast, roteador, campos.
+
+import { html, useEffect, useState, useRef } from '../vendor/preact-htm.js';
+
+/* ------------------------------ Roteador ------------------------------ */
+
+export const parseRoute = () => (location.hash.replace(/^#/, '') || '/').split('/').filter(Boolean);
+export const navigate = (path) => {
+  location.hash = path;
+};
+
+/* ------------------------------- Ícones ------------------------------- */
+
+const P = {
+  play: 'M7 4.5v15l13-7.5z',
+  pause: 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z',
+  plus: 'M12 5v14M5 12h14',
+  minus: 'M5 12h14',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  x: 'M6 6l12 12M18 6L6 18',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
+  trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+  upload: 'M12 16V4M7 9l5-5 5 5M4 16v4h16v-4',
+  download: 'M12 4v12M7 11l5 5 5-5M4 16v4h16v-4',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  chevronDown: 'M6 9l6 6 6-6',
+  chevronRight: 'M9 6l6 6-6 6',
+  chevronLeft: 'M15 6l-6 6 6 6',
+  chevronUp: 'M6 15l6-6 6 6',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  sun: 'M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6L4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 8a4 4 0 100 8 4 4 0 000-8z',
+  moon: 'M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z',
+  clock: 'M12 7v5l3 2M12 3a9 9 0 100 18 9 9 0 000-18z',
+  target: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7a5 5 0 100 10 5 5 0 000-10zM12 11a1 1 0 100 2 1 1 0 000-2z',
+  flame: 'M12 3c1 3 5 5 5 10a5 5 0 01-10 0c0-2 1-3.5 2-4.5.5 2 1.5 3 2.5 3 0-3-1-5.5.5-8.5z',
+  maximize: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+  minimize: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5',
+  list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
+  settings: 'M12 9a3 3 0 100 6 3 3 0 000-6zM19 12a7 7 0 00-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 00-2-1.2L14 3h-4l-.5 2.6a7 7 0 00-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 000 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 002 1.2L10 21h4l.5-2.6a7 7 0 002-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z',
+  logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
+  book: 'M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 5v16M8 7h7',
+  refresh: 'M20 11a8 8 0 10-2.3 5.7M20 4v7h-7',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+  sparkles: 'M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
+  bell: 'M6 16V11a6 6 0 1112 0v5l2 2H4zM10 21h4',
+  arrowRight: 'M5 12h14M13 6l6 6-6 6',
+  file: 'M6 3h8l4 4v14H6zM14 3v4h4',
+  grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
+  info: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v5M12 8h.01',
+  trophy: 'M8 4h8v5a4 4 0 01-8 0zM8 6H5a3 3 0 003 4M16 6h3a3 3 0 01-3 4M12 13v4M8 20h8M9 17h6',
+};
+
+export function Icon({ name, size = 18, fill = false, cls = '' }) {
+  const solid = fill || name === 'play' || name === 'pause';
+  return html`<svg class="icon ${cls}" width=${size} height=${size} viewBox="0 0 24 24" aria-hidden="true"
+    fill=${solid ? 'currentColor' : 'none'} stroke=${solid ? 'none' : 'currentColor'}
+    stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d=${P[name] || ''} /></svg>`;
+}
+
+export function Logo({ size = 28 }) {
+  return html`<svg width=${size} height=${size} viewBox="0 0 32 32" aria-hidden="true">
+    <circle cx="16" cy="16" r="12.5" fill="none" stroke="var(--borda-forte)" stroke-width="4" />
+    <path d="M16 3.5 A12.5 12.5 0 1 1 3.5 16" fill="none" stroke="var(--primaria)" stroke-width="4" stroke-linecap="round" />
+    <path d="M11 11.5h10l-10 9h10" fill="none" stroke="var(--texto)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+  </svg>`;
+}
+
+/* ------------------------------- Modal ------------------------------- */
+
+export function Modal({ title, onClose, children, footer, wide = false, size = '' }) {
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose?.();
+    document.addEventListener('keydown', onKey);
+    document.body.classList.add('modal-aberto');
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.classList.remove('modal-aberto');
+    };
+  }, []);
+  return html`<div class="modal-fundo" onMouseDown=${(e) => e.target === e.currentTarget && onClose?.()}>
+    <div class="modal ${wide ? 'modal-largo' : ''} ${size}" role="dialog" aria-modal="true" aria-label=${title}>
+      <header class="modal-topo">
+        <h2>${title}</h2>
+        ${onClose && html`<button class="btn-icone" onClick=${onClose} aria-label="Fechar"><${Icon} name="x" /></button>`}
+      </header>
+      <div class="modal-corpo">${children}</div>
+      ${footer && html`<footer class="modal-rodape">${footer}</footer>`}
+    </div>
+  </div>`;
+}
+
+/* ------------------------------- Toast ------------------------------- */
+
+let toastSet = null;
+export function toast(msg, tipo = 'ok') {
+  toastSet?.({ msg, tipo, id: Date.now() });
+}
+
+export function Toaster() {
+  const [t, setT] = useState(null);
+  toastSet = setT;
+  useEffect(() => {
+    if (!t) return;
+    const h = setTimeout(() => setT(null), 3200);
+    return () => clearTimeout(h);
+  }, [t]);
+  return t ? html`<div class="toast toast-${t.tipo}" key=${t.id} role="status">${t.msg}</div>` : null;
+}
+
+/* ------------------------------- Campos ------------------------------- */
+
+export function Field({ label, hint, children, cls = '' }) {
+  return html`<label class="campo ${cls}">
+    <span class="campo-label">${label}</span>
+    ${children}
+    ${hint && html`<span class="campo-dica">${hint}</span>`}
+  </label>`;
+}
+
+/** Formulário controlado simples: retorna [valores, set(campo)(evento|valor), setAll]. */
+export function useForm(inicial) {
+  const [v, setV] = useState(inicial);
+  const set = (k) => (e) => {
+    const val = e && e.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e;
+    setV((old) => ({ ...old, [k]: val }));
+  };
+  return [v, set, setV];
+}
+
+export function Empty({ icon = 'info', title, children }) {
+  return html`<div class="vazio">
+    <div class="vazio-icone"><${Icon} name=${icon} size=${26} /></div>
+    <h3>${title}</h3>
+    ${children}
+  </div>`;
+}
+
+export function Menu({ trigger, children, align = 'right' }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef();
+  useEffect(() => {
+    if (!open) return;
+    const fn = (e) => !ref.current?.contains(e.target) && setOpen(false);
+    document.addEventListener('mousedown', fn);
+    return () => document.removeEventListener('mousedown', fn);
+  }, [open]);
+  return html`<div class="menu" ref=${ref}>
+    <div onClick=${() => setOpen(!open)}>${trigger}</div>
+    ${open && html`<div class="menu-lista menu-${align}" onClick=${() => setOpen(false)}>${children}</div>`}
+  </div>`;
+}
+
+export function Badge({ tipo = '', children }) {
+  return html`<span class="badge ${tipo ? 'badge-' + tipo : ''}">${children}</span>`;
+}
+
+export function ProgressBar({ value, cor, alto = false, label }) {
+  const pct = Math.max(0, Math.min(1, value || 0)) * 100;
+  return html`<div class="barra ${alto ? 'barra-alta' : ''}" role="progressbar" aria-valuenow=${Math.round(pct)} aria-valuemin="0" aria-valuemax="100" aria-label=${label}>
+    <div class="barra-preench" style=${{ width: pct + '%', background: cor || undefined }}></div>
+  </div>`;
+}

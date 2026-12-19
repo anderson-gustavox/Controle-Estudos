@@ -1,0 +1,336 @@
+// Ações que alteram os dados (CRUD, sessões de estudo, ciclos, questões).
+
+import { store, update } from './store.js';
+import { uid, tsToISO } from './utils.js';
+import { cicloAtual } from './selectors.js';
+
+/* ----------------------------- Concursos ----------------------------- */
+
+export function criarConcurso(campos) {
+  const c = {
+    id: uid(), criadoEm: Date.now(), metodo: 'ciclo', ponderarIncidencia: false,
+    nome: '', orgao: '', banca: '', cargo: '', dataProva: '', dataMetaZerar: '', dataInicio: '',
+    infos: {}, ...campos,
+  };
+  update((d) => d.concursos.push(c));
+  return c;
+}
+
+export function salvarConcurso(id, patch) {
+  update((d) => {
+    const c = d.concursos.find((x) => x.id === id);
+    if (c) Object.assign(c, patch);
+  });
+}
+
+export function excluirConcurso(id) {
+  update((d) => {
+    const discIds = new Set(d.disciplinas.filter((x) => x.concursoId === id).map((x) => x.id));
+    d.concursos = d.concursos.filter((x) => x.id !== id);
+    d.disciplinas = d.disciplinas.filter((x) => x.concursoId !== id);
+    d.assuntos = d.assuntos.filter((x) => !discIds.has(x.disciplinaId));
+    d.ciclos = d.ciclos.filter((x) => x.concursoId !== id);
+    d.sessoes = d.sessoes.filter((x) => x.concursoId !== id);
+    d.questoes = d.questoes.filter((x) => x.concursoId !== id);
+    if (d.sessaoAtiva?.concursoId === id) d.sessaoAtiva = null;
+  });
+}
+
+/* ------------------------ Disciplinas e assuntos ------------------------ */
+
+export const novaDisciplina = (concursoId, campos, ordem) => ({
+  id: uid(), concursoId, nome: '', tipo: '', bloco: '', qtdQuestoes: '', peso: '', notaMinima: '',
+  notaCorteAnterior: '', professorMaterial: '', observacoes: '', ordem, ...campos,
+});
+
+export const novoAssunto = (disciplinaId, campos, ordem) => ({
+  id: uid(), disciplinaId, nome: '', subassunto: '', incidencia: '', status: 'nao_iniciado',
+  legislacao: '', observacoes: '', ordem, concluidoEm: null, ...campos,
+});
+
+export function salvarDisciplina(concursoId, id, campos) {
+  update((d) => {
+    if (id) Object.assign(d.disciplinas.find((x) => x.id === id), campos);
+    else {
+      const ordem = Math.max(0, ...d.disciplinas.filter((x) => x.concursoId === concursoId).map((x) => x.ordem + 1));
+      d.disciplinas.push(novaDisciplina(concursoId, campos, ordem));
+    }
+  });
+}
+
+export function excluirDisciplina(id) {
+  update((d) => {
+    d.disciplinas = d.disciplinas.filter((x) => x.id !== id);
+    d.assuntos = d.assuntos.filter((x) => x.disciplinaId !== id);
+    // Remove os blocos pendentes dessa disciplina do ciclo aberto
+    for (const c of d.ciclos) {
+      if (c.concluidoEm) continue;
+      c.blocos = c.blocos.filter((b) => b.disciplinaId !== id || b.status === 'feito' || b.segundosFeitos > 0);
+      c.blocos.forEach((b, i) => (b.posicao = i));
+    }
+  });
+}
+
+export function moverDisciplina(id, delta) {
+  update((d) => {
+    const disc = d.disciplinas.find((x) => x.id === id);
+    const lista = d.disciplinas.filter((x) => x.concursoId === disc.concursoId).sort((a, b) => a.ordem - b.ordem);
+    const i = lista.indexOf(disc);
+    const j = i + delta;
+    if (j < 0 || j >= lista.length) return;
+    [lista[i], lista[j]] = [lista[j], lista[i]];
+    lista.forEach((x, k) => (x.ordem = k));
+  });
+}
+
+/** Salva um assunto; com `varios` (array de nomes) cria vários de uma vez. */
+export function salvarAssunto(disciplinaId, id, campos, varios = null) {
+  update((d) => {
+    if (id) {
+      const a = d.assuntos.find((x) => x.id === id);
+      Object.assign(a, campos);
+      return;
+    }
+    let ordem = Math.max(0, ...d.assuntos.filter((x) => x.disciplinaId === disciplinaId).map((x) => x.ordem + 1));
+    const nomes = varios ?? [campos.nome];
+    for (const nome of nomes) d.assuntos.push(novoAssunto(disciplinaId, { ...campos, nome }, ordem++));
+  });
+}
+
+export function excluirAssunto(id) {
+  update((d) => {
+    d.assuntos = d.assuntos.filter((x) => x.id !== id);
+  });
+}
+
+export function definirStatus(id, status) {
+  update((d) => {
+    const a = d.assuntos.find((x) => x.id === id);
+    if (!a) return;
+    a.status = status;
+    a.concluidoEm = status === 'concluido' || status === 'revisado' ? a.concluidoEm || Date.now() : null;
+  });
+}
+
+/* ------------------------------- Ciclos ------------------------------- */
+
+/** Salva um ciclo novo. Se `substituir`, o ciclo aberto atual é trocado (mantém horas já feitas no histórico de sessões). */
+export function salvarCiclo(ciclo, { substituirId = null } = {}) {
+  update((d) => {
+    if (substituirId) {
+      const antigo = d.ciclos.find((c) => c.id === substituirId);
+      if (antigo) {
+        ciclo.numero = antigo.numero;
+        ciclo.iniciadoEm = antigo.iniciadoEm;
+        d.ciclos = d.ciclos.filter((c) => c.id !== substituirId);
+      }
+    }
+    d.ciclos.push(ciclo);
+  });
+}
+
+export function encerrarCiclo(id) {
+  update((d) => {
+    const c = d.ciclos.find((x) => x.id === id);
+    if (c && !c.concluidoEm) c.concluidoEm = Date.now();
+  });
+}
+
+export function alternarBloco(cicloId, blocoId) {
+  update((d) => {
+    const c = d.ciclos.find((x) => x.id === cicloId);
+    const b = c?.blocos.find((x) => x.id === blocoId);
+    if (!b) return;
+    if (b.status === 'feito') {
+      // Desmarcar = "não fiz este bloco": zera o tempo dele, devolvendo o saldo à matéria
+      b.status = 'pendente';
+      b.segundosFeitos = 0;
+    } else b.status = 'feito';
+    verificarFimCiclo(c);
+  });
+}
+
+function verificarFimCiclo(c) {
+  if (c.blocos.length && c.blocos.every((b) => b.status === 'feito')) c.concluidoEm ??= Date.now();
+  else if (c.concluidoEm && c.blocos.some((b) => b.status !== 'feito')) c.concluidoEm = null;
+}
+
+/**
+ * Credita horas líquidas no ciclo aberto, respeitando o limite de cada matéria.
+ * - Com blocoId: enche primeiro esse bloco; o que sobrar vai para os outros blocos pendentes da mesma matéria.
+ * - Sem blocoId (escolha livre): preenche os blocos pendentes da matéria, na ordem.
+ * O que passar do total planejado da matéria no ciclo não entra no ciclo (fica só nas estatísticas).
+ * @returns {number} segundos efetivamente creditados no ciclo
+ */
+function creditarCiclo(d, { concursoId, blocoId, disciplinaId, segundos, marcarFeito }) {
+  const ciclo = d.ciclos
+    .filter((c) => c.concursoId === concursoId && !c.concluidoEm)
+    .sort((a, b) => b.numero - a.numero)[0];
+  if (!ciclo) return 0;
+  const escolhido = blocoId && ciclo.blocos.find((b) => b.id === blocoId && b.disciplinaId === disciplinaId);
+  const fila = ciclo.blocos.filter((b) => b.disciplinaId === disciplinaId && b.status !== 'feito' && b !== escolhido);
+  if (escolhido && escolhido.status !== 'feito') fila.unshift(escolhido);
+  let resto = segundos;
+  for (const b of fila) {
+    if (resto <= 0) break;
+    const usa = Math.min(Math.max(0, b.duracaoMin * 60 - (b.segundosFeitos || 0)), resto);
+    b.segundosFeitos = (b.segundosFeitos || 0) + usa;
+    resto -= usa;
+    if (b.segundosFeitos >= b.duracaoMin * 60) b.status = 'feito';
+  }
+  if (marcarFeito) {
+    const b = escolhido || ciclo.blocos.find((x) => x.disciplinaId === disciplinaId && x.status !== 'feito' && x.segundosFeitos > 0);
+    if (b) b.status = 'feito';
+  }
+  verificarFimCiclo(ciclo);
+  return segundos - resto;
+}
+
+export function definirModoCiclo(cicloId, modo) {
+  update((d) => {
+    const c = d.ciclos.find((x) => x.id === cicloId);
+    if (c) c.modo = modo === 'livre' ? 'livre' : 'sequencial';
+  });
+}
+
+/* --------------------------- Sessão de estudo --------------------------- */
+
+export const segundosLiquidos = (s, agora = Date.now()) => {
+  if (!s) return 0;
+  const fim = s.pausadoEm ?? agora;
+  const pausas = (s.pausas || []).reduce((t, p) => t + (p.fim - p.inicio), 0);
+  return Math.max(0, (fim - s.inicio - pausas) / 1000);
+};
+
+/**
+ * Inicia o temporizador. Em sessão do ciclo, `limiteSeg` é o saldo da matéria no ciclo:
+ * a duração nunca passa dele e o app avisa quando ele é atingido.
+ */
+export function iniciarSessao({ concursoId, disciplinaId, assuntoId = null, blocoId = null, cicloId = null, duracaoMin, limiteSeg = null, foraDoCiclo = false }) {
+  let alvoSeg = Math.round(duracaoMin * 60);
+  if (limiteSeg !== null) alvoSeg = Math.min(alvoSeg, Math.round(limiteSeg));
+  update((d) => {
+    d.sessaoAtiva = {
+      id: uid(), concursoId, disciplinaId, assuntoId, blocoId, cicloId, foraDoCiclo,
+      limiteSeg: limiteSeg !== null ? Math.round(limiteSeg) : null,
+      alvoSeg, inicio: Date.now(), pausas: [], pausadoEm: null, avisado: false, avisadoLimite: false,
+    };
+  });
+}
+
+export function pausarSessao() {
+  update((d) => {
+    const s = d.sessaoAtiva;
+    if (s && !s.pausadoEm) s.pausadoEm = Date.now();
+  });
+}
+
+export function retomarSessao() {
+  update((d) => {
+    const s = d.sessaoAtiva;
+    if (s?.pausadoEm) {
+      s.pausas.push({ inicio: s.pausadoEm, fim: Date.now() });
+      s.pausadoEm = null;
+    }
+  });
+}
+
+export function adicionarTempo(min) {
+  update((d) => {
+    const s = d.sessaoAtiva;
+    if (s) {
+      const novo = s.alvoSeg + min * 60;
+      s.alvoSeg = s.limiteSeg ? Math.min(novo, s.limiteSeg) : novo;
+      s.avisado = false;
+    }
+  });
+}
+
+export function marcarAvisado(campo = 'avisado') {
+  update((d) => {
+    if (d.sessaoAtiva) d.sessaoAtiva[campo] = true;
+  });
+}
+
+export function descartarSessao() {
+  update((d) => {
+    d.sessaoAtiva = null;
+  });
+}
+
+/**
+ * Finaliza a sessão ativa.
+ * @param {object} r { assuntoIds, concluirIds, marcarBlocoFeito, questoes: {feitas, acertos, fonte} | null, segundosAjustados? }
+ */
+export function finalizarSessao(r) {
+  update((d) => {
+    const s = d.sessaoAtiva;
+    if (!s) return;
+    const agora = Date.now();
+    const seg = Math.round(r.segundosAjustados ?? segundosLiquidos(s, agora));
+    const pausas = [...s.pausas];
+    if (s.pausadoEm) pausas.push({ inicio: s.pausadoEm, fim: agora });
+    d.sessoes.push({
+      id: s.id, concursoId: s.concursoId, cicloId: s.cicloId, cicloBlocoId: s.blocoId,
+      disciplinaId: s.disciplinaId, assuntoIds: r.assuntoIds || [],
+      inicio: s.inicio, fim: agora, segundosLiquidos: seg, pausas,
+      ...(s.foraDoCiclo ? { foraDoCiclo: true } : {}),
+    });
+    if (!s.foraDoCiclo) {
+      creditarCiclo(d, {
+        concursoId: s.concursoId, blocoId: s.blocoId, disciplinaId: s.disciplinaId,
+        segundos: seg, marcarFeito: r.marcarBlocoFeito,
+      });
+    }
+    for (const a of d.assuntos) {
+      if (r.concluirIds?.includes(a.id)) {
+        if (a.status !== 'revisado') a.status = 'concluido';
+        a.concluidoEm ??= agora;
+      } else if (r.assuntoIds?.includes(a.id) && a.status === 'nao_iniciado') a.status = 'andamento';
+    }
+    if (r.questoes && r.questoes.feitas > 0) {
+      d.questoes.push({
+        id: uid(), concursoId: s.concursoId, disciplinaId: s.disciplinaId,
+        assuntoId: r.assuntoIds?.length === 1 ? r.assuntoIds[0] : null,
+        data: tsToISO(agora), feitas: r.questoes.feitas,
+        acertos: r.questoes.acertos, fonte: r.questoes.fonte || '',
+      });
+    }
+    d.sessaoAtiva = null;
+  });
+}
+
+/** Registro manual de sessão (estudo feito fora do app). */
+export function registrarSessaoManual({ concursoId, disciplinaId, assuntoIds, dataISO, minutos }) {
+  const [y, m, dd] = dataISO.split('-').map(Number);
+  const inicio = new Date(y, m - 1, dd, 12, 0).getTime();
+  const seg = Math.round(minutos * 60);
+  update((d) => {
+    d.sessoes.push({
+      id: uid(), concursoId, cicloId: null, cicloBlocoId: null, disciplinaId, assuntoIds: assuntoIds || [],
+      inicio, fim: inicio + seg * 1000, segundosLiquidos: seg, pausas: [], manual: true,
+    });
+    creditarCiclo(d, { concursoId, blocoId: null, disciplinaId, segundos: seg, marcarFeito: false });
+  });
+}
+
+export function excluirSessao(id) {
+  update((d) => {
+    d.sessoes = d.sessoes.filter((s) => s.id !== id);
+  });
+}
+
+/* ------------------------------ Questões ------------------------------ */
+
+export function registrarQuestoes(q) {
+  update((d) => d.questoes.push({ id: uid(), fonte: '', assuntoId: null, ...q }));
+}
+
+export function excluirQuestoes(id) {
+  update((d) => {
+    d.questoes = d.questoes.filter((q) => q.id !== id);
+  });
+}
+
+export const temCicloAberto = (cid) => !!cicloAtual(cid);
+export const dados = () => store.data;

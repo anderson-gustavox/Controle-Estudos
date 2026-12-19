@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>Testes — Zera Edital</title>
+  <style>
+    body { font: 13px/1.45 system-ui, sans-serif; background: #fff; color: #111; margin: 16px; }
+    h1 { font-size: 18px; }
+    .o { color: #15803d; } .f { color: #b91c1c; font-weight: 700; }
+    #palco { position: absolute; left: -99999px; width: 1200px; }
+    #erros div { color: #b91c1c; font-weight: 700; }
+  </style>
+  <script>
+    window.addEventListener('error', function (e) {
+      var d = document.createElement('div');
+      d.textContent = 'ERRO: ' + e.message + ' @ ' + (e.filename || '') + ':' + (e.lineno || '');
+      (document.getElementById('erros') || document.body).appendChild(d);
+    }, true);
+    window.addEventListener('unhandledrejection', function (e) {
+      var d = document.createElement('div');
+      d.textContent = 'PROMISE: ' + (e.reason && e.reason.message || e.reason);
+      (document.getElementById('erros') || document.body).appendChild(d);
+    });
+  </script>
+  <script src="../vendor/xlsx.full.min.js"></script>
+  <script type="module" src="./test.js"></script>
+</head>
+<body>
+  <div id="erros"></div>
+  <div id="resultado"><h1 class="f">Módulos não carregaram (erro de sintaxe/importação?)</h1></div>
+  <div id="palco"></div>
+</body>
+</html>

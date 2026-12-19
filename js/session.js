@@ -1,0 +1,383 @@
+// Sessão de estudo: escolher o que estudar, temporizador em anel, finalizar e registrar.
+
+import { html, useState, useEffect, useRef } from '../vendor/preact-htm.js';
+import { store, ui, setUi } from './store.js';
+import {
+  iniciarSessao, pausarSessao, retomarSessao, adicionarTempo, finalizarSessao, descartarSessao,
+  segundosLiquidos, marcarAvisado,
+} from './actions.js';
+import {
+  cicloAtual, proximoBloco, proximoAssunto, disciplinasDe, assuntosDe, getDisciplina, getAssunto,
+  corDisciplina, labelAssunto, nomeDisciplina, getConcurso, materiasDoCiclo, saldoDisciplina, modoCiclo,
+} from './selectors.js';
+import { Ring } from './charts.js';
+import { Modal, Icon, Field, toast, ProgressBar } from './ui.js';
+import { fmtClock, fmtHM, STATUS, isConcluido } from './utils.js';
+
+/* ------------------------- Escolher o que estudar ------------------------- */
+
+export function IniciarModal({ concursoId, preset, onClose }) {
+  const ciclo = cicloAtual(concursoId);
+  const disciplinas = disciplinasDe(concursoId);
+  const materias = materiasDoCiclo(ciclo);
+  const comSaldo = materias.filter((m) => m.saldo > 0);
+  const saldoDe = (did) => (ciclo ? saldoDisciplina(ciclo, did) : 0);
+  const blocoPreset = preset?.blocoId && ciclo?.blocos.find((b) => b.id === preset.blocoId && b.status !== 'feito');
+  const bloco = blocoPreset || proximoBloco(ciclo);
+  const sugestao = (did) => proximoAssunto(did, ciclo?.priorizaIncidencia)?.id || '';
+
+  // 'bloco' = próximo bloco (ordem sugerida) · 'materia' = escolher matéria do ciclo · 'extra' = fora do ciclo · 'livre' = sem ciclo
+  let modo0 = 'livre';
+  if (ciclo) {
+    if (blocoPreset) modo0 = 'bloco';
+    else if (preset?.disciplinaId) modo0 = saldoDe(preset.disciplinaId) > 0 ? 'materia' : 'extra';
+    else modo0 = modoCiclo(ciclo) === 'livre' || !bloco ? 'materia' : 'bloco';
+  }
+  const disc0 = preset?.disciplinaId || (modo0 === 'bloco' ? bloco?.disciplinaId : modo0 === 'materia' ? comSaldo[0]?.disciplinaId : null) || disciplinas[0]?.id || '';
+
+  const duracaoPadrao = (m, did) => {
+    if (m === 'bloco' && bloco) return Math.max(1, Math.round((bloco.duracaoMin * 60 - (bloco.segundosFeitos || 0)) / 60));
+    if (m === 'materia') return Math.max(1, Math.min(ciclo.duracaoBlocoMin, Math.floor(saldoDe(did) / 60)));
+    return ciclo?.duracaoBlocoMin || 50;
+  };
+
+  const [modo, setModo] = useState(modo0);
+  const [discId, setDiscId] = useState(disc0);
+  const [assuntoId, setAssuntoId] = useState(preset?.assuntoId || sugestao(disc0));
+  const [duracao, setDuracao] = useState(() => duracaoPadrao(modo0, disc0));
+
+  const did = modo === 'bloco' && bloco ? bloco.disciplinaId : discId;
+  const comLimite = modo === 'bloco' || modo === 'materia';
+  const limiteSeg = comLimite ? saldoDe(did) : null;
+  const limiteMin = comLimite ? Math.floor(limiteSeg / 60) : null;
+
+  function escolher(m, id) {
+    setModo(m);
+    setDiscId(id);
+    setAssuntoId(preset?.assuntoId && id === preset.disciplinaId ? preset.assuntoId : sugestao(id));
+    setDuracao(duracaoPadrao(m, id));
+  }
+  function trocarModo(m) {
+    if (m === 'bloco') return escolher(m, bloco.disciplinaId);
+    if (m === 'materia') return escolher(m, saldoDe(discId) > 0 ? discId : comSaldo[0]?.disciplinaId || '');
+    return escolher(m, discId || disciplinas[0]?.id || '');
+  }
+
+  function iniciar() {
+    if (!did) return toast('Escolha uma disciplina.', 'erro');
+    let min = Number(duracao);
+    if (!(min > 0)) return toast('Informe a duração.', 'erro');
+    if (comLimite) {
+      if (limiteSeg < 60) return toast('Essa matéria já atingiu o tempo máximo neste ciclo. Escolha outra.', 'erro');
+      if (min > limiteSeg / 60) {
+        min = limiteSeg / 60;
+        toast(`Duração ajustada ao limite da matéria no ciclo (${fmtHM(limiteSeg)}).`);
+      }
+    }
+    iniciarSessao({
+      concursoId, disciplinaId: did, assuntoId: assuntoId || null,
+      blocoId: modo === 'bloco' ? bloco.id : null,
+      cicloId: comLimite ? ciclo.id : null,
+      duracaoMin: min, limiteSeg: comLimite ? limiteSeg : null, foraDoCiclo: modo === 'extra',
+    });
+    pedirPermissaoNotificacao();
+    setUi({ sessaoMinimizada: false });
+    onClose();
+  }
+
+  if (!disciplinas.length) {
+    return html`<${Modal} title="Iniciar estudo" onClose=${onClose}>
+      <p>Cadastre o edital (disciplinas e assuntos) antes de iniciar uma sessão.</p>
+    <//>`;
+  }
+
+  const assuntos = assuntosDe(did);
+  const opcoesMin = [25, 30, 50, 60, 90].filter((m) => limiteMin === null || m < limiteMin);
+
+  return html`<${Modal} title="Iniciar estudo" onClose=${onClose}
+    footer=${html`<button class="btn" onClick=${onClose}>Cancelar</button>
+      <button class="btn btn-primario" onClick=${iniciar} disabled=${!did || (comLimite && limiteSeg < 60)}><${Icon} name="play" /> Começar</button>`}>
+    ${ciclo && html`<div class="abas-mini">
+      ${bloco && html`<button class=${modo === 'bloco' ? 'ativo' : ''} onClick=${() => trocarModo('bloco')}>Próximo bloco</button>`}
+      <button class=${modo === 'materia' ? 'ativo' : ''} onClick=${() => trocarModo('materia')}>Escolher matéria</button>
+      <button class=${modo === 'extra' ? 'ativo' : ''} onClick=${() => trocarModo('extra')}>Fora do ciclo</button>
+    </div>`}
+
+    ${modo === 'bloco' && bloco && html`<div class="bloco-destaque" style=${{ '--cor': corDisciplina(bloco.disciplinaId) }}>
+      <span class="sobretitulo">Ciclo ${ciclo.numero} · bloco ${bloco.posicao + 1} de ${ciclo.blocos.length} · ordem sugerida</span>
+      <strong>${nomeDisciplina(bloco.disciplinaId)}</strong>
+      <span class="texto-suave">${bloco.duracaoMin} min${bloco.segundosFeitos ? ` · ${fmtHM(bloco.segundosFeitos)} já feitos` : ''}</span>
+    </div>`}
+
+    ${modo === 'materia' && html`<div class="escolha-materias">
+      ${materias.map((m) => html`<button type="button" key=${m.disciplinaId} disabled=${m.saldo < 60}
+        class="materia-opcao ${discId === m.disciplinaId ? 'sel' : ''}" style=${{ '--cor': corDisciplina(m.disciplinaId) }}
+        onClick=${() => escolher('materia', m.disciplinaId)}>
+        <span class="materia-nome"><span class="ponto-cor"></span>${nomeDisciplina(m.disciplinaId)}</span>
+        <span class="materia-saldo">${m.saldo >= 60 ? html`restam <b>${fmtHM(m.saldo)}</b> de ${fmtHM(m.total)}` : html`<b class="txt-ok">limite atingido</b>`}</span>
+        <${ProgressBar} value=${m.total ? m.feito / m.total : 0} cor="var(--cor)" />
+      </button>`)}
+    </div>`}
+
+    ${(modo === 'extra' || modo === 'livre') && html`<${Field} label="Disciplina">
+      <select value=${discId} onChange=${(e) => escolher(modo, e.target.value)}>
+        ${disciplinas.map((d) => html`<option value=${d.id}>${d.nome}</option>`)}
+      </select>
+    <//>
+    ${modo === 'extra' && html`<p class="texto-suave pequeno">Estudo extra: as horas entram nas estatísticas, mas <b>não contam no ciclo</b>.</p>`}`}
+
+    ${did && html`<${Field} label="Assunto" hint="Sugestão: próximo assunto não concluído na ordem do edital.">
+      <select value=${assuntoId} onChange=${(e) => setAssuntoId(e.target.value)}>
+        <option value="">— Escolher depois —</option>
+        ${assuntos.map((a) => html`<option value=${a.id}>${isConcluido(a.status) ? '✓ ' : ''}${labelAssunto(a)}</option>`)}
+      </select>
+    <//>
+    <${Field} label="Duração (minutos)" hint=${comLimite ? `Máximo desta matéria no ciclo: ${fmtHM(limiteSeg)}. O temporizador não passa disso.` : ''}>
+      <div class="chips">
+        ${opcoesMin.map((m) => html`<button type="button" class="chip ${Number(duracao) === m ? 'ativo' : ''}" onClick=${() => setDuracao(m)}>${m}</button>`)}
+        ${comLimite && limiteMin >= 1 && html`<button type="button" class="chip ${Number(duracao) === limiteMin ? 'ativo' : ''}" onClick=${() => setDuracao(limiteMin)}>Tudo · ${fmtHM(limiteMin * 60)}</button>`}
+        <input type="number" min="1" max=${limiteMin || 600} class="input-curto" value=${duracao} onInput=${(e) => setDuracao(e.target.value)} />
+      </div>
+    <//>`}
+  <//>`;
+}
+
+/* ------------------------------ Avisos ------------------------------ */
+
+function pedirPermissaoNotificacao() {
+  if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+}
+
+let audioCtx;
+export function tocarAlarme() {
+  try {
+    audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
+    const t0 = audioCtx.currentTime;
+    [0, 0.35, 0.7].forEach((dt, i) => {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = 'sine';
+      o.frequency.value = i === 2 ? 1046 : 880;
+      g.gain.setValueAtTime(0.0001, t0 + dt);
+      g.gain.exponentialRampToValueAtTime(0.35, t0 + dt + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.3);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(t0 + dt);
+      o.stop(t0 + dt + 0.32);
+    });
+  } catch {}
+}
+
+function avisarFim(s, limite = false) {
+  tocarAlarme();
+  const nome = nomeDisciplina(s.disciplinaId);
+  const [titulo, corpo] = limite
+    ? ['Limite da matéria no ciclo ⏱', `${nome}: você atingiu o tempo máximo desta matéria no ciclo. Finalize e estude outra matéria.`]
+    : ['Bloco concluído! ⏱', `${nome}: tempo do bloco encerrado. Finalize e registre o que estudou.`];
+  if ('Notification' in window && Notification.permission === 'granted') {
+    try {
+      new Notification(titulo, { body: corpo, icon: 'icons/icon-192.png' });
+    } catch {}
+  }
+}
+
+/* ---------------------------- Relógio global ---------------------------- */
+
+/** Mantém o título da aba e o aviso de fim de bloco, mesmo com a sessão minimizada. */
+export function useRelogioSessao() {
+  const [, tick] = useState(0);
+  const s = store.data.sessaoAtiva;
+  useEffect(() => {
+    if (!s) {
+      document.title = 'Zera Edital';
+      return;
+    }
+    const h = setInterval(() => {
+      const atual = store.data.sessaoAtiva;
+      if (!atual) return;
+      const seg = segundosLiquidos(atual);
+      if (atual.limiteSeg && !atual.avisadoLimite && seg >= atual.limiteSeg) {
+        avisarFim(atual, true);
+        marcarAvisado('avisadoLimite');
+        marcarAvisado('avisado');
+      } else if (!atual.avisado && seg >= atual.alvoSeg) {
+        avisarFim(atual);
+        marcarAvisado();
+      }
+      const resta = atual.alvoSeg - seg;
+      document.title = `${atual.pausadoEm ? '⏸' : '▶'} ${resta >= 0 ? fmtClock(resta) : '+' + fmtClock(-resta)} · ${nomeDisciplina(atual.disciplinaId)}`;
+      tick((n) => n + 1);
+    }, 500);
+    return () => clearInterval(h);
+  }, [s?.id]);
+}
+
+/* --------------------------- Tela do temporizador --------------------------- */
+
+export function SessaoOverlay() {
+  const s = store.data.sessaoAtiva;
+  const [foco, setFoco] = useState(false);
+  const ref = useRef();
+  if (!s) return null;
+  const seg = segundosLiquidos(s);
+  const resta = s.alvoSeg - seg;
+  const pausado = !!s.pausadoEm;
+  const disc = getDisciplina(s.disciplinaId);
+  const assunto = s.assuntoId && getAssunto(s.assuntoId);
+  const ciclo = s.cicloId && store.data.ciclos.find((c) => c.id === s.cicloId);
+  const bloco = ciclo?.blocos.find((b) => b.id === s.blocoId);
+
+  if (ui.sessaoMinimizada && !ui.finalizar) {
+    return html`<button class="pilula-sessao ${pausado ? 'pausado' : ''}" onClick=${() => setUi({ sessaoMinimizada: false })}>
+      <span class="ponto-vivo"></span>
+      <span class="pilula-tempo">${resta >= 0 ? fmtClock(resta) : '+' + fmtClock(-resta)}</span>
+      <span class="pilula-nome">${disc?.nome}</span>
+    </button>`;
+  }
+
+  async function alternarFoco() {
+    const novo = !foco;
+    setFoco(novo);
+    try {
+      if (novo && !document.fullscreenElement) await ref.current?.requestFullscreen?.();
+      if (!novo && document.fullscreenElement) await document.exitFullscreen();
+    } catch {}
+  }
+
+  const progresso = Math.min(1, seg / s.alvoSeg);
+  const acabou = resta <= 0;
+  const noLimite = !!s.limiteSeg && seg >= s.limiteSeg;
+  const podeAdicionar = !s.limiteSeg || s.alvoSeg < s.limiteSeg;
+
+  return html`<div class="sessao ${foco ? 'sessao-foco' : ''}" ref=${ref} style=${{ '--cor-disc': corDisciplina(s.disciplinaId) }}>
+    <header class="sessao-topo">
+      <button class="btn-icone" onClick=${() => setUi({ sessaoMinimizada: true })} title="Minimizar (o tempo continua)" aria-label="Minimizar">
+        <${Icon} name="chevronDown" size=${22} />
+      </button>
+      <div class="sessao-titulo">
+        <span class="sobretitulo">${bloco ? `Ciclo ${ciclo.numero} · bloco ${bloco.posicao + 1}/${ciclo.blocos.length}` : ciclo ? `Ciclo ${ciclo.numero} · escolha livre` : s.foraDoCiclo ? 'Fora do ciclo' : 'Estudo livre'}</span>
+        <strong>${disc?.nome ?? 'Disciplina removida'}</strong>
+        ${assunto && html`<span class="texto-suave">${labelAssunto(assunto)}</span>`}
+      </div>
+      <button class="btn-icone" onClick=${alternarFoco} title="Modo foco" aria-label="Modo foco">
+        <${Icon} name=${foco ? 'minimize' : 'maximize'} size=${20} />
+      </button>
+    </header>
+
+    <div class="sessao-relogio">
+      <${Ring} progress=${progresso} size=${foco ? 380 : 300} cor=${acabou ? 'var(--ok)' : 'var(--primaria)'}>
+        <span class="relogio-estado ${pausado ? 'pausado' : acabou ? 'ok' : ''}">${pausado ? 'Pausado' : noLimite ? 'Limite da matéria' : acabou ? 'Tempo concluído' : 'Estudando'}</span>
+        <span class="relogio-tempo">${resta >= 0 ? fmtClock(resta) : '+' + fmtClock(-resta)}</span>
+        <span class="relogio-sub">${fmtClock(seg)} líquidos de ${fmtClock(s.alvoSeg)}</span>
+        ${s.limiteSeg && html`<span class="relogio-sub">máx. no ciclo: ${fmtHM(s.limiteSeg)}</span>`}
+      <//>
+    </div>
+
+    ${noLimite && html`<div class="alerta alerta-aviso aviso-limite">
+      <b>Você atingiu o tempo máximo de ${disc?.nome} neste ciclo (${fmtHM(s.limiteSeg)}).</b>
+      Finalize e passe para outra matéria — o tempo a mais não conta no ciclo.
+    </div>`}
+
+    <div class="sessao-controles">
+      <button class="btn btn-redondo" onClick=${() => adicionarTempo(5)} disabled=${!podeAdicionar}
+        title=${podeAdicionar ? 'Adicionar 5 minutos' : 'Limite da matéria no ciclo atingido'}><span>+5</span></button>
+      ${pausado
+        ? html`<button class="btn btn-primario btn-grande" onClick=${retomarSessao}><${Icon} name="play" size=${22} /> Retomar</button>`
+        : html`<button class="btn btn-grande" onClick=${pausarSessao}><${Icon} name="pause" size=${22} /> Pausar</button>`}
+      <button class="btn btn-redondo btn-finalizar" onClick=${() => { if (!pausado) pausarSessao(); setUi({ finalizar: true }); }} title="Finalizar sessão">
+        <${Icon} name="check" size=${22} />
+      </button>
+    </div>
+    <p class="sessao-dica texto-suave pequeno">Pausas não contam como hora líquida. Pode fechar ou trocar de aba: o tempo é calculado pelo horário de início.</p>
+
+    ${ui.finalizar && html`<${FinalizarModal} sessao=${s} bloco=${bloco} onClose=${() => setUi({ finalizar: false })} />`}
+  </div>`;
+}
+
+/* ------------------------------ Finalizar ------------------------------ */
+
+function FinalizarModal({ sessao, bloco, onClose }) {
+  const seg = Math.round(segundosLiquidos(sessao));
+  const assuntos = assuntosDe(sessao.disciplinaId);
+  const conc = getConcurso(sessao.concursoId);
+  const [sel, setSel] = useState(sessao.assuntoId ? [sessao.assuntoId] : []);
+  const [concluir, setConcluir] = useState([]);
+  const [blocoFeito, setBlocoFeito] = useState(bloco ? (bloco.segundosFeitos || 0) + seg >= bloco.duracaoMin * 60 * 0.8 : false);
+  const [minutos, setMinutos] = useState(Math.round(seg / 60));
+  const [q, setQ] = useState({ feitas: '', acertos: '', fonte: conc?.banca || '' });
+  const [erro, setErro] = useState('');
+
+  const toggle = (lista, set, id) => set(lista.includes(id) ? lista.filter((x) => x !== id) : [...lista, id]);
+
+  function salvar() {
+    const feitas = Number(q.feitas) || 0;
+    const acertos = Number(q.acertos) || 0;
+    if (acertos > feitas) return setErro('Acertos não podem ser maiores que questões feitas.');
+    const min = Number(minutos);
+    if (!(min >= 0)) return setErro('Tempo inválido.');
+    // Usa o tempo exato do relógio se não foi editado
+    const segundosAjustados = min === Math.round(seg / 60) ? seg : min * 60;
+    finalizarSessao({
+      assuntoIds: sel, concluirIds: concluir, marcarBlocoFeito: blocoFeito,
+      questoes: feitas > 0 ? { feitas, acertos, fonte: q.fonte } : null, segundosAjustados,
+    });
+    setUi({ finalizar: false, sessaoMinimizada: false });
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    toast(`Sessão registrada: ${fmtHM(segundosAjustados)} líquidos.`);
+  }
+
+  function descartar() {
+    if (!confirm('Descartar esta sessão? O tempo não será registrado.')) return;
+    descartarSessao();
+    setUi({ finalizar: false, sessaoMinimizada: false });
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
+
+  return html`<${Modal} title="Finalizar sessão" onClose=${onClose}
+    footer=${html`<button class="btn btn-texto-perigo" onClick=${descartar}><${Icon} name="trash" /> Descartar</button>
+      <span class="espaco"></span>
+      <button class="btn" onClick=${onClose}>Voltar ao relógio</button>
+      <button class="btn btn-primario" onClick=${salvar}><${Icon} name="check" /> Salvar</button>`}>
+    <div class="finalizar-tempo">
+      <${Field} label="Tempo líquido (min)" hint=${`Relógio: ${fmtClock(seg)}`}>
+        <input type="number" min="0" class="input-curto" value=${minutos} onInput=${(e) => setMinutos(e.target.value)} />
+      <//>
+      ${bloco && html`<label class="check">
+        <input type="checkbox" checked=${blocoFeito} onChange=${(e) => setBlocoFeito(e.target.checked)} />
+        <span>Marcar bloco ${bloco.posicao + 1} do ciclo como concluído</span>
+      </label>`}
+    </div>
+
+    <h3 class="subtitulo">O que você estudou?</h3>
+    ${assuntos.length === 0
+      ? html`<p class="texto-suave">Esta disciplina ainda não tem assuntos cadastrados.</p>`
+      : html`<div class="lista-check">
+          ${assuntos.map((a) => html`<div class="linha-check ${sel.includes(a.id) ? 'sel' : ''}">
+            <label class="check">
+              <input type="checkbox" checked=${sel.includes(a.id)} onChange=${() => {
+                toggle(sel, setSel, a.id);
+                if (sel.includes(a.id)) setConcluir(concluir.filter((x) => x !== a.id));
+              }} />
+              <span>${labelAssunto(a)} <small class="texto-suave">· ${STATUS[a.status]}</small></span>
+            </label>
+            ${sel.includes(a.id) && !isConcluido(a.status) && html`<label class="check check-mini">
+              <input type="checkbox" checked=${concluir.includes(a.id)} onChange=${() => toggle(concluir, setConcluir, a.id)} />
+              <span>Concluí a teoria</span>
+            </label>`}
+          </div>`)}
+        </div>`}
+
+    <h3 class="subtitulo">Questões (opcional)</h3>
+    <div class="grade-form grade-3">
+      <${Field} label="Feitas"><input type="number" min="0" value=${q.feitas} onInput=${(e) => setQ({ ...q, feitas: e.target.value })} /><//>
+      <${Field} label="Acertos"><input type="number" min="0" value=${q.acertos} onInput=${(e) => setQ({ ...q, acertos: e.target.value })} /><//>
+      <${Field} label="Fonte / banca"><input value=${q.fonte} onInput=${(e) => setQ({ ...q, fonte: e.target.value })} /><//>
+    </div>
+    ${sessao.limiteSeg && Number(minutos) * 60 > sessao.limiteSeg + 30 && html`<p class="alerta alerta-aviso pequeno">
+      Só <b>${fmtHM(sessao.limiteSeg)}</b> entram no ciclo (limite de ${nomeDisciplina(sessao.disciplinaId)}). O restante conta apenas nas estatísticas.
+    </p>`}
+    ${sessao.foraDoCiclo && html`<p class="texto-suave pequeno">Sessão fora do ciclo: conta nas estatísticas, não no ciclo.</p>`}
+    ${Number(q.feitas) > 0 && sel.length > 1 && html`<p class="texto-suave pequeno">Com mais de um assunto marcado, as questões ficam registradas só na disciplina.</p>`}
+    ${erro && html`<p class="erro-msg">${erro}</p>`}
+  <//>`;
+}

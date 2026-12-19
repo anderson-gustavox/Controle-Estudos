@@ -1,0 +1,351 @@
+// Testes no navegador: lógica (datas, ciclo, importador, sessão) + renderização de todas as telas.
+// Abra tests/test.html pelo servidor local (http://localhost:5173/tests/test.html).
+
+import { html, render } from '../vendor/preact-htm.js';
+import { store, emptyData, ui, entrarSemConta, logout, CONVIDADO_ID } from '../js/store.js';
+import { parseDate, parseIncidencia, normKey, parseNumberBR, fmtHM, fmtClock, addDaysISO, todayISO } from '../js/utils.js';
+import { intercalar, distribuirHoras, contarBlocos, gerarCiclo, pesosSugeridos } from '../js/cycle.js';
+import { validarWorkbook, workbookExemplo, aplicarImportacao } from '../js/importer.js';
+import * as A from '../js/actions.js';
+import * as S from '../js/selectors.js';
+import { AuthPage } from '../js/pages/auth.js';
+import { ConcursosPage } from '../js/pages/concursos.js';
+import { Dashboard } from '../js/pages/dashboard.js';
+import { EditalPage } from '../js/pages/edital.js';
+import { CicloPage } from '../js/pages/ciclo.js';
+import { QuestoesPage } from '../js/pages/questoes.js';
+import { EstatisticasPage } from '../js/pages/estatisticas.js';
+import { MetaPage } from '../js/pages/meta.js';
+import { IniciarModal, SessaoOverlay } from '../js/session.js';
+
+const out = [];
+let falhas = 0;
+function t(nome, fn) {
+  try {
+    const r = fn();
+    if (r === false) throw new Error('retornou false');
+    out.push(['ok', nome]);
+  } catch (e) {
+    falhas++;
+    out.push(['falha', `${nome}: ${e.message}`]);
+    console.error(nome, e);
+  }
+}
+const eq = (a, b, msg = '') => {
+  if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg} esperado ${JSON.stringify(b)}, veio ${JSON.stringify(a)}`);
+};
+const ok = (c, msg) => {
+  if (!c) throw new Error(msg || 'condição falsa');
+};
+
+/* ------------------------------ utils ------------------------------ */
+t('parseDate AAAA-MM-DD', () => eq(parseDate('2027-03-14'), '2027-03-14'));
+t('parseDate DD/MM/AAAA', () => eq(parseDate('14/03/2027'), '2027-03-14'));
+t('parseDate serial Excel', () => eq(parseDate(46460), '2027-03-14'));
+t('parseDate inválida', () => eq(parseDate('31/02/2027'), null));
+t('parseIncidencia acentos/caixa', () => eq(['Média', 'MEDIA', 'media', 'Alta', 'baixa', '', 'x'].map(parseIncidencia), ['media', 'media', 'media', 'alta', 'baixa', '', null]));
+t('normKey', () => eq(normKey(' Data Prova '), 'data_prova') || eq(normKey('Incidência'), 'incidencia'));
+t('parseNumberBR', () => eq([parseNumberBR('4.500,00'), parseNumberBR('72'), parseNumberBR('x')], [4500, 72, null]));
+t('fmtHM/fmtClock', () => eq([fmtHM(5400), fmtHM(600), fmtClock(3725), fmtClock(125)], ['1h 30min', '10min', '1:02:05', '02:05']));
+
+/* ------------------------------ ciclo ------------------------------ */
+t('intercalar sem repetição adjacente', () => {
+  const seq = intercalar([{ id: 'A', n: 4 }, { id: 'B', n: 3 }, { id: 'C', n: 2 }, { id: 'D', n: 1 }]);
+  eq(seq.length, 10);
+  for (let i = 1; i < seq.length; i++) ok(seq[i] !== seq[i - 1], `repetição em ${i}: ${seq.join('')}`);
+  eq(seq.filter((x) => x === 'A').length, 4);
+});
+t('intercalar dominante (inevitável)', () => {
+  const seq = intercalar([{ id: 'A', n: 5 }, { id: 'B', n: 1 }]);
+  eq(seq.length, 6);
+});
+t('distribuirHoras proporcional', () => {
+  const h = distribuirHoras({ a: 2, b: 1, c: 1 }, 20);
+  eq([h.a, h.b, h.c], [10, 5, 5]);
+});
+t('contarBlocos arredonda e mínimo 1', () => eq(contarBlocos({ a: 10, b: 0.2, c: 0 }, 50), { a: 12, b: 1, c: 0 }));
+t('contarBlocos respeita o total do ciclo', () => {
+  const h = distribuirHoras({ a: 10, b: 3, c: 2, d: 2, e: 7, f: 3, g: 7 }, 18);
+  const n = contarBlocos(h, 50);
+  eq(Object.values(n).reduce((x, y) => x + y, 0), Math.round((18 * 60) / 50));
+  ok(Object.values(n).every((x) => x >= 1));
+});
+
+/* ---------------------------- importador ---------------------------- */
+const XL = window.XLSX;
+let previa;
+t('modelo de exemplo importa sem erros', () => {
+  const buf = XL.write(workbookExemplo(), { type: 'array', bookType: 'xlsx' });
+  previa = validarWorkbook(XL.read(buf, { type: 'array' }));
+  eq(previa.erros, [], 'erros');
+  eq(previa.disciplinas.length, 7);
+  ok(previa.assuntos.length >= 30, 'assuntos');
+  eq(previa.concurso.data_prova, '2027-03-14');
+  eq(previa.concurso.nome_concurso, 'PMPE 2026 — Soldado');
+});
+t('CSV: separador ;, acentos, erros por linha e disciplina automática', () => {
+  const csv = 'Disciplina;Assunto;Incidência\nPortuguês;Crase;Média\nPortuguês;;Alta\nMatemática;Frações;Muito alta\nMatemática;Juros;ALTA';
+  const wb = XL.read(csv, { type: 'string', FS: ';' });
+  const p = validarWorkbook(wb, { csv: true });
+  eq(p.erros.map((e) => e.linha), [3, 4]);
+  eq(p.assuntos.map((a) => a.incidencia), ['media', 'alta']);
+  eq(p.disciplinas.map((d) => d.nome), ['Português', 'Matemática']);
+});
+t('xlsx sem coluna obrigatória gera erro', () => {
+  const wb = XL.utils.book_new();
+  XL.utils.book_append_sheet(wb, XL.utils.aoa_to_sheet([['disciplina', 'topico'], ['X', 'Y']]), 'Assuntos');
+  const p = validarWorkbook(wb);
+  ok(p.erros.length === 1 && /assunto/.test(p.erros[0].msg), JSON.stringify(p.erros));
+});
+
+t('usar sem conta: perfil fixo e dados preservados', () => {
+  entrarSemConta();
+  eq([store.user.id, store.user.convidado], [CONVIDADO_ID, true]);
+  A.criarConcurso({ nome: 'Teste convidado' });
+  logout();
+  entrarSemConta();
+  ok(store.data.concursos.some((c) => c.nome === 'Teste convidado'), 'dados sumiram');
+  A.excluirConcurso(store.data.concursos.find((c) => c.nome === 'Teste convidado').id);
+  logout();
+});
+
+/* ------------------------------ fluxo ------------------------------ */
+store.user = { id: '__teste__', nome: 'Teste da Silva', email: 't@t.com' };
+store.data = emptyData();
+let conc, ciclo;
+t('criar concurso + importar planilha', () => {
+  conc = A.criarConcurso({ nome: 'Provisório', ...(new URLSearchParams(location.search).has('demo') ? { id: 'demo' } : {}) });
+  const r = aplicarImportacao(conc.id, previa, 'adicionar');
+  eq(r.disciplinas, 7);
+  conc = S.getConcurso(conc.id);
+  eq(conc.nome, 'PMPE 2026 — Soldado');
+  eq(conc.banca, 'IAUPE');
+  eq(S.disciplinasDe(conc.id).length, 7);
+  eq(S.assuntosDoConcurso(conc.id).length, previa.assuntos.length);
+});
+t('reimportar em modo adicionar não duplica', () => {
+  const r = aplicarImportacao(conc.id, previa, 'adicionar');
+  eq([r.disciplinas, r.assuntos], [0, 0]);
+});
+t('gerar ciclo intercalado', () => {
+  const discs = S.disciplinasDe(conc.id);
+  const pesos = pesosSugeridos(discs);
+  eq(pesos[discs[0].id], 10, 'Português (15q×2) recebe peso máximo');
+  ciclo = gerarCiclo({
+    concursoId: conc.id, numero: 1, horasDia: 3, diasSemana: 6, horasTotal: 18, duracaoBlocoMin: 50,
+    priorizaIncidencia: true, pesos, ordem: discs.map((d) => d.id),
+  });
+  A.salvarCiclo(ciclo);
+  const seq = ciclo.blocos.map((b) => b.disciplinaId);
+  for (let i = 1; i < seq.length; i++) ok(seq[i] !== seq[i - 1], 'repetição adjacente');
+  ok(S.cicloAtual(conc.id).id === ciclo.id);
+  eq(S.cicloProgresso(ciclo).pct, 0);
+});
+t('próximo assunto prioriza incidência Alta', () => {
+  const b = S.proximoBloco(S.cicloAtual(conc.id));
+  const a = S.proximoAssunto(b.disciplinaId, true);
+  eq(a.incidencia, 'alta');
+});
+t('sessão: iniciar, pausar, retomar, finalizar', () => {
+  const c = S.cicloAtual(conc.id);
+  const b = S.proximoBloco(c);
+  const assunto = S.proximoAssunto(b.disciplinaId, true);
+  A.iniciarSessao({ concursoId: conc.id, disciplinaId: b.disciplinaId, assuntoId: assunto.id, blocoId: b.id, cicloId: c.id, duracaoMin: 50 });
+  // simula 60 min de relógio com 10 min de pausa
+  const s = store.data.sessaoAtiva;
+  s.inicio = Date.now() - 60 * 60000;
+  A.pausarSessao();
+  store.data.sessaoAtiva.pausadoEm = Date.now() - 10 * 60000;
+  A.retomarSessao();
+  const liq = A.segundosLiquidos(store.data.sessaoAtiva);
+  ok(Math.abs(liq - 50 * 60) < 3, `líquido ${liq}`);
+  A.finalizarSessao({ assuntoIds: [assunto.id], concluirIds: [assunto.id], marcarBlocoFeito: true, questoes: { feitas: 20, acertos: 15, fonte: 'IAUPE' } });
+  eq(store.data.sessaoAtiva, null);
+  const c2 = S.cicloAtual(conc.id);
+  eq(c2.blocos.find((x) => x.id === b.id).status, 'feito');
+  ok(S.cicloProgresso(c2).feito === 50 * 60, 'progresso do ciclo');
+  eq(S.getAssunto(assunto.id).status, 'concluido');
+  ok(Math.abs(S.horasPorAssunto(conc.id)[assunto.id] - 3000) < 3, 'horas no assunto');
+  const qs = S.questoesStats(conc.id);
+  eq([qs.geral.feitas, qs.geral.pct], [20, 0.75]);
+  eq(qs.porAssunto[assunto.id].feitas, 20);
+});
+t('estudo livre preenche blocos pendentes da disciplina', () => {
+  const c = S.cicloAtual(conc.id);
+  const did = c.blocos.find((b) => b.status !== 'feito').disciplinaId;
+  A.registrarSessaoManual({ concursoId: conc.id, disciplinaId: did, assuntoIds: [], dataISO: todayISO(), minutos: 75 });
+  const blocos = S.cicloAtual(conc.id).blocos.filter((b) => b.disciplinaId === did && b.segundosFeitos > 0);
+  ok(blocos.some((b) => b.status === 'feito'), 'um bloco completo');
+});
+t('limite por matéria: duração e +5 nunca passam do saldo', () => {
+  const c = S.cicloAtual(conc.id);
+  const m = S.materiasDoCiclo(c).find((x) => x.saldo > 0);
+  A.iniciarSessao({ concursoId: conc.id, disciplinaId: m.disciplinaId, cicloId: c.id, duracaoMin: 9999, limiteSeg: m.saldo });
+  eq(store.data.sessaoAtiva.alvoSeg, m.saldo);
+  A.adicionarTempo(5);
+  eq(store.data.sessaoAtiva.alvoSeg, m.saldo);
+  A.descartarSessao();
+});
+t('escolha livre: tempo além do máximo não entra no ciclo', () => {
+  const c = S.cicloAtual(conc.id);
+  const m = S.materiasDoCiclo(c).find((x) => x.saldo > 3600);
+  const antes = S.cicloProgresso(c).feito;
+  A.iniciarSessao({ concursoId: conc.id, disciplinaId: m.disciplinaId, cicloId: c.id, duracaoMin: m.saldo / 60, limiteSeg: m.saldo });
+  A.finalizarSessao({ assuntoIds: [], concluirIds: [], marcarBlocoFeito: false, questoes: null, segundosAjustados: m.saldo + 1800 });
+  const c2 = S.cicloAtual(conc.id) || S.ciclosDe(conc.id).find((x) => x.id === c.id);
+  eq(S.saldoDisciplina(c2, m.disciplinaId), 0, 'saldo');
+  eq(S.cicloProgresso(c2).feito - antes, m.saldo, 'creditado só até o máximo');
+  ok(S.sessoesDe(conc.id).some((x) => x.segundosLiquidos === m.saldo + 1800), 'sessão inteira nas estatísticas');
+});
+t('bloco: sobra transborda para outros blocos da mesma matéria', () => {
+  const c = S.cicloAtual(conc.id);
+  const did = S.materiasDoCiclo(c).find((x) => x.saldo >= 100 * 60).disciplinaId;
+  const b = c.blocos.find((x) => x.disciplinaId === did && x.status !== 'feito');
+  const saldo = S.saldoDisciplina(c, did);
+  A.iniciarSessao({ concursoId: conc.id, disciplinaId: did, blocoId: b.id, cicloId: c.id, duracaoMin: 100, limiteSeg: saldo });
+  A.finalizarSessao({ assuntoIds: [], concluirIds: [], marcarBlocoFeito: false, questoes: null, segundosAjustados: 100 * 60 });
+  const c2 = S.cicloAtual(conc.id);
+  eq(c2.blocos.find((x) => x.id === b.id).status, 'feito');
+  eq(S.saldoDisciplina(c2, did), saldo - 100 * 60);
+});
+t('fora do ciclo: conta nas estatísticas, não no ciclo', () => {
+  const c = S.cicloAtual(conc.id);
+  const antes = S.cicloProgresso(c).feito;
+  const total = S.totalSegundos(conc.id);
+  const did = c.disciplinas[0].disciplinaId;
+  A.iniciarSessao({ concursoId: conc.id, disciplinaId: did, duracaoMin: 30, foraDoCiclo: true });
+  A.finalizarSessao({ assuntoIds: [], concluirIds: [], marcarBlocoFeito: false, questoes: null, segundosAjustados: 1800 });
+  eq(S.cicloProgresso(S.cicloAtual(conc.id)).feito, antes);
+  eq(S.totalSegundos(conc.id), total + 1800);
+});
+t('questões manuais e disciplinas mais fracas', () => {
+  const d = S.disciplinasDe(conc.id)[1];
+  A.registrarQuestoes({ concursoId: conc.id, disciplinaId: d.id, feitas: 10, acertos: 4, data: todayISO() });
+  eq(S.disciplinasMaisFracas(conc.id)[0].disciplina.id, d.id);
+});
+t('nota mínima em fração', () => {
+  eq(S.notaMinimaFracao({ notaMinima: '40%' }), 0.4);
+  eq(S.notaMinimaFracao({ notaMinima: '6', qtdQuestoes: '10' }), 0.6);
+});
+t('ritmo: atrasado / adiantado', () => {
+  const hoje = todayISO();
+  A.salvarConcurso(conc.id, { dataInicio: addDaysISO(hoje, -30), dataMetaZerar: addDaysISO(hoje, 30) });
+  let r = S.ritmo(S.getConcurso(conc.id));
+  ok(Math.abs(r.esperado - 0.5) < 0.01, 'esperado 50%');
+  eq(r.status, 'atrasado');
+  ok(r.diffAssuntos > 10, 'diferença');
+  ok(r.porSemana > 0 && r.projecao, 'porSemana/projeção');
+  A.salvarConcurso(conc.id, { dataInicio: hoje, dataMetaZerar: addDaysISO(hoje, 60) });
+  r = S.ritmo(S.getConcurso(conc.id));
+  eq(r.status, 'adiantado');
+});
+t('fechar ciclo ao concluir todos os blocos', () => {
+  const c = S.cicloAtual(conc.id);
+  for (const b of c.blocos) if (b.status !== 'feito') A.alternarBloco(c.id, b.id);
+  eq(S.cicloAtual(conc.id), null);
+  ok(S.ciclosDe(conc.id)[0].concluidoEm, 'concluidoEm');
+  // reabre para os testes de renderização
+  A.alternarBloco(c.id, c.blocos[c.blocos.length - 1].id);
+  ok(S.cicloAtual(conc.id), 'reaberto');
+});
+
+/* --------------------------- renderização --------------------------- */
+const palco = document.getElementById('palco');
+function r(nome, vnode, espera) {
+  t(`render: ${nome}`, () => {
+    render(null, palco);
+    render(vnode, palco);
+    const txt = palco.textContent;
+    ok(txt.length > 20, 'vazio');
+    if (espera) ok(txt.includes(espera), `não contém "${espera}"`);
+  });
+}
+const c = S.getConcurso(conc.id);
+r('Login', html`<${AuthPage} />`, 'Criar conta');
+r('Concursos', html`<${ConcursosPage} />`, 'PMPE 2026');
+r('Dashboard', html`<${Dashboard} concurso=${c} />`, 'Próximo bloco');
+r('Edital', html`<${EditalPage} concurso=${c} />`, 'Língua Portuguesa');
+r('Ciclo', html`<${CicloPage} concurso=${c} />`, 'Blocos do ciclo');
+r('Questões', html`<${QuestoesPage} concurso=${c} />`, 'Lançamento rápido');
+r('Estatísticas', html`<${EstatisticasPage} concurso=${c} />`, 'Constância');
+r('Meta', html`<${MetaPage} concurso=${c} />`, 'Zerar o edital');
+t('render: ciclo em escolha livre + modal de matéria', () => {
+  const cic = S.cicloAtual(conc.id);
+  A.definirModoCiclo(cic.id, 'livre');
+  render(null, palco);
+  render(html`<${CicloPage} concurso=${S.getConcurso(conc.id)} />`, palco);
+  ok(palco.textContent.includes('Escolha livre') && palco.textContent.includes('Matérias no ciclo'), 'ciclo livre');
+  render(null, palco);
+  render(html`<${Dashboard} concurso=${S.getConcurso(conc.id)} />`, palco);
+  ok(palco.textContent.includes('Escolha a matéria'), 'dashboard livre');
+  render(null, palco);
+  render(html`<${IniciarModal} concursoId=${conc.id} preset=${{}} onClose=${() => {}} />`, palco);
+  ok(palco.textContent.includes('restam') && palco.textContent.includes('Máximo desta matéria'), 'modal matéria: ' + JSON.stringify(S.materiasDoCiclo(S.cicloAtual(conc.id)).map((m) => m.saldo)) + ' ' + JSON.stringify(S.cicloAtual(conc.id).blocos.map((b) => [b.status[0], b.segundosFeitos])));
+  A.definirModoCiclo(cic.id, 'sequencial');
+});
+r('Iniciar estudo', html`<${IniciarModal} concursoId=${c.id} preset=${{}} onClose=${() => {}} />`, 'Começar');
+t('render: Sessão (relógio)', () => {
+  const b = S.proximoBloco(S.cicloAtual(c.id));
+  A.iniciarSessao({ concursoId: c.id, disciplinaId: b.disciplinaId, blocoId: b.id, cicloId: S.cicloAtual(c.id).id, duracaoMin: 50 });
+  render(null, palco);
+  render(html`<${SessaoOverlay} />`, palco);
+  ok(palco.textContent.includes('Estudando'), 'sem relógio');
+  ui.finalizar = true;
+  render(null, palco);
+  render(html`<${SessaoOverlay} />`, palco);
+  ok(palco.textContent.includes('O que você estudou?'), 'sem finalizar');
+  ui.finalizar = false;
+  A.descartarSessao();
+});
+t('render: wizard do ciclo (novo concurso sem ciclo)', () => {
+  const c2 = A.criarConcurso({ nome: 'Outro' });
+  aplicarImportacao(c2.id, previa, 'adicionar');
+  render(null, palco);
+  render(html`<${CicloPage} concurso=${S.getConcurso(c2.id)} />`, palco);
+  ok(palco.textContent.includes('Sua rotina'), 'wizard');
+  A.excluirConcurso(c2.id);
+});
+render(null, palco);
+
+/* ------------------------- dados de demonstração ------------------------- */
+// Grava uma conta "demo" com histórico para screenshots do app real (ver tests/README).
+if (new URLSearchParams(location.search).has('demo')) {
+  const d = store.data;
+  const hoje = todayISO();
+  // sessões espalhadas nos últimos 40 dias
+  const discs = S.disciplinasDe(conc.id);
+  for (let i = 40; i >= 1; i--) {
+    if (i % 6 === 0) continue;
+    const dia = addDaysISO(hoje, -i);
+    const [y, m, dd] = dia.split('-').map(Number);
+    const ini = new Date(y, m - 1, dd, 19).getTime();
+    const seg = (60 + ((i * 37) % 120)) * 60;
+    const disc = discs[i % discs.length];
+    d.sessoes.push({ id: 's' + i, concursoId: conc.id, disciplinaId: disc.id, assuntoIds: [], inicio: ini, fim: ini + seg * 1000, segundosLiquidos: seg, pausas: [] });
+    if (i % 3 === 0) d.questoes.push({ id: 'q' + i, concursoId: conc.id, disciplinaId: disc.id, assuntoId: S.assuntosDe(disc.id)[i % 3]?.id || null, data: dia, feitas: 20, acertos: 10 + (i % 9), fonte: 'IAUPE' });
+  }
+  S.assuntosDoConcurso(conc.id).slice(0, 12).forEach((a, i) => { if (i % 2 === 0) a.status = 'concluido'; });
+  A.salvarConcurso(conc.id, { dataInicio: addDaysISO(hoje, -40), dataMetaZerar: '2027-03-04' });
+  localStorage.setItem('ze:users', JSON.stringify([{ id: '__teste__', nome: 'Teste da Silva', email: 't@t.com', salt: '00', hash: '' }]));
+  localStorage.setItem('ze:session', '__teste__');
+  localStorage.setItem('ze:prefs', JSON.stringify({ tema: 'escuro', ultimoConcurso: conc.id }));
+  const q = new URLSearchParams(location.search);
+  if (q.has('sessao')) {
+    const cic = S.cicloAtual(conc.id);
+    const b = S.proximoBloco(cic);
+    A.iniciarSessao({ concursoId: conc.id, disciplinaId: b.disciplinaId, assuntoId: S.proximoAssunto(b.disciplinaId, true)?.id, blocoId: b.id, cicloId: cic.id, duracaoMin: 50 });
+    store.data.sessaoAtiva.inicio = Date.now() - 18 * 60000;
+  }
+  if (q.has('semciclo')) d.ciclos = [];
+  if (q.has('livre')) A.definirModoCiclo(S.cicloAtual(conc.id).id, 'livre');
+  A.salvarConcurso(conc.id, {});
+  out.push(['ok', `demo gravado: #/c/${conc.id}/inicio`]);
+} else {
+  localStorage.removeItem('ze:data:__teste__');
+}
+
+/* ------------------------------ resultado ------------------------------ */
+const res = document.getElementById('resultado');
+res.innerHTML = `<h1 class="${falhas ? 'f' : 'o'}">${falhas ? `${falhas} FALHA(S)` : 'TODOS OS TESTES PASSARAM'} — ${out.length} testes</h1>` +
+  out.map(([s, m]) => `<div class="${s === 'ok' ? 'o' : 'f'}">${s === 'ok' ? '✔' : '✘'} ${m.replace(/</g, '&lt;')}</div>`).join('');
+document.title = falhas ? `FALHOU (${falhas})` : 'OK';
