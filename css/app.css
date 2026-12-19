@@ -161,7 +161,7 @@ textarea { resize: vertical; }
 .campo-label { font-size: 0.8rem; font-weight: 600; color: var(--texto-suave); }
 .campo-dica { font-size: 0.76rem; color: var(--texto-fraco); }
 .campo-botao { justify-content: flex-end; }
-.grade-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; }
+.grade-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; align-items: start; }
 .grade-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .check { display: flex; align-items: center; gap: 0.55rem; cursor: pointer; }
 .check-card, .radio {
@@ -546,6 +546,7 @@ textarea { resize: vertical; }
 .bloco-destaque { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.9rem 1rem; border-radius: var(--raio-p); background: var(--card-2); border-left: 4px solid var(--cor); margin-bottom: 1rem; }
 .bloco-destaque strong { font-family: var(--fonte-titulo); font-size: 1.5rem; text-transform: uppercase; }
 .modal .campo + .campo { margin-top: 0.9rem; }
+.modal .grade-form > .campo + .campo { margin-top: 0; }
 .finalizar-tempo { display: flex; align-items: flex-end; gap: 1.5rem; flex-wrap: wrap; }
 .lista-check { display: flex; flex-direction: column; gap: 0.25rem; max-height: 280px; overflow-y: auto; border: 1px solid var(--borda); border-radius: var(--raio-p); padding: 0.4rem; }
 .linha-check { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.4rem 0.5rem; border-radius: 6px; flex-wrap: wrap; }
@@ -656,3 +657,18 @@ textarea { resize: vertical; }
   .escolha-livre-aviso { flex-direction: column; align-items: stretch; }
   .seletor-modo button { font-size: 0.78rem; padding: 0.45rem 0.4rem; }
 }
+
+/* Tópico pretendido (iniciar) e confirmação (finalizar) */
+.escolha-topico { display: flex; flex-direction: column; gap: 0.4rem; }
+.busca-topico { width: 100%; margin-bottom: 0.4rem; }
+.lista-topicos { display: flex; flex-direction: column; gap: 0.2rem; max-height: 240px; overflow-y: auto; border: 1px solid var(--borda); border-radius: var(--raio-p); padding: 0.35rem; }
+.topico-opcao { display: flex; align-items: center; gap: 0.6rem; width: 100%; text-align: left; background: none; border: 1px solid transparent; border-radius: 6px; padding: 0.5rem 0.55rem; color: var(--texto); font-size: 0.88rem; }
+.topico-opcao:hover { background: var(--card-2); }
+.topico-opcao.sel { background: var(--primaria-fundo); border-color: rgba(225, 29, 46, 0.45); }
+.topico-texto { flex: 1; min-width: 0; }
+.radio-marca { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--borda-forte); }
+.topico-opcao.sel .radio-marca { border-color: var(--primaria); background: radial-gradient(circle, var(--primaria) 0 4px, transparent 5px); }
+.rotulo-topico { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; color: var(--texto-fraco); margin-right: 0.3rem; }
+.lista-planejado { max-height: none; }
+.pergunta-extra { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; flex-wrap: wrap; margin: 0.9rem 0 0.5rem; font-weight: 600; }
+.abas-sim-nao { margin: 0; min-width: 150px; }

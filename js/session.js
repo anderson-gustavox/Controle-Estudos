@@ -12,7 +12,7 @@ import {
 } from './selectors.js';
 import { Ring } from './charts.js';
 import { Modal, Icon, Field, toast, ProgressBar } from './ui.js';
-import { fmtClock, fmtHM, STATUS, isConcluido } from './utils.js';
+import { fmtClock, fmtHM, STATUS, isConcluido, norm } from './utils.js';
 
 /* ------------------------- Escolher o que estudar ------------------------- */
 
@@ -43,7 +43,8 @@ export function IniciarModal({ concursoId, preset, onClose }) {
 
   const [modo, setModo] = useState(modo0);
   const [discId, setDiscId] = useState(disc0);
-  const [assuntoId, setAssuntoId] = useState(preset?.assuntoId || sugestao(disc0));
+  // Tópico pretendido: nada pré-escolhido (a não ser que venha do edital) — o usuário decide.
+  const [assuntoId, setAssuntoId] = useState(preset?.assuntoId || '');
   const [duracao, setDuracao] = useState(() => duracaoPadrao(modo0, disc0));
 
   const did = modo === 'bloco' && bloco ? bloco.disciplinaId : discId;
@@ -54,7 +55,7 @@ export function IniciarModal({ concursoId, preset, onClose }) {
   function escolher(m, id) {
     setModo(m);
     setDiscId(id);
-    setAssuntoId(preset?.assuntoId && id === preset.disciplinaId ? preset.assuntoId : sugestao(id));
+    setAssuntoId(preset?.assuntoId && id === preset.disciplinaId ? preset.assuntoId : '');
     setDuracao(duracaoPadrao(m, id));
   }
   function trocarModo(m) {
@@ -126,12 +127,11 @@ export function IniciarModal({ concursoId, preset, onClose }) {
     <//>
     ${modo === 'extra' && html`<p class="texto-suave pequeno">Estudo extra: as horas entram nas estatísticas, mas <b>não contam no ciclo</b>.</p>`}`}
 
-    ${did && html`<${Field} label="Assunto" hint="Sugestão: próximo assunto não concluído na ordem do edital.">
-      <select value=${assuntoId} onChange=${(e) => setAssuntoId(e.target.value)}>
-        <option value="">— Escolher depois —</option>
-        ${assuntos.map((a) => html`<option value=${a.id}>${isConcluido(a.status) ? '✓ ' : ''}${labelAssunto(a)}</option>`)}
-      </select>
-    <//>
+    ${did && html`<div class="campo">
+      <span class="campo-label">Qual tópico você pretende estudar?</span>
+      <${EscolhaTopico} assuntos=${assuntos} valor=${assuntoId} onChange=${setAssuntoId} sugeridoId=${sugestao(did)} />
+      <span class="campo-dica">No fim da sessão você confirma o que estudou e pode marcar outros assuntos do edital.</span>
+    </div>
     <${Field} label="Duração (minutos)" hint=${comLimite ? `Máximo desta matéria no ciclo: ${fmtHM(limiteSeg)}. O temporizador não passa disso.` : ''}>
       <div class="chips">
         ${opcoesMin.map((m) => html`<button type="button" class="chip ${Number(duracao) === m ? 'ativo' : ''}" onClick=${() => setDuracao(m)}>${m}</button>`)}
@@ -140,6 +140,64 @@ export function IniciarModal({ concursoId, preset, onClose }) {
       </div>
     <//>`}
   <//>`;
+}
+
+/** Lista de tópicos (escolha única) com opção "tópico livre" e busca quando a lista é longa. */
+function EscolhaTopico({ assuntos, valor, onChange, sugeridoId }) {
+  const [busca, setBusca] = useState('');
+  if (!assuntos.length) return html`<p class="texto-suave pequeno">Esta disciplina ainda não tem assuntos cadastrados — a sessão fica como tópico livre.</p>`;
+  const termo = norm(busca);
+  const visiveis = assuntos.filter((a) => !termo || norm(labelAssunto(a)).includes(termo) || a.id === valor);
+  return html`<div class="escolha-topico">
+    ${assuntos.length > 8 && html`<input class="busca-topico" placeholder="Buscar tópico…" value=${busca} onInput=${(e) => setBusca(e.target.value)} />`}
+    <div class="lista-topicos" role="radiogroup">
+      <button type="button" role="radio" aria-checked=${!valor} class="topico-opcao ${!valor ? 'sel' : ''}" onClick=${() => onChange('')}>
+        <span class="radio-marca"></span>
+        <span class="topico-texto"><b>Tópico livre</b> <small class="texto-suave">· decido durante o estudo</small></span>
+      </button>
+      ${visiveis.map((a) => html`<button type="button" role="radio" key=${a.id} aria-checked=${valor === a.id}
+        class="topico-opcao ${valor === a.id ? 'sel' : ''}" onClick=${() => onChange(a.id)}>
+        <span class="radio-marca"></span>
+        <span class="topico-texto">${labelAssunto(a)}</span>
+        ${a.id === sugeridoId && html`<span class="badge badge-primaria">sugerido</span>`}
+        ${isConcluido(a.status) && html`<span class="badge">✓ ${STATUS[a.status]}</span>`}
+      </button>`)}
+    </div>
+  </div>`;
+}
+
+/** Lista de assuntos com caixa "estudei" e, para os marcados, "concluí a teoria". */
+function ChecklistAssuntos({ assuntos, sel, setSel, concluir, setConcluir }) {
+  const [busca, setBusca] = useState('');
+  const termo = norm(busca);
+  const visiveis = assuntos.filter((a) => !termo || norm(labelAssunto(a)).includes(termo) || sel.includes(a.id));
+  const alternar = (id) => {
+    if (sel.includes(id)) {
+      setSel(sel.filter((x) => x !== id));
+      setConcluir(concluir.filter((x) => x !== id));
+    } else setSel([...sel, id]);
+  };
+  return html`<div>
+    ${assuntos.length > 8 && html`<input class="busca-topico" placeholder="Buscar assunto…" value=${busca} onInput=${(e) => setBusca(e.target.value)} />`}
+    <div class="lista-check">
+      ${visiveis.map((a) => html`<${LinhaAssunto} key=${a.id} a=${a} marcado=${sel.includes(a.id)} onMarcar=${() => alternar(a.id)}
+        concluido=${concluir.includes(a.id)} onConcluir=${() => setConcluir(concluir.includes(a.id) ? concluir.filter((x) => x !== a.id) : [...concluir, a.id])} />`)}
+      ${!visiveis.length && html`<p class="texto-suave pequeno">Nenhum assunto encontrado.</p>`}
+    </div>
+  </div>`;
+}
+
+function LinhaAssunto({ a, marcado, onMarcar, concluido, onConcluir, rotulo }) {
+  return html`<div class="linha-check ${marcado ? 'sel' : ''}">
+    <label class="check">
+      <input type="checkbox" checked=${marcado} onChange=${onMarcar} />
+      <span>${rotulo || labelAssunto(a)} <small class="texto-suave">· ${STATUS[a.status]}</small></span>
+    </label>
+    ${marcado && !isConcluido(a.status) && html`<label class="check check-mini">
+      <input type="checkbox" checked=${concluido} onChange=${onConcluir} />
+      <span>Concluí a teoria</span>
+    </label>`}
+  </div>`;
 }
 
 /* ------------------------------ Avisos ------------------------------ */
@@ -257,7 +315,9 @@ export function SessaoOverlay() {
       <div class="sessao-titulo">
         <span class="sobretitulo">${bloco ? `Ciclo ${ciclo.numero} · bloco ${bloco.posicao + 1}/${ciclo.blocos.length}` : ciclo ? `Ciclo ${ciclo.numero} · escolha livre` : s.foraDoCiclo ? 'Fora do ciclo' : 'Estudo livre'}</span>
         <strong>${disc?.nome ?? 'Disciplina removida'}</strong>
-        ${assunto && html`<span class="texto-suave">${labelAssunto(assunto)}</span>`}
+        ${assunto
+          ? html`<span class="texto-suave"><span class="rotulo-topico">Pretendo estudar</span> ${labelAssunto(assunto)}</span>`
+          : html`<span class="texto-suave">Tópico livre · você marca o que estudou ao finalizar</span>`}
       </div>
       <button class="btn-icone" onClick=${alternarFoco} title="Modo foco" aria-label="Modo foco">
         <${Icon} name=${foco ? 'minimize' : 'maximize'} size=${20} />
@@ -307,7 +367,26 @@ function FinalizarModal({ sessao, bloco, onClose }) {
   const [q, setQ] = useState({ feitas: '', acertos: '', fonte: conc?.banca || '' });
   const [erro, setErro] = useState('');
 
+  const planejado = sessao.assuntoId && assuntos.find((a) => a.id === sessao.assuntoId);
+  const demais = planejado ? assuntos.filter((a) => a.id !== planejado.id) : assuntos;
+  const [outros, setOutros] = useState(false);
+
   const toggle = (lista, set, id) => set(lista.includes(id) ? lista.filter((x) => x !== id) : [...lista, id]);
+  function marcar(id) {
+    if (sel.includes(id)) {
+      setSel(sel.filter((x) => x !== id));
+      setConcluir(concluir.filter((x) => x !== id));
+    } else setSel([...sel, id]);
+  }
+  function definirOutros(v) {
+    setOutros(v);
+    if (!v) {
+      // "Não": desmarca os extras, mantém só o planejado
+      const manter = (l) => l.filter((x) => x === planejado?.id);
+      setSel(manter(sel));
+      setConcluir(manter(concluir));
+    }
+  }
 
   function salvar() {
     const feitas = Number(q.feitas) || 0;
@@ -348,24 +427,27 @@ function FinalizarModal({ sessao, bloco, onClose }) {
       </label>`}
     </div>
 
-    <h3 class="subtitulo">O que você estudou?</h3>
     ${assuntos.length === 0
-      ? html`<p class="texto-suave">Esta disciplina ainda não tem assuntos cadastrados.</p>`
-      : html`<div class="lista-check">
-          ${assuntos.map((a) => html`<div class="linha-check ${sel.includes(a.id) ? 'sel' : ''}">
-            <label class="check">
-              <input type="checkbox" checked=${sel.includes(a.id)} onChange=${() => {
-                toggle(sel, setSel, a.id);
-                if (sel.includes(a.id)) setConcluir(concluir.filter((x) => x !== a.id));
-              }} />
-              <span>${labelAssunto(a)} <small class="texto-suave">· ${STATUS[a.status]}</small></span>
-            </label>
-            ${sel.includes(a.id) && !isConcluido(a.status) && html`<label class="check check-mini">
-              <input type="checkbox" checked=${concluir.includes(a.id)} onChange=${() => toggle(concluir, setConcluir, a.id)} />
-              <span>Concluí a teoria</span>
-            </label>`}
-          </div>`)}
-        </div>`}
+      ? html`<h3 class="subtitulo">O que você estudou?</h3>
+        <p class="texto-suave">Esta disciplina ainda não tem assuntos cadastrados.</p>`
+      : planejado
+        ? html`<h3 class="subtitulo">Tópico que você pretendia estudar</h3>
+          <div class="lista-check lista-planejado">
+            <${LinhaAssunto} a=${planejado} marcado=${sel.includes(planejado.id)} rotulo=${html`Estudei <b>${labelAssunto(planejado)}</b>`}
+              onMarcar=${() => marcar(planejado.id)} concluido=${concluir.includes(planejado.id)} onConcluir=${() => toggle(concluir, setConcluir, planejado.id)} />
+          </div>
+          <div class="pergunta-extra">
+            <span>Você estudou mais algum assunto além desse?</span>
+            <div class="abas-mini abas-sim-nao">
+              <button type="button" class=${!outros ? 'ativo' : ''} onClick=${() => definirOutros(false)}>Não</button>
+              <button type="button" class=${outros ? 'ativo' : ''} onClick=${() => definirOutros(true)}>Sim</button>
+            </div>
+          </div>
+          ${outros && html`<p class="texto-suave pequeno">Marque os assuntos do edital que você também estudou — eles já são atualizados no edital.</p>
+            <${ChecklistAssuntos} assuntos=${demais} sel=${sel} setSel=${setSel} concluir=${concluir} setConcluir=${setConcluir} />`}`
+        : html`<h3 class="subtitulo">Quais assuntos você estudou?</h3>
+          <p class="texto-suave pequeno">Marque os assuntos do edital — eles já são atualizados no edital (em andamento ou concluídos).</p>
+          <${ChecklistAssuntos} assuntos=${assuntos} sel=${sel} setSel=${setSel} concluir=${concluir} setConcluir=${setConcluir} />`}
 
     <h3 class="subtitulo">Questões (opcional)</h3>
     <div class="grade-form grade-3">

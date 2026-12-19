@@ -283,7 +283,7 @@ t('render: ciclo em escolha livre + modal de matéria', () => {
   ok(palco.textContent.includes('restam') && palco.textContent.includes('Máximo desta matéria'), 'modal matéria: ' + JSON.stringify(S.materiasDoCiclo(S.cicloAtual(conc.id)).map((m) => m.saldo)) + ' ' + JSON.stringify(S.cicloAtual(conc.id).blocos.map((b) => [b.status[0], b.segundosFeitos])));
   A.definirModoCiclo(cic.id, 'sequencial');
 });
-r('Iniciar estudo', html`<${IniciarModal} concursoId=${c.id} preset=${{}} onClose=${() => {}} />`, 'Começar');
+r('Iniciar estudo', html`<${IniciarModal} concursoId=${c.id} preset=${{}} onClose=${() => {}} />`, 'Qual tópico você pretende estudar?');
 t('render: Sessão (relógio)', () => {
   const b = S.proximoBloco(S.cicloAtual(c.id));
   A.iniciarSessao({ concursoId: c.id, disciplinaId: b.disciplinaId, blocoId: b.id, cicloId: S.cicloAtual(c.id).id, duracaoMin: 50 });
@@ -293,9 +293,23 @@ t('render: Sessão (relógio)', () => {
   ui.finalizar = true;
   render(null, palco);
   render(html`<${SessaoOverlay} />`, palco);
-  ok(palco.textContent.includes('O que você estudou?'), 'sem finalizar');
+  ok(palco.textContent.includes('Quais assuntos você estudou?'), 'sem finalizar (tópico livre)');
+  ok(palco.textContent.includes('Tópico livre'), 'cabeçalho sem tópico');
   ui.finalizar = false;
   A.descartarSessao();
+});
+t('sessão com tópico pretendido: confirma e pergunta por outros assuntos', () => {
+  const b = S.proximoBloco(S.cicloAtual(c.id));
+  const [a1, a2] = S.assuntosDe(b.disciplinaId);
+  A.iniciarSessao({ concursoId: c.id, disciplinaId: b.disciplinaId, assuntoId: a1.id, blocoId: b.id, cicloId: S.cicloAtual(c.id).id, duracaoMin: 50 });
+  ui.finalizar = true;
+  render(null, palco);
+  render(html`<${SessaoOverlay} />`, palco);
+  const txt = palco.textContent;
+  ok(txt.includes('Pretendo estudar') && txt.includes('Você estudou mais algum assunto além desse?'), 'pergunta');
+  ui.finalizar = false;
+  A.finalizarSessao({ assuntoIds: [a1.id, a2.id], concluirIds: [a2.id], marcarBlocoFeito: false, questoes: null, segundosAjustados: 600 });
+  ok(S.getAssunto(a1.id).status !== 'nao_iniciado' && S.getAssunto(a2.id).status === 'concluido', 'edital atualizado');
 });
 t('render: wizard do ciclo (novo concurso sem ciclo)', () => {
   const c2 = A.criarConcurso({ nome: 'Outro' });
