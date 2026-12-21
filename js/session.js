@@ -4,7 +4,7 @@ import { html, useState, useEffect, useRef } from '../vendor/preact-htm.js';
 import { store, ui, setUi } from './store.js';
 import {
   iniciarSessao, pausarSessao, retomarSessao, adicionarTempo, finalizarSessao, descartarSessao,
-  segundosLiquidos, marcarAvisado,
+  segundosLiquidos, marcarAvisado, erroQuestoes,
 } from './actions.js';
 import {
   cicloAtual, proximoBloco, proximoAssunto, disciplinasDe, assuntosDe, getDisciplina, getAssunto,
@@ -402,7 +402,10 @@ function FinalizarModal({ sessao, bloco, onClose }) {
   function salvar() {
     const feitas = Number(q.feitas) || 0;
     const acertos = Number(q.acertos) || 0;
-    if (acertos > feitas) return setErro('Acertos não podem ser maiores que questões feitas.');
+    if (feitas !== 0 || acertos !== 0) {
+      const erroQ = erroQuestoes(feitas, acertos);
+      if (erroQ) return setErro(erroQ);
+    }
     const min = Number(minutos);
     if (!(min >= 0)) return setErro('Tempo inválido.');
     // Usa o tempo exato do relógio se não foi editado

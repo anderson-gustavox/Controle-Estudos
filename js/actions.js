@@ -62,11 +62,14 @@ export function excluirDisciplina(id) {
   update((d) => {
     d.disciplinas = d.disciplinas.filter((x) => x.id !== id);
     d.assuntos = d.assuntos.filter((x) => x.disciplinaId !== id);
-    // Remove os blocos pendentes dessa disciplina do ciclo aberto
+    // Tira a disciplina do ciclo aberto (blocos e lista de matérias). Os blocos parciais também saem:
+    // senão ficariam pendentes para sempre e o ciclo nunca fecharia. As horas continuam nas sessões.
     for (const c of d.ciclos) {
       if (c.concluidoEm) continue;
-      c.blocos = c.blocos.filter((b) => b.disciplinaId !== id || b.status === 'feito' || b.segundosFeitos > 0);
+      c.blocos = c.blocos.filter((b) => b.disciplinaId !== id);
       c.blocos.forEach((b, i) => (b.posicao = i));
+      c.disciplinas = c.disciplinas.filter((x) => x.disciplinaId !== id);
+      verificarFimCiclo(c);
     }
   });
 }
@@ -100,6 +103,10 @@ export function salvarAssunto(disciplinaId, id, campos, varios = null) {
 export function excluirAssunto(id) {
   update((d) => {
     d.assuntos = d.assuntos.filter((x) => x.id !== id);
+    // Limpa as referências: as horas e questões continuam contando na disciplina.
+    for (const s of d.sessoes) if (s.assuntoIds?.includes(id)) s.assuntoIds = s.assuntoIds.filter((x) => x !== id);
+    for (const q of d.questoes) if (q.assuntoId === id) q.assuntoId = null;
+    if (d.sessaoAtiva?.assuntoId === id) d.sessaoAtiva.assuntoId = null;
   });
 }
 
@@ -160,13 +167,15 @@ function verificarFimCiclo(c) {
  * - Com blocoId: enche primeiro esse bloco; o que sobrar vai para os outros blocos pendentes da mesma matéria.
  * - Sem blocoId (escolha livre): preenche os blocos pendentes da matéria, na ordem.
  * O que passar do total planejado da matéria no ciclo não entra no ciclo (fica só nas estatísticas).
+ * Com dataISO (registro manual): estudo de antes do início do ciclo não entra nele.
  * @returns {number} segundos efetivamente creditados no ciclo
  */
-function creditarCiclo(d, { concursoId, blocoId, disciplinaId, segundos, marcarFeito }) {
+function creditarCiclo(d, { concursoId, blocoId, disciplinaId, segundos, marcarFeito, dataISO = null }) {
   const ciclo = d.ciclos
     .filter((c) => c.concursoId === concursoId && !c.concluidoEm)
     .sort((a, b) => b.numero - a.numero)[0];
   if (!ciclo) return 0;
+  if (dataISO && dataISO < tsToISO(ciclo.iniciadoEm)) return 0;
   const escolhido = blocoId && ciclo.blocos.find((b) => b.id === blocoId && b.disciplinaId === disciplinaId);
   const fila = ciclo.blocos.filter((b) => b.disciplinaId === disciplinaId && b.status !== 'feito' && b !== escolhido);
   if (escolhido && escolhido.status !== 'feito') fila.unshift(escolhido);
@@ -263,6 +272,10 @@ export function descartarSessao() {
  * @param {object} r { assuntoIds, concluirIds, marcarBlocoFeito, questoes: {feitas, acertos, fonte} | null, segundosAjustados? }
  */
 export function finalizarSessao(r) {
+  if (r.questoes && r.questoes.feitas > 0) {
+    const erro = erroQuestoes(r.questoes.feitas, r.questoes.acertos);
+    if (erro) throw new Error(erro);
+  }
   update((d) => {
     const s = d.sessaoAtiva;
     if (!s) return;
@@ -310,7 +323,7 @@ export function registrarSessaoManual({ concursoId, disciplinaId, assuntoIds, da
       id: uid(), concursoId, cicloId: null, cicloBlocoId: null, disciplinaId, assuntoIds: assuntoIds || [],
       inicio, fim: inicio + seg * 1000, segundosLiquidos: seg, pausas: [], manual: true,
     });
-    creditarCiclo(d, { concursoId, blocoId: null, disciplinaId, segundos: seg, marcarFeito: false });
+    creditarCiclo(d, { concursoId, blocoId: null, disciplinaId, segundos: seg, marcarFeito: false, dataISO });
   });
 }
 
@@ -322,7 +335,17 @@ export function excluirSessao(id) {
 
 /* ------------------------------ Questões ------------------------------ */
 
+/** Valida um lançamento de questões. Retorna a mensagem de erro ou null se estiver tudo certo. */
+export function erroQuestoes(feitas, acertos) {
+  if (!Number.isInteger(feitas) || feitas <= 0) return 'Informe quantas questões fez (número inteiro).';
+  if (!Number.isInteger(acertos) || acertos < 0) return 'Acertos deve ser um número inteiro, zero ou mais.';
+  if (acertos > feitas) return 'Acertos não podem ser maiores que questões feitas.';
+  return null;
+}
+
 export function registrarQuestoes(q) {
+  const erro = erroQuestoes(q.feitas, q.acertos);
+  if (erro) throw new Error(erro);
   update((d) => d.questoes.push({ id: uid(), fonte: '', assuntoId: null, ...q }));
 }
 

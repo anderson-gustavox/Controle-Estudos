@@ -3,8 +3,8 @@
 
 import { html, render } from '../vendor/preact-htm.js';
 import { store, emptyData, ui, entrarSemConta, logout, CONVIDADO_ID } from '../js/store.js';
-import { parseDate, parseIncidencia, normKey, parseNumberBR, fmtHM, fmtClock, addDaysISO, todayISO } from '../js/utils.js';
-import { intercalar, distribuirHoras, contarBlocos, gerarCiclo, pesosSugeridos } from '../js/cycle.js';
+import { parseDate, parseIncidencia, norm, normKey, parseNumberBR, fmtHM, fmtClock, addDaysISO, todayISO } from '../js/utils.js';
+import { intercalar, distribuirHoras, contarBlocos, gerarCiclo, pesosSugeridos, blocosMinimos, resumoBlocos } from '../js/cycle.js';
 import { validarWorkbook, workbookExemplo, aplicarImportacao } from '../js/importer.js';
 import * as A from '../js/actions.js';
 import * as S from '../js/selectors.js';
@@ -46,6 +46,9 @@ t('parseDate inválida', () => eq(parseDate('31/02/2027'), null));
 t('parseIncidencia acentos/caixa', () => eq(['Média', 'MEDIA', 'media', 'Alta', 'baixa', '', 'x'].map(parseIncidencia), ['media', 'media', 'media', 'alta', 'baixa', '', null]));
 t('normKey', () => eq(normKey(' Data Prova '), 'data_prova') || eq(normKey('Incidência'), 'incidencia'));
 t('parseNumberBR', () => eq([parseNumberBR('4.500,00'), parseNumberBR('72'), parseNumberBR('x')], [4500, 72, null]));
+t('parseNumberBR: ponto de milhar sem vírgula', () =>
+  eq(['2.400', '1.000.000', '1.5', '0.500', '12.50'].map(parseNumberBR), [2400, 1000000, 1.5, 0.5, 12.5]));
+t('busca ignora acentos e caixa', () => ok(norm('Concordância Verbal').includes(norm('CONCORDANCIA'))));
 t('fmtHM/fmtClock', () => eq([fmtHM(5400), fmtHM(600), fmtClock(3725), fmtClock(125)], ['1h 30min', '10min', '1:02:05', '02:05']));
 
 /* ------------------------------ ciclo ------------------------------ */
@@ -63,7 +66,23 @@ t('distribuirHoras proporcional', () => {
   const h = distribuirHoras({ a: 2, b: 1, c: 1 }, 20);
   eq([h.a, h.b, h.c], [10, 5, 5]);
 });
-t('contarBlocos arredonda e mínimo 1', () => eq(contarBlocos({ a: 10, b: 0.2, c: 0 }, 50), { a: 12, b: 1, c: 0 }));
+t('contarBlocos: mínimo 1 sem passar do total', () => eq(contarBlocos({ a: 10, b: 0.2, c: 0 }, 50), { a: 11, b: 1, c: 0 }));
+t('contarBlocos: mínimo 1 por disciplina não dobra o ciclo', () => {
+  const pesos = { a: 10 };
+  for (let i = 0; i < 11; i++) pesos['b' + i] = 1;
+  const n = contarBlocos(distribuirHoras(pesos, 5), 50); // alvo: 6 blocos, mas são 12 disciplinas
+  eq(Object.values(n).reduce((x, y) => x + y, 0), blocosMinimos(pesos), 'só o mínimo inevitável');
+  ok(Object.values(n).every((x) => x === 1));
+});
+t('intercalar: 200 combinações sem repetição evitável', () => {
+  for (let k = 0; k < 200; k++) {
+    const itens = Array.from({ length: 2 + (k % 6) }, (_, i) => ({ id: String.fromCharCode(65 + i), n: 1 + ((k * 7 + i * 13) % 5) }));
+    const seq = intercalar(itens);
+    const max = Math.max(...itens.map((x) => x.n));
+    const soma = itens.reduce((s, x) => s + x.n, 0);
+    if (max <= Math.ceil(soma / 2)) ok(!seq.some((x, i) => i && x === seq[i - 1]), `${JSON.stringify(itens)} -> ${seq.join('')}`);
+  }
+});
 t('contarBlocos respeita o total do ciclo', () => {
   const h = distribuirHoras({ a: 10, b: 3, c: 2, d: 2, e: 7, f: 3, g: 7 }, 18);
   const n = contarBlocos(h, 50);
@@ -332,8 +351,72 @@ t('render: wizard do ciclo (novo concurso sem ciclo)', () => {
 });
 render(null, palco);
 
+/* ------------------------- integridade dos dados ------------------------- */
+// Cenários isolados (concurso pequeno, 2 disciplinas, ciclo de 2h em blocos de 30 min).
+const dadosDoFluxo = store.data;
+function cenarioPequeno() {
+  store.data = emptyData();
+  const cp = A.criarConcurso({ nome: 'Pequeno' });
+  A.salvarDisciplina(cp.id, null, { nome: 'D0' });
+  A.salvarDisciplina(cp.id, null, { nome: 'D1' });
+  const ds = S.disciplinasDe(cp.id);
+  ds.forEach((d) => A.salvarAssunto(d.id, null, { nome: 'Assunto de ' + d.nome }));
+  A.salvarCiclo(gerarCiclo({
+    concursoId: cp.id, numero: 1, horasDia: 2, diasSemana: 1, horasTotal: 2, duracaoBlocoMin: 30,
+    pesos: Object.fromEntries(ds.map((d) => [d.id, 1])), ordem: ds.map((d) => d.id),
+  }));
+  return { cp, ds };
+}
+t('excluir disciplina com bloco parcial: ciclo ainda fecha', () => {
+  const { cp, ds } = cenarioPequeno();
+  A.registrarSessaoManual({ concursoId: cp.id, disciplinaId: ds[0].id, assuntoIds: [], dataISO: todayISO(), minutos: 10 });
+  A.excluirDisciplina(ds[0].id);
+  const cic = S.cicloAtual(cp.id);
+  ok(!S.materiasDoCiclo(cic).some((m) => m.disciplinaId === ds[0].id), 'disciplina excluída ainda está no ciclo');
+  for (const b of cic.blocos) if (b.status !== 'feito') A.alternarBloco(cic.id, b.id);
+  eq(S.cicloAtual(cp.id), null, 'ciclo não fechou');
+  eq(S.totalSegundos(cp.id), 600, 'horas da sessão continuam no histórico');
+});
+t('excluir assunto limpa referências em sessões e questões', () => {
+  const { cp, ds } = cenarioPequeno();
+  const a = S.assuntosDe(ds[0].id)[0];
+  A.registrarQuestoes({ concursoId: cp.id, disciplinaId: ds[0].id, assuntoId: a.id, feitas: 5, acertos: 3, data: todayISO() });
+  A.registrarSessaoManual({ concursoId: cp.id, disciplinaId: ds[0].id, assuntoIds: [a.id], dataISO: todayISO(), minutos: 5 });
+  A.excluirAssunto(a.id);
+  ok(!store.data.questoes.some((q) => q.assuntoId === a.id), 'questão órfã');
+  ok(!store.data.sessoes.some((s) => s.assuntoIds.includes(a.id)), 'sessão órfã');
+  eq(S.questoesStats(cp.id).porDisc[ds[0].id].feitas, 5, 'questões continuam na disciplina');
+});
+t('questões: acertos negativos, fracionados ou acima do total são recusados', () => {
+  eq([A.erroQuestoes(10, -5) !== null, A.erroQuestoes(10, 11) !== null, A.erroQuestoes(2.5, 1) !== null, A.erroQuestoes(10, 4)], [true, true, true, null]);
+  const { cp, ds } = cenarioPequeno();
+  A.iniciarSessao({ concursoId: cp.id, disciplinaId: ds[1].id, duracaoMin: 30 });
+  let recusou = false;
+  try {
+    A.finalizarSessao({ assuntoIds: [], concluirIds: [], marcarBlocoFeito: false, questoes: { feitas: 10, acertos: -5 }, segundosAjustados: 60 });
+  } catch {
+    recusou = true;
+  }
+  ok(recusou, 'finalizarSessao aceitou acertos negativos');
+  ok(store.data.sessaoAtiva && store.data.questoes.length === 0, 'gravou algo mesmo recusando');
+  A.descartarSessao();
+});
+t('sessão manual de antes do início do ciclo não entra no ciclo', () => {
+  const { cp, ds } = cenarioPequeno();
+  A.registrarSessaoManual({ concursoId: cp.id, disciplinaId: ds[0].id, assuntoIds: [], dataISO: addDaysISO(todayISO(), -60), minutos: 30 });
+  eq(S.cicloProgresso(S.cicloAtual(cp.id)).feito, 0, 'creditou no ciclo');
+  eq(S.totalSegundos(cp.id), 1800, 'não entrou nas estatísticas');
+});
+t('ciclo: avisa quando o mínimo de 1 bloco por disciplina passa do tamanho pedido', () => {
+  const oito = Object.fromEntries(Array.from({ length: 8 }, (_, i) => ['d' + i, 1]));
+  const r = resumoBlocos(oito, 2, 30); // pediu 4 blocos, mas são 8 disciplinas
+  eq([r.alvo, r.total, r.excedeMinimo], [4, 8, true]);
+  eq(resumoBlocos(oito, 10, 30).excedeMinimo, false, 'ciclo grande o bastante');
+});
+store.data = dadosDoFluxo;
+
 /* ------------------------- dados de demonstração ------------------------- */
-// Grava uma conta "demo" com histórico para screenshots do app real (ver tests/README).
+// Grava uma conta "demo" com histórico para screenshots do app real (abra test.html?demo e depois o app).
 if (new URLSearchParams(location.search).has('demo')) {
   const d = store.data;
   const hoje = todayISO();

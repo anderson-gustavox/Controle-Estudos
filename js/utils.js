@@ -129,12 +129,14 @@ export const fmtNum = (n, dec = 0) =>
 export const fmtPct = (ratio, dec = 0) =>
   ratio === null || ratio === undefined || isNaN(ratio) ? '—' : `${fmtNum(ratio * 100, dec)}%`;
 
-/** "4.500,00" -> 4500 ; "72" -> 72 ; retorna null se inválido. */
+/** "4.500,00" -> 4500 ; "2.400" -> 2400 ; "1.5" -> 1.5 ; "72" -> 72 ; retorna null se inválido. */
 export function parseNumberBR(v) {
   if (isBlank(v)) return null;
   if (typeof v === 'number') return v;
   let s = String(v).trim().replace(/[^\d,.-]/g, '');
   if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  // Sem vírgula, pontos em grupos de 3 dígitos são separador de milhar (padrão brasileiro).
+  else if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
   const n = parseFloat(s);
   return isNaN(n) ? null : n;
 }

@@ -5,7 +5,7 @@ import {
   disciplinasDe, ciclosDe, cicloAtual, ultimoCiclo, cicloProgresso, proximoBloco, corDisciplina, nomeDisciplina,
   totalSegundos, sessoesDe, assuntosDe, proximoAssunto, labelAssunto, materiasDoCiclo, modoCiclo,
 } from '../selectors.js';
-import { gerarCiclo, pesosSugeridos, distribuirHoras, contarBlocos, PESO_MAX } from '../cycle.js';
+import { gerarCiclo, pesosSugeridos, resumoBlocos, PESO_MAX } from '../cycle.js';
 import { Donut } from '../charts.js';
 import { Icon, Empty, navigate, toast, ProgressBar, Field } from '../ui.js';
 import { fmtHM, fmtPct, fmtNum, fmtDate, tsToISO, plural, clamp } from '../utils.js';
@@ -43,9 +43,7 @@ function CicloWizard({ concurso, base, substituir, onClose }) {
 
   const sugerido = Math.round(Number(horasDia) * Number(dias) * 10) / 10;
   const horasTotal = totalManual ?? sugerido;
-  const horas = distribuirHoras(pesos, Number(horasTotal) || 0);
-  const blocos = contarBlocos(horas, Number(duracao) || 50);
-  const totalBlocos = Object.values(blocos).reduce((a, b) => a + b, 0);
+  const { blocos, total: totalBlocos, excedeMinimo } = resumoBlocos(pesos, Number(horasTotal) || 0, Number(duracao) || 50);
   const horasReais = (totalBlocos * (Number(duracao) || 0)) / 60;
   const ativos = discs.filter((d) => pesos[d.id] > 0);
   const numero = substituir ? substituir.numero : (ultimoCiclo(cid)?.numero ?? 0) + 1;
@@ -71,9 +69,14 @@ function CicloWizard({ concurso, base, substituir, onClose }) {
       <span class="rosca-pct">${fmtNum(horasReais, horasReais % 1 ? 1 : 0)}h</span>
       <span class="texto-suave pequeno">${plural(totalBlocos, 'bloco', 'blocos')}</span>
     <//>
-    ${Math.abs(horasReais - horasTotal) >= 0.05 && horasTotal > 0 && html`<p class="texto-suave pequeno centro">
-      Arredondado para blocos inteiros de ${duracao} min (meta: ${fmtNum(horasTotal, 1)}h).
-    </p>`}
+    ${excedeMinimo
+      ? html`<p class="alerta alerta-aviso pequeno centro">
+          Com ${plural(ativos.length, 'disciplina', 'disciplinas')}, o ciclo precisa de pelo menos ${plural(ativos.length, 'bloco', 'blocos')} (1 por disciplina):
+          ${fmtNum(horasReais, 1)}h em vez de ${fmtNum(horasTotal, 1)}h. Aumente as horas do ciclo, diminua a duração do bloco ou tire disciplinas (peso zero).
+        </p>`
+      : Math.abs(horasReais - horasTotal) >= 0.05 && horasTotal > 0 && html`<p class="texto-suave pequeno centro">
+          Arredondado para blocos inteiros de ${duracao} min (meta: ${fmtNum(horasTotal, 1)}h).
+        </p>`}
   </div>`;
 
   return html`<section class="card wizard">

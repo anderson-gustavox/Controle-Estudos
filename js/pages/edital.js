@@ -9,7 +9,7 @@ import {
 import { baixarModelo, exportarEdital } from '../importer.js';
 import { ImportModal, PromptIAModal } from '../importModal.js';
 import { Icon, Modal, Field, useForm, toast, Empty, Menu, ProgressBar } from '../ui.js';
-import { STATUS, STATUS_ORDEM, INCIDENCIA_LABEL, fmtHM, fmtPct, isConcluido, plural } from '../utils.js';
+import { STATUS, STATUS_ORDEM, INCIDENCIA_LABEL, fmtHM, fmtPct, isConcluido, plural, norm } from '../utils.js';
 
 function DisciplinaForm({ concursoId, disc, onClose }) {
   const [f, set] = useForm({
@@ -22,7 +22,7 @@ function DisciplinaForm({ concursoId, disc, onClose }) {
     e?.preventDefault();
     const nome = f.nome.trim();
     if (!nome) return setErro('Informe o nome da disciplina.');
-    const dup = disciplinasDe(concursoId).some((d) => d.id !== disc?.id && d.nome.toLowerCase() === nome.toLowerCase());
+    const dup = disciplinasDe(concursoId).some((d) => d.id !== disc?.id && norm(d.nome) === norm(nome));
     if (dup) return setErro('Já existe uma disciplina com esse nome.');
     salvarDisciplina(concursoId, disc?.id, { ...f, nome });
     toast(disc ? 'Disciplina atualizada.' : 'Disciplina adicionada.');
@@ -118,12 +118,12 @@ export function EditalPage({ concurso }) {
   const hD = horasPorDisciplina(cid);
   const qs = questoesStats(cid);
   const prog = editalProgresso(cid);
-  const termo = busca.trim().toLowerCase();
+  const termo = norm(busca);
 
   const filtrar = (lista) =>
     lista.filter((a) =>
       (!soAltaMedia || a.incidencia === 'alta' || a.incidencia === 'media') &&
-      (!termo || `${a.nome} ${a.subassunto} ${a.legislacao}`.toLowerCase().includes(termo)));
+      (!termo || norm(`${a.nome} ${a.subassunto} ${a.legislacao}`).includes(termo)));
 
   const barraAcoes = html`<div class="acoes">
     <button class="btn" onClick=${() => setImportar(true)}><${Icon} name="upload" /> Importar planilha</button>

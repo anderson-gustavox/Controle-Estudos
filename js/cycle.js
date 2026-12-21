@@ -33,6 +33,9 @@ export function distribuirHoras(pesos, horasTotal) {
 /**
  * Nº de blocos por disciplina: mínimo 1 para quem tem peso, e o total de blocos
  * fica o mais perto possível do tamanho do ciclo (método dos maiores restos).
+ * Se o mínimo de 1 bloco estourar o total, os blocos a mais saem de quem ficou mais acima
+ * da sua parte exata. O total só passa do alvo quando há mais disciplinas que blocos
+ * (ver blocosMinimos).
  */
 export function contarBlocos(horas, duracaoMin) {
   const res = {};
@@ -42,7 +45,29 @@ export function contarBlocos(horas, duracaoMin) {
   let falta = alvo - Object.values(res).reduce((a, b) => a + b, 0);
   const porResto = exatos.filter(([, x]) => x >= 1).sort((a, b) => (b[1] % 1) - (a[1] % 1));
   for (let i = 0; falta > 0 && porResto.length; i = (i + 1) % porResto.length, falta--) res[porResto[i][0]] += 1;
+  const exato = Object.fromEntries(exatos);
+  while (falta < 0) {
+    const candidatos = Object.keys(res).filter((id) => res[id] > 1);
+    if (!candidatos.length) break;
+    const id = candidatos.reduce((a, b) => (res[b] - exato[b] > res[a] - exato[a] ? b : a));
+    res[id] -= 1;
+    falta += 1;
+  }
   return res;
+}
+
+/** Menor nº de blocos possível num ciclo: 1 por disciplina com peso. */
+export const blocosMinimos = (pesos) => Object.values(pesos).filter((p) => p > 0).length;
+
+/**
+ * Blocos que o ciclo terá com esses pesos, e se o mínimo de 1 bloco por disciplina
+ * o deixou maior que o tamanho pedido (excedeMinimo).
+ */
+export function resumoBlocos(pesos, horasTotal, duracaoMin) {
+  const blocos = contarBlocos(distribuirHoras(pesos, horasTotal), duracaoMin);
+  const total = Object.values(blocos).reduce((a, b) => a + b, 0);
+  const alvo = Math.round((horasTotal * 60) / duracaoMin);
+  return { blocos, total, alvo, excedeMinimo: total > alvo && total === blocosMinimos(pesos) };
 }
 
 /**

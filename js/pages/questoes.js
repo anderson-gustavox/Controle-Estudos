@@ -1,5 +1,5 @@
 import { html, useState } from '../../vendor/preact-htm.js';
-import { registrarQuestoes, excluirQuestoes } from '../actions.js';
+import { registrarQuestoes, excluirQuestoes, erroQuestoes } from '../actions.js';
 import {
   disciplinasDe, assuntosDe, questoesDe, questoesStats, corDisciplina, nomeDisciplina, getAssunto, labelAssunto,
   notaMinimaFracao, temPenalidade,
@@ -21,8 +21,8 @@ function FormQuestoes({ concurso }) {
     e.preventDefault();
     setErro('');
     if (!f.disciplinaId) return setErro('Escolha a disciplina.');
-    if (feitas <= 0) return setErro('Informe quantas questões fez.');
-    if (acertos < 0 || acertos > feitas) return setErro('Acertos deve ficar entre 0 e o total de questões.');
+    const erroQ = erroQuestoes(feitas, acertos);
+    if (erroQ) return setErro(erroQ);
     if (!f.data) return setErro('Informe a data.');
     registrarQuestoes({
       concursoId: concurso.id, disciplinaId: f.disciplinaId, assuntoId: f.assuntoId || null,
