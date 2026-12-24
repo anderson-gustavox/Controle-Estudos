@@ -145,6 +145,19 @@ export function testesCruzamento(t, eq, ok) {
     eq([S.totalSegundos(b.id), S.questoesDe(b.id).length], [0, 0]);
     eq(migrate(store.data), store.data, 'sobrevive à validação');
   });
+  caso('sincronia: nomes que só diferem na numeração ou em símbolos não se misturam', () => {
+    const lista = ['Linguagem C', 'Linguagem C++', '1. Disposições gerais', '5. Disposições gerais'];
+    const a = criar('A', { Info: lista });
+    const b = criar('B', { Info: lista });
+    const c = criar('C', { Info: ['3. Disposições gerais'] });
+    A.definirStatus(a.ids['Linguagem C'], 'concluido');
+    A.definirStatus(a.ids['5. Disposições gerais'], 'concluido');
+    eq(lista.map((n) => st(b.ids[n])), ['concluido', 'nao_iniciado', 'nao_iniciado', 'concluido']);
+    eq(st(c.ids['3. Disposições gerais']), 'nao_iniciado', 'ambíguo: pergunta em vez de adivinhar');
+    const r = assuntosEmComum(store.data, c.id);
+    ok(r.iguais.length === 0 && r.pendentes > 0 && r.parecidos.every((p) => !p.mesmoNome));
+    eq(buscarCorrespondencias(store.data, c.id).iguais, []);
+  });
   caso('sincronia: desmarcar desfaz só o que ela fez', () => {
     const a = criar('A', { Port: ['Crase', 'Pontuação'] });
     const b = criar('B', { Port: [['Crase', '', 'andamento'], ['Pontuação', '', 'concluido', 3]] });

@@ -113,6 +113,9 @@ function semelhanca(a, b) {
   return j >= 0.6 ? j : 0;
 }
 
+/** Como está escrito, só sem acento e caixa: separa "1. Disposições gerais" de "5. Disposições gerais". */
+export const nomeLiteral = (x) => `${norm(x.nome)}|${norm(x.subassunto)}`;
+
 const completo = (x) => `${normalizarNome(x.nome)} ${normalizarNome(x.subassunto)}`.trim();
 
 /** Nota de 0 a 2: 2 = mesmo assunto (e subassunto); entre 0 e 1 = parecido; 0 = não combina. */
@@ -164,6 +167,7 @@ export function buscarCorrespondencias(dados, destinoId, origemId = null) {
   if (!origens.length) return res;
   const separados = new Set((dados.vinculos || []).filter((v) => !v.ligado).map((v) => idVinculo(v.a, v.b)));
 
+  const { itens, ambiguos } = indexar(dados);
   const discsOrigem = origens.flatMap((concurso) =>
     dados.disciplinas.filter((d) => d.concursoId === concurso.id).map((disciplina) => ({
       concurso, disciplina, assuntos: (porDisc.get(disciplina.id) || []).filter((a) => nivelStatus(a.status) > 0),
@@ -187,7 +191,7 @@ export function buscarCorrespondencias(dados, destinoId, origemId = null) {
           const nota = compararAssuntos(assunto, a);
           if (!nota) continue;
           const origem = { concurso: o.concurso, disciplina: o.disciplina, assunto: a };
-          if (nota === 2 && o.tipo === 'igual') {
+          if (nota === 2 && o.tipo === 'igual' && (!ambiguos.has(itens.get(a.id)?.chave) || nomeLiteral(assunto) === nomeLiteral(a))) {
             if (!igual || nivel > igual.nivel) igual = { nivel, origem };
           } else if (!parecido || nota > parecido.nota || (nota === parecido.nota && nivel > parecido.nivel)) {
             parecido = { nota, nivel, origem };
@@ -234,8 +238,22 @@ function indexar(dados) {
     if (!v.ligado) continue;
     for (const [de, para] of [[v.a, v.b], [v.b, v.a]]) ligados.set(de, [...(ligados.get(de) || []), para]);
   }
-  return { itens, porChave, decisoes, ligados };
+  // Dois assuntos do mesmo concurso com o mesmo nome aproximado ("1. Disposições gerais" e "5. Disposições gerais").
+  const ambiguos = new Set();
+  for (const lista of porChave.values()) {
+    const nomes = new Map();
+    for (const x of lista) {
+      const nome = nomeLiteral(x.assunto);
+      if ((nomes.get(x.concurso.id) ?? nome) !== nome) lista.forEach((y) => ambiguos.add(y.chave));
+      nomes.set(x.concurso.id, nome);
+    }
+  }
+  return { itens, porChave, ambiguos, decisoes, ligados };
 }
+
+/** Mesmo assunto sem precisar perguntar. Se o nome aproximado é ambíguo, só vale o nome escrito igual. */
+const mesmoAssunto = (x, y, ambiguos) =>
+  !!x.chave && x.chave === y.chave && (!ambiguos.has(x.chave) || nomeLiteral(x.assunto) === nomeLiteral(y.assunto));
 
 /**
  * Assuntos de outros concursos que são o mesmo que este: os iguais, os ligados a qualquer um dos iguais e os iguais aos
@@ -243,11 +261,11 @@ function indexar(dados) {
  * @returns {{assunto, disciplina, concurso}[]}
  */
 export function equivalentes(dados, assuntoId, indice = indexar(dados)) {
-  const { itens, porChave, decisoes, ligados } = indice;
+  const { itens, porChave, ambiguos, decisoes, ligados } = indice;
   const eu = itens.get(assuntoId);
   if (!eu) return [];
   const iguais = (x) => (porChave.get(x.chave) || []).filter((y) =>
-    y.concurso.id !== x.concurso.id && decisoes.get(idVinculo(x.assunto.id, y.assunto.id)) !== false);
+    y.concurso.id !== x.concurso.id && mesmoAssunto(x, y, ambiguos) && decisoes.get(idVinculo(x.assunto.id, y.assunto.id)) !== false);
   const achados = new Map();
   const juntar = (x) => achados.set(x.assunto.id, x);
   const base = [eu, ...iguais(eu)];
@@ -268,7 +286,7 @@ export function equivalentes(dados, assuntoId, indice = indexar(dados)) {
  *   mesmoNome, ligado }. ligado: true | false | null (parecido ainda não decidido). mesmoNome: só a disciplina difere.
  */
 export function assuntosEmComum(dados, concursoId) {
-  const { itens, decisoes } = indexar(dados);
+  const { itens, ambiguos, decisoes } = indexar(dados);
   const todos = [...itens.values()];
   const meus = todos.filter((x) => x.concurso.id === concursoId)
     .sort((a, b) => a.disciplina.ordem - b.disciplina.ordem || a.assunto.ordem - b.assunto.ordem);
@@ -291,8 +309,8 @@ export function assuntosEmComum(dados, concursoId) {
           const decisao = decisoes.get(idVinculo(x.assunto.id, y.assunto.id)) ?? null;
           const nota = tipo ? compararAssuntos(x.assunto, y.assunto) : 0;
           if (!nota && decisao === null) continue;
-          const par = { assunto: x.assunto, disciplina: x.disciplina, outro: { assunto: y.assunto, disciplina: y.disciplina, concurso: y.concurso }, mesmoNome: nota === 2 };
-          if (x.chave && x.chave === y.chave) {
+          const par = { assunto: x.assunto, disciplina: x.disciplina, outro: { assunto: y.assunto, disciplina: y.disciplina, concurso: y.concurso }, mesmoNome: nota === 2 && !ambiguos.has(x.chave) };
+          if (mesmoAssunto(x, y, ambiguos)) {
             temIgual = true;
             res.iguais.push({ ...par, ligado: decisao !== false });
           } else parecidos.push({ ...par, ligado: decisao, nota });
