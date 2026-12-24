@@ -19,12 +19,17 @@ export function MetaPage({ concurso }) {
   const setInfo = (k) => (e) => setF({ ...f, infos: { ...f.infos, [k]: e.target.value } });
   const r = { ...ritmo({ ...concurso, ...f }), concursoId: concurso.id };
 
+  // A página é longa e tem um Salvar em cada ponta: o aviso aparece onde a pessoa estiver
+  function falhar(msg) {
+    setErro(msg);
+    toast(msg, 'erro');
+  }
   function salvar(e) {
     e?.preventDefault();
     setErro('');
-    if (!f.nome.trim()) return setErro('O nome do concurso é obrigatório.');
-    if (f.dataMetaZerar && f.dataProva && f.dataMetaZerar > f.dataProva) return setErro('A meta de zerar deve ser antes (ou no dia) da prova.');
-    if (f.dataMetaZerar && f.dataInicio && f.dataMetaZerar <= f.dataInicio) return setErro('A meta precisa ser depois da data de início dos estudos.');
+    if (!f.nome.trim()) return falhar('O nome do concurso é obrigatório.');
+    if (f.dataMetaZerar && f.dataProva && f.dataMetaZerar > f.dataProva) return falhar('A meta de zerar deve ser antes (ou no dia) da prova.');
+    if (f.dataMetaZerar && f.dataInicio && f.dataMetaZerar <= f.dataInicio) return falhar('A meta precisa ser depois da data de início dos estudos.');
     const infos = Object.fromEntries(Object.entries(f.infos).filter(([, v]) => String(v ?? '').trim() !== ''));
     salvarConcurso(concurso.id, { ...f, nome: f.nome.trim(), infos });
     toast('Dados salvos.');
@@ -69,7 +74,7 @@ export function MetaPage({ concurso }) {
 
         <section class="card">
           <h2 class="card-titulo">Ritmo</h2>
-          <${StatusRitmo} r=${r} />
+          <${StatusRitmo} r=${r} naMeta />
         </section>
       </div>
 

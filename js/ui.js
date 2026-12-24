@@ -6,8 +6,41 @@ import { html, useEffect, useState, useRef } from '../vendor/preact-htm.js';
 
 export const parseRoute = () => (location.hash.replace(/^#/, '') || '/').split('/').filter(Boolean);
 export const navigate = (path) => {
-  location.hash = path;
+  // Com uma janela aberta no celular, a página nova ocupa o lugar que a janela tinha no histórico (veja useVoltar)
+  if (history.state?.janela) location.replace(`#${path}`);
+  else location.hash = path;
 };
+
+/** Celular ou tablet: a mesma condição do CSS de toque. */
+export const ehToque = () => window.matchMedia('(max-width: 760px), (pointer: coarse)').matches;
+
+/* ------------------ Botão Voltar do celular fecha a janela ------------------ */
+// Cada janela aberta (modal, menu, relógio) ocupa uma posição no histórico. O Voltar fecha só a de cima,
+// em vez de sair da tela e perder o que estava sendo preenchido.
+
+const janelas = []; // funções de fechar, da mais antiga para a mais nova
+if (history.state?.janela) history.replaceState(null, ''); // recarregou com uma janela aberta: ela não existe mais
+window.addEventListener('popstate', () => {
+  const abertas = history.state?.janela || 0;
+  while (janelas.length > abertas) janelas.pop().fechar();
+});
+
+export function useVoltar(aberta, onFechar) {
+  const fechar = useRef();
+  fechar.current = onFechar;
+  useEffect(() => {
+    if (!aberta || !ehToque()) return;
+    const janela = { fechar: () => fechar.current?.() };
+    janelas.push(janela);
+    history.pushState({ janela: janelas.length }, '');
+    return () => {
+      const i = janelas.indexOf(janela);
+      if (i < 0) return; // foi fechada pelo próprio Voltar
+      janelas.splice(i, 1);
+      if ((history.state?.janela || 0) > janelas.length) history.back();
+    };
+  }, [aberta]);
+}
 
 /* ------------------------------- Ícones ------------------------------- */
 
@@ -87,7 +120,7 @@ function medirTela() {
   const abriuAgora = aberto && !raiz.classList.contains('teclado-aberto');
   raiz.classList.toggle('teclado-aberto', aberto);
   // O modal encolheu: traz de volta o campo que está sendo preenchido
-  if (abriuAgora && campo.closest('.modal')) requestAnimationFrame(() => campo.scrollIntoView({ block: 'center' }));
+  if (abriuAgora && campo.closest('.modal')) requestAnimationFrame(() => campo.scrollIntoView({ block: campo.matches('.busca-topico') ? 'start' : 'center' })); // na busca, sobra espaço para os resultados
 }
 if (window.visualViewport && window.matchMedia('(pointer: coarse)').matches) {
   window.visualViewport.addEventListener('resize', medirTela);
@@ -101,6 +134,10 @@ if (window.visualViewport && window.matchMedia('(pointer: coarse)').matches) {
 let modaisAbertos = 0; // um modal pode abrir outro: só libera a rolagem quando o último fecha
 
 export function Modal({ title, onClose, children, footer, wide = false, size = '' }) {
+  useVoltar(!!onClose, onClose);
+  const corpo = useRef();
+  // Ao salvar com erro, a mensagem pode estar fora da tela (parecia que o botão não funcionava)
+  const mostrarErro = () => setTimeout(() => corpo.current?.querySelector('.erro-msg')?.scrollIntoView({ block: 'nearest' }), 60);
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose?.();
     document.addEventListener('keydown', onKey);
@@ -113,13 +150,13 @@ export function Modal({ title, onClose, children, footer, wide = false, size = '
     };
   }, []);
   return html`<div class="modal-fundo" onMouseDown=${(e) => e.target === e.currentTarget && onClose?.()}>
-    <div class="modal ${wide ? 'modal-largo' : ''} ${size}" role="dialog" aria-modal="true" aria-label=${title}>
+    <div class="modal ${wide ? 'modal-largo' : ''} ${size}" role="dialog" aria-modal="true" aria-label=${title} onSubmit=${mostrarErro}>
       <header class="modal-topo">
         <h2>${title}</h2>
         ${onClose && html`<button class="btn-icone" onClick=${onClose} aria-label="Fechar"><${Icon} name="x" /></button>`}
       </header>
-      <div class="modal-corpo">${children}</div>
-      ${footer && html`<footer class="modal-rodape">${footer}</footer>`}
+      <div class="modal-corpo" ref=${corpo}>${children}</div>
+      ${footer && html`<footer class="modal-rodape" onClick=${mostrarErro}>${footer}</footer>`}
     </div>
   </div>`;
 }
@@ -173,6 +210,7 @@ export function Empty({ icon = 'info', title, children }) {
 export function Menu({ trigger, children, align = 'right' }) {
   const [open, setOpen] = useState(false);
   const ref = useRef();
+  useVoltar(open, () => setOpen(false));
   useEffect(() => {
     if (!open) return;
     const fn = (e) => !ref.current?.contains(e.target) && setOpen(false);

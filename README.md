@@ -14,7 +14,7 @@ Aplicação web (responsiva e instalável como PWA) para quem estuda para concur
 - **Questões e estatísticas:** % de acerto por disciplina e assunto, evolução, assuntos mais fracos, nota mínima e nota líquida (bancas com penalidade).
 - **Meta de zerar o edital:** status começando / adiantado / no ritmo / atrasado, ritmo necessário por semana e projeção.
 - **Nuvem (opcional):** login com e-mail e senha e sincronização entre aparelhos.
-- **Celular:** telas próprias para toque, instalação na tela inicial e uso sem internet.
+- **Celular:** telas próprias para toque, instalação na tela inicial e uso sem internet. Ao tocar numa matéria, a tela desce até a escolha do tópico (opcional). O botão Voltar fecha a janela aberta ou minimiza o relógio, sem sair da tela.
 
 ### Regras do ciclo
 
@@ -81,6 +81,7 @@ Com o servidor rodando, abra http://localhost:5173/tests/test.html. O título da
 - integridade dos dados ao excluir disciplinas/assuntos;
 - cruzamento de matérias entre concursos (`cruzamento.js`);
 - mescla e sincronização entre aparelhos, com uma nuvem simulada (`merge.js`, `nuvem.js`);
+- janela "Iniciar estudo": resumo, busca e tópicos de nome comprido no celular;
 - renderização de todas as telas.
 
 `tests/test.html?demo` grava uma conta de demonstração com histórico (útil para ver o app com dados).

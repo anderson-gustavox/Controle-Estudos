@@ -426,6 +426,69 @@ t('ciclo: avisa quando o mínimo de 1 bloco por disciplina passa do tamanho pedi
   eq([r.alvo, r.total, r.excedeMinimo], [4, 8, true]);
   eq(resumoBlocos(oito, 10, 30).excedeMinimo, false, 'ciclo grande o bastante');
 });
+/* ------------------------- iniciar estudo no celular ------------------------- */
+const LONGO = 'Revolução Pernambucana de 1817, Confederação do Equador (1824) e Revolução Praieira: causas, participantes e consequências';
+const espera = (ms = 60) => new Promise((r) => setTimeout(r, ms));
+/** Duas matérias no ciclo, com 10 e 3 tópicos de nome comprido; abre a janela "Iniciar estudo" em D0. */
+async function abrirIniciar() {
+  const { cp, ds } = cenarioPequeno();
+  A.salvarAssunto(ds[0].id, null, {}, Array.from({ length: 9 }, (_, i) => `${LONGO} ${i}`));
+  A.salvarAssunto(ds[1].id, null, {}, [`${LONGO} a`, `${LONGO} b`]);
+  render(null, palco);
+  render(html`<${IniciarModal} concursoId=${cp.id} preset=${{ disciplinaId: ds[0].id }} onClose=${() => {}} />`, palco);
+  await espera();
+  const tocar = async (sel, texto) => {
+    [...palco.querySelectorAll(sel)].find((e) => e.textContent.includes(texto)).click();
+    await espera();
+  };
+  return { tocar, resumo: () => palco.querySelector('.resumo-inicio').textContent, topicos: () => palco.querySelectorAll('.topico-opcao').length - 1 };
+}
+await ta('iniciar: o resumo diz o que vai ser estudado e "tópico livre" é o padrão', async () => {
+  const { tocar, resumo } = await abrirIniciar();
+  ok(resumo().includes('D0') && resumo().includes('Tópico livre'), resumo());
+  await tocar('.topico-opcao', `${LONGO} 4`);
+  ok(resumo().includes(`${LONGO} 4`), resumo());
+  await tocar('.materia-opcao', 'D0');
+  ok(resumo().includes(`${LONGO} 4`), 'tocar de novo na mesma matéria apagou o tópico');
+  await tocar('.materia-opcao', 'D1');
+  ok(resumo().includes('D1') && resumo().includes('Tópico livre'), 'trocar de matéria manteve o tópico da outra');
+});
+await ta('iniciar: a busca de uma matéria não esconde os tópicos da outra', async () => {
+  const { tocar, topicos } = await abrirIniciar();
+  const busca = palco.querySelector('.busca-topico');
+  busca.value = 'zzz';
+  busca.dispatchEvent(new Event('input', { bubbles: true }));
+  await espera();
+  eq(topicos(), 0, 'busca sem resultado');
+  ok(palco.textContent.includes('Nenhum tópico encontrado'), 'sem aviso de busca vazia');
+  await tocar('.materia-opcao', 'D1');
+  eq(topicos(), 3, 'tópicos da outra matéria');
+});
+await ta('celular: tópico de nome comprido não fica em cima do outro', async () => {
+  await abrirIniciar();
+  const tela = document.createElement('iframe'); // uma janela de 360px, para valerem as regras de celular do CSS
+  tela.style.cssText = 'position:absolute;left:-9999px;width:360px;height:640px';
+  document.body.appendChild(tela);
+  try {
+    const doc = tela.contentDocument;
+    const css = doc.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = new URL('../css/app.css', location.href).href;
+    await new Promise((resolve, reject) => {
+      css.onload = resolve;
+      css.onerror = () => reject(new Error('app.css não carregou'));
+      doc.head.appendChild(css);
+    });
+    doc.body.innerHTML = palco.innerHTML;
+    const linhas = [...doc.querySelectorAll('.topico-opcao')];
+    const textos = linhas.map((l) => l.querySelector('.topico-texto').getBoundingClientRect());
+    ok(textos[2].height > 40, 'o nome deveria ocupar várias linhas');
+    linhas.forEach((l, i) => ok(textos[i].bottom <= l.getBoundingClientRect().bottom + 1, `o texto ${i} vaza da linha`));
+  } finally {
+    tela.remove();
+  }
+});
+render(null, palco);
 store.data = dadosDoFluxo;
 
 testesCruzamento(t, eq, ok);
