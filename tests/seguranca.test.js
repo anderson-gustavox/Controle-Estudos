@@ -96,6 +96,7 @@ const motorDe = (remoto) => criarSincronizador({ remoto, local: { ler: () => sto
 
 export async function testesSeguranca(t, ta, eq, ok) {
   const antes = { user: store.user, data: store.data, ui: { ...ui } };
+  store.data = emptyData(); // importBackup altera o objeto atual: não pode ser o dos outros testes
   const palco = document.getElementById('palco');
   const desenhar = (v) => { render(null, palco); render(v, palco); };
   const semHtml = (onde) => ok(!palco.querySelector('[data-mau]'), `virou HTML: ${onde}`);

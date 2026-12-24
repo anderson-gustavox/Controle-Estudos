@@ -7,6 +7,7 @@ import {
 } from '../selectors.js';
 import { LineChart, BarChart, Heatmap } from '../charts.js';
 import { Icon, Modal, Field, toast, ProgressBar } from '../ui.js';
+import { Termo } from '../dicas.js';
 import {
   todayISO, addDaysISO, fmtHM, fmtPct, fmtNum, fmtDate, fmtDateShort, tsToISO, weekdayShort, parseNumberBR, plural,
 } from '../utils.js';
@@ -73,12 +74,12 @@ export function EstatisticasPage({ concurso }) {
     </div>
 
     <section class="kpis kpis-cards">
-      <div class="card kpi"><span class="kpi-valor">${fmtHM(total, { short: true })}</span><span class="kpi-label">horas líquidas</span></div>
+      <div class="card kpi"><span class="kpi-valor">${fmtHM(total, { short: true })}</span><span class="kpi-label"><${Termo} dica="horasLiquidas">horas líquidas<//></span></div>
       <div class="card kpi"><span class="kpi-valor">${completos}</span><span class="kpi-label">${completos === 1 ? 'ciclo completo' : 'ciclos completos'}</span></div>
       <div class="card kpi"><span class="kpi-valor">${diasEstudados}</span><span class="kpi-label">dias estudados · ${sequencia(cid)} seguidos</span></div>
-      <div class="card kpi"><span class="kpi-valor">${fmtPct(edital.pct)}</span><span class="kpi-label">do edital concluído</span></div>
+      <div class="card kpi"><span class="kpi-valor">${fmtPct(edital.pct)}</span><span class="kpi-label"><${Termo} dica="editalConcluido">do edital concluído<//></span></div>
       <div class="card kpi"><span class="kpi-valor">${fmtNum(qs.geral.feitas)}</span><span class="kpi-label">questões</span></div>
-      <div class="card kpi"><span class="kpi-valor">${fmtPct(qs.geral.pct)}</span><span class="kpi-label">de acerto${penal ? ` · líquida ${fmtPct(qs.geral.liquida)}` : ''}</span></div>
+      <div class="card kpi"><span class="kpi-valor">${fmtPct(qs.geral.pct)}</span><span class="kpi-label">de acerto${penal && html` · <${Termo} dica="notaLiquida">líquida<//> ${fmtPct(qs.geral.liquida)}`}</span></div>
     </section>
 
     <div class="grade-2">
@@ -107,7 +108,7 @@ export function EstatisticasPage({ concurso }) {
       </section>
 
       <section class="card">
-        <h2 class="card-titulo">Assuntos mais fracos <span class="texto-suave">· mín. ${fracosMin} questões</span></h2>
+        <h2 class="card-titulo"><${Termo} dica="fracos">Assuntos mais fracos<//> <span class="texto-suave">· mín. ${fracosMin} questões</span></h2>
         ${fracosLista.length === 0
           ? html`<p class="texto-suave">Ainda não há volume de questões por assunto. Registre questões vinculadas a assuntos.</p>`
           : html`<ol class="ranking">${fracosLista.map((f, i) => html`<li>
@@ -119,7 +120,7 @@ export function EstatisticasPage({ concurso }) {
     </div>
 
     <section class="card">
-      <h2 class="card-titulo">Constância</h2>
+      <h2 class="card-titulo"><${Termo} dica="constancia">Constância<//></h2>
       <${Heatmap} porDia=${porDia} />
       <div class="legenda-heat texto-suave pequeno">menos ${[0, 1, 2, 3, 4].map((n) => html`<span class="heat-q heat-${n}"></span>`)} mais</div>
     </section>

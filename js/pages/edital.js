@@ -200,7 +200,7 @@ export function EditalPage({ concurso }) {
                   ${d.qtdQuestoes && html`<span class="texto-suave pequeno">${d.qtdQuestoes} questões${d.peso ? ` · peso ${d.peso}` : ''}</span>`}
                   <span class="texto-suave pequeno"><${Icon} name="clock" size=${13} /> ${fmtHM(hD[d.id] || 0)}</span>
                   ${q && html`<span class="texto-suave pequeno">${fmtPct(q.pct)} em ${q.feitas}q</span>`}
-                  <span class="disc-contagem">${concl}/${todos.length}</span>
+                  <span class="disc-contagem" data-dica="Assuntos concluídos nesta disciplina, do total.">${concl}/${todos.length}</span>
                 </div>
                 <${Menu} trigger=${html`<button class="btn-icone" aria-label="Opções da disciplina"><${Icon} name="menu" /></button>`}>
                   <button onClick=${() => setAssuntoForm({ disciplinaId: d.id })}><${Icon} name="plus" /> Adicionar assunto</button>
@@ -229,7 +229,7 @@ export function EditalPage({ concurso }) {
                       <${OrigemProgresso} assunto=${a} />
                     </div>
                     <div class="assunto-meta">
-                      ${a.incidencia && html`<span class="inc inc-${a.incidencia}">${INCIDENCIA_LABEL[a.incidencia]}</span>`}
+                      ${a.incidencia && html`<span class="inc inc-${a.incidencia}" data-dica="Incidência: o quanto este assunto costuma cair em prova.">${INCIDENCIA_LABEL[a.incidencia]}</span>`}
                       ${hA[a.id] > 0 && html`<span class="texto-suave pequeno">${fmtHM(hA[a.id])}</span>`}
                       ${qa && html`<span class="pequeno ${qa.pct < 0.6 ? 'txt-perigo' : qa.pct < 0.75 ? 'txt-aviso' : 'txt-ok'}">${fmtPct(qa.pct)} · ${qa.feitas}q</span>`}
                       <${StatusSelect} assunto=${a} />

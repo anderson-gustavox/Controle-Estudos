@@ -5,6 +5,7 @@ import {
   notaMinimaFracao, temPenalidade,
 } from '../selectors.js';
 import { Icon, Field, toast, Empty, navigate, ProgressBar } from '../ui.js';
+import { Termo } from '../dicas.js';
 import { todayISO, fmtDate, fmtPct, fmtNum } from '../utils.js';
 
 const corPct = (p) => (p === null ? '' : p < 0.6 ? 'txt-perigo' : p < 0.75 ? 'txt-aviso' : 'txt-ok');
@@ -78,7 +79,7 @@ export function QuestoesPage({ concurso }) {
         <p class="sobretitulo">Questões</p>
         <h1 class="titulo">${stats.geral.feitas ? html`<span class=${corPct(stats.geral.pct)}>${fmtPct(stats.geral.pct)}</span> de acerto` : 'Registre suas questões'}</h1>
         ${stats.geral.feitas > 0 && html`<p class="texto-suave">${fmtNum(stats.geral.feitas)} questões · ${fmtNum(stats.geral.acertos)} acertos · ${fmtNum(stats.geral.erros)} erros
-          ${penal && html` · nota líquida <b class=${corPct(stats.geral.liquida)}>${fmtPct(stats.geral.liquida)}</b>`}</p>`}
+          ${penal && html` · <${Termo} dica="notaLiquida">nota líquida<//> <b class=${corPct(stats.geral.liquida)}>${fmtPct(stats.geral.liquida)}</b>`}</p>`}
       </div>
     </div>
 
@@ -89,7 +90,7 @@ export function QuestoesPage({ concurso }) {
       <table class="tabela tabela-questoes tabela-cartao">
         <thead><tr>
           <th>Disciplina</th><th class="num">Feitas</th><th class="num">Acertos</th><th class="num">%</th>
-          ${penal && html`<th class="num">Líquida</th>`}<th class="num">Mínimo</th><th></th>
+          ${penal && html`<th class="num"><${Termo} dica="notaLiquida">Líquida<//></th>`}<th class="num"><${Termo} dica="minimo">Mínimo<//></th><th></th>
         </tr></thead>
         <tbody>
           ${discs.map((d) => {
