@@ -4,6 +4,7 @@ import { html, useState } from '../vendor/preact-htm.js';
 import { lerArquivo, aplicarImportacao, baixarModelo, camposConcurso, CAMPOS_CONCURSO, PROMPT_IA } from './importer.js';
 import { criarConcurso, excluirConcurso } from './actions.js';
 import { disciplinasDe, getConcurso } from './selectors.js';
+import { PerguntaSituacao, ERRO_SITUACAO } from './situacaoEdital.js';
 import { Modal, Icon, toast, Badge, Dropzone } from './ui.js';
 import { INCIDENCIA_LABEL, copyText, fmtDate, plural } from './utils.js';
 
@@ -34,6 +35,8 @@ export function ImportModal({ concursoId, onClose, onDone }) {
   const [erroLeitura, setErroLeitura] = useState('');
   const [modo, setModo] = useState('adicionar');
   const [prompt, setPrompt] = useState(false);
+  const [situacao, setSituacao] = useState('');
+  const [erroSituacao, setErroSituacao] = useState('');
   const temEdital = concursoId && disciplinasDe(concursoId).length > 0;
 
   async function abrir(file) {
@@ -51,10 +54,11 @@ export function ImportModal({ concursoId, onClose, onDone }) {
 
   function confirmar() {
     if (!previa.assuntos.length) return;
+    if (!concursoId && !situacao) return setErroSituacao(ERRO_SITUACAO); // a janela rola até o erro
     let cid = concursoId;
     if (!cid) {
       const nome = previa.concurso.nome_concurso || arquivo.name.replace(/\.(xlsx|xls|csv)$/i, '');
-      cid = criarConcurso({ nome }).id;
+      cid = criarConcurso({ nome, situacao }).id;
     }
     if (modo === 'substituir' && !confirm('Substituir o edital apaga as disciplinas/assuntos atuais e o ciclo em andamento deste concurso. Sessões e questões antigas ficam no histórico. Continuar?')) return;
     try {
@@ -100,6 +104,9 @@ export function ImportModal({ concursoId, onClose, onDone }) {
         <div><span class="numero-medio ${previa.erros.length ? 'txt-perigo' : 'txt-ok'}">${previa.erros.length}</span><span class="texto-suave">erros</span></div>
         <div class="texto-suave pequeno previa-arquivo"><${Icon} name="file" size=${14} /> ${arquivo?.name}</div>
       </div>
+
+      ${!concursoId && previa.assuntos.length > 0 && html`<${PerguntaSituacao} valor=${situacao} erro=${erroSituacao}
+        onChange=${(v) => { setSituacao(v); setErroSituacao(''); }} />`}
 
       ${previa.erros.length > 0 && html`<div class="alerta alerta-perigo">
         <b>Corrija na planilha ou importe ignorando estas linhas:</b>

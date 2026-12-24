@@ -16,8 +16,8 @@ import { MARCA_EXEMPLO } from './cruzamento.js';
 import { Icon, navigate, parseRoute, toast } from './ui.js';
 import { addDaysISO, clamp, isoToDate, todayISO, uid, PALETA } from './utils.js';
 
-/** Medido: 830 palavras a 200 por minuto + 30 ações de 2,5 s. Refaça a conta se mudar os textos. */
-export const MINUTOS = 5;
+/** Medido: 870 palavras a 200 por minuto + 32 ações de 2,5 s. Refaça a conta se mudar os textos. */
+export const MINUTOS = 6;
 const LARGURA_MINIMA = 1024;
 const DURACAO = 460; // ms do deslize do holofote e do balão
 const ONDE_REFAZER = 'Para ver o tour de novo: menu da conta → Fazer o tour.';
@@ -165,6 +165,9 @@ const outraSessao = (c) => !!store.data.sessaoAtiva && !sessaoDoTour(c);
 const abaDoTopo = (aba) => $(`.topo .abas a[href$="/${aba}"]`);
 const botaoWizard = () => $('.wizard .wizard-rodape .btn-primario');
 const primeiraDisc = () => $('.lista-disc .disc');
+const perguntaSituacao = () => $('#app .previa [data-tour="situacao"]');
+/** Responde "O edital já saiu?" se a pessoa não respondeu. */
+const responderSituacao = () => !perguntaSituacao()?.querySelector('input:checked') && perguntaSituacao()?.querySelector('input[value="pre"]')?.click();
 const botaoConfirmar = () => $('[data-tour="confirmar-importacao"]');
 
 async function abrirImportacao() {
@@ -237,9 +240,22 @@ export const CENAS = [
     get escolhas() { return !!botaoConfirmar()?.disabled; },
   },
   {
+    id: 'situacao', passo: 4, senao: 'enviar',
+    disponivel: (c) => !temCurso(c) && !!perguntaSituacao(),
+    preparar() {},
+    alvo: perguntaSituacao,
+    fazer() {
+      responderSituacao();
+      avancar();
+    },
+    titulo: 'O edital já saiu?',
+    texto: 'Muita gente começa pelo edital passado, antes de sair o novo. Diga qual é o seu caso: no pré-edital, o app deixa à mão a troca pelo edital novo.',
+    dica: 'Se não escolher, marco “Ainda não”. Dá para mudar em Editar concurso.',
+  },
+  {
     id: 'confirmar', passo: 4, senao: 'enviar',
     disponivel: (c) => !temCurso(c) && !!$('#app .previa') && !botaoConfirmar()?.disabled,
-    preparar() {},
+    preparar: responderSituacao, // sem a resposta, confirmar só mostraria um erro
     alvo: botaoConfirmar,
     quando(c) {
       const [tipo, cid] = parseRoute();
@@ -290,6 +306,15 @@ export const CENAS = [
     passivo: true,
     titulo: 'O que cai mais? Marque depois',
     texto: 'Cada assunto pode ter incidência Alta, Média ou Baixa: o quanto ele costuma cair. Não precisa ser agora. Quando pesquisar, abra “Planilhas” e use “Atualizar incidência”: você baixa seus assuntos, preenche e envia. O resto não muda.',
+  },
+  {
+    id: 'pos-edital', passo: 5,
+    disponivel: temAssuntos,
+    preparar: (c) => abrirTela(`/c/${c.cid}/edital`),
+    alvo: () => $('[data-tour="pos-edital"]') || $('[data-tour="incidencia"]'),
+    passivo: true,
+    titulo: 'Saiu o edital novo? Atualize',
+    texto: (c) => `${getConcurso(c.cid)?.situacao === 'pre' ? 'Quando o edital sair, clique aqui' : 'Se sair uma retificação ou um edital novo, abra “Planilhas”'} e envie a planilha dele. O app mostra o que entrou, o que saiu e o que mudou de nome, e mantém seu progresso, suas horas e suas questões.`,
   },
   {
     id: 'aba-ciclo', passo: 6,

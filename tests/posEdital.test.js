@@ -67,10 +67,24 @@ export function testesPosEdital(t, eq, ok) {
     const semOrdem = (l) => l.map(({ ordem, ...x }) => x);
     eq([semOrdem(store.data.disciplinas), semOrdem(store.data.assuntos)], antes.map(semOrdem));
   });
+  caso('nomes que só diferem na numeração ou em símbolos não trocam o progresso', () => {
+    const cid = criar({ Info: ['Linguagem C', 'Linguagem C++', '1. Disposições gerais', '5. Disposições gerais'] });
+    A.definirStatus(achar(cid, 'Linguagem C++').id, 'concluido');
+    A.definirStatus(achar(cid, '5. Disposições gerais').id, 'concluido');
+    const novo = previaDe({ Info: ['5. Disposições gerais', 'Linguagem C++', 'Linguagem C'] });
+    const r = compararEdital(store.data, cid, novo);
+    eq([r.mantidos.length, r.renomeados.length, r.removidos.map((x) => x.assunto.nome)], [3, 0, ['1. Disposições gerais']]);
+    aplicarPosEdital(cid, novo, { remover: r.removidos.map((x) => x.assunto.id) });
+    eq(['5. Disposições gerais', 'Linguagem C++', 'Linguagem C'].map((n) => achar(cid, n).status), ['concluido', 'concluido', 'nao_iniciado']);
+    const renumerado = compararEdital(store.data, cid, previaDe({ Info: ['2. Disposições gerais', '6. Disposições gerais'] }));
+    eq(renumerado.renomeados.map((x) => x.sugerido), [false], 'renumerado e ambíguo: a pessoa confirma');
+  });
   caso('célula vazia não apaga peso nem incidência', () => {
     const cid = criar({ 'Português|2': [['Crase', '', 'Alta', 'Lei 1']] });
     aplicarPosEdital(cid, previaDe({ Português: ['Crase'] }));
     eq([S.disciplinasDe(cid)[0].peso, achar(cid, 'Crase').incidencia, achar(cid, 'Crase').legislacao], ['2', 'alta', 'Lei 1']);
+    aplicarPosEdital(cid, previaDe({ Português: [['Crase', '', 'Baixa', 'Lei 2']] }));
+    eq([achar(cid, 'Crase').incidencia, achar(cid, 'Crase').legislacao], ['alta', 'Lei 2'], 'a incidência pesquisada fica');
   });
   caso('mudou de nome: confirmado mantém; recusado vira novo e o antigo fica se não for removido', () => {
     const novo = previaDe({ Direito: ['Direitos e garantias fundamentais'] });
@@ -90,6 +104,10 @@ export function testesPosEdital(t, eq, ok) {
     aplicarPosEdital(cid, novo);
     eq(lista(cid), [['Direito', ['Direitos e garantias fundamentais', 'Garantias fundamentais']]]);
     eq([S.getAssunto(id).status, S.getAssunto(id).foraDoEdital], ['concluido', true]);
+    eq([S.editalProgresso(cid).total, S.editalProgresso(cid).concluidos], [1, 0], 'fora do edital não conta');
+    A.definirStatus(id, 'andamento');
+    eq(S.proximoAssunto(S.disciplinasDe(cid)[0].id).nome, 'Direitos e garantias fundamentais', 'nem é sugerido');
+    A.definirStatus(id, 'concluido');
     aplicarPosEdital(cid, previaDe({ Direito: ['Garantias fundamentais'] }), {});
     eq(S.getAssunto(id).foraDoEdital, undefined, 'voltou ao edital');
   });

@@ -1,5 +1,5 @@
 import { html, useEffect, useRef, useState } from '../../vendor/preact-htm.js';
-import { setUi } from '../store.js';
+import { ui, setUi } from '../store.js';
 import { salvarCiclo, encerrarCiclo, alternarBloco, definirModoCiclo } from '../actions.js';
 import {
   disciplinasDe, ciclosDe, cicloAtual, ultimoCiclo, cicloProgresso, proximoBloco, corDisciplina, nomeDisciplina,
@@ -325,7 +325,11 @@ export function CicloPage({ concurso }) {
   const discs = disciplinasDe(cid);
   const atual = cicloAtual(cid);
   const ultimo = ultimoCiclo(cid);
-  const [wizard, setWizard] = useState(null); // null | 'novo' | 'reconfigurar'
+  // 'reconfigurar' já de início quando a pessoa vem da atualização do edital
+  const [wizard, setWizard] = useState(() => (ui.reverCiclo === cid && atual ? 'reconfigurar' : null)); // null | 'novo' | 'reconfigurar'
+  useEffect(() => {
+    ui.reverCiclo = null;
+  }, []);
 
   if (!discs.length || !discs.some((d) => assuntosDe(d.id).length)) {
     return html`<main class="pagina"><${Empty} icon="refresh" title="Cadastre o edital primeiro">

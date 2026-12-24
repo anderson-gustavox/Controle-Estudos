@@ -25,6 +25,7 @@ import { testesSeguranca } from './seguranca.test.js';
 import { testesTour } from './tour.test.js';
 import { testesIncidencia } from './incidencia.test.js';
 import { testesPosEdital } from './posEdital.test.js';
+import { testesPosEditalTela } from './posEditalModal.test.js';
 
 const out = [];
 let falhas = 0;
@@ -559,6 +560,7 @@ await testesSeguranca(t, ta, eq, ok);
 await testesTour(t, ta, eq, ok);
 await testesIncidencia(t, ta, eq, ok);
 testesPosEdital(t, eq, ok);
+await testesPosEditalTela(t, ta, eq, ok, palco);
 
 /* ------------------------- dados de demonstração ------------------------- */
 // Grava uma conta "demo" com histórico para screenshots do app real (abra test.html?demo e depois o app).

@@ -98,7 +98,7 @@ export const modoCiclo = (ciclo) => (ciclo?.modo === 'livre' ? 'livre' : 'sequen
 
 /** Próximo assunto sugerido dentro da disciplina (ordem do edital ± incidência). */
 export function proximoAssunto(did, priorizaIncidencia = false) {
-  const lista = assuntosDe(did).filter((a) => !isConcluido(a.status));
+  const lista = assuntosDe(did).filter((a) => !isConcluido(a.status) && !a.foraDoEdital);
   if (priorizaIncidencia) {
     lista.sort((a, b) => INCIDENCIA_ORDEM[a.incidencia || ''] - INCIDENCIA_ORDEM[b.incidencia || ''] || a.ordem - b.ordem);
   }
@@ -110,8 +110,9 @@ export function proximoAssunto(did, priorizaIncidencia = false) {
 
 /* ----------------------------- Edital ----------------------------- */
 
+/** O que saiu do edital (foraDoEdital) continua guardado, mas não conta: não cai mais na prova. */
 export function editalProgresso(cid, ponderado = false) {
-  const lista = assuntosDoConcurso(cid);
+  const lista = assuntosDoConcurso(cid).filter((a) => !a.foraDoEdital);
   let total = 0;
   let feito = 0;
   let concluidos = 0;
@@ -166,7 +167,7 @@ export function ritmo(c) {
   else {
     // O que foi importado de outro concurso conta no progresso, mas não como velocidade de estudo neste.
     // O que a sincronização concluiu (auto) conta: foi estudado agora e vale para os dois.
-    const proprios = assuntosDoConcurso(c.id).filter((a) => isConcluido(a.status) && (a.progressoDe?.auto || !isConcluido(a.progressoDe?.status))).length;
+    const proprios = assuntosDoConcurso(c.id).filter((a) => !a.foraDoEdital && isConcluido(a.status) && (a.progressoDe?.auto || !isConcluido(a.progressoDe?.status))).length;
     if (proprios > 0) {
       const porDia = proprios / Math.max(1, passados || 1);
       res.projecao = addDaysISO(hoje, Math.ceil(restantes / porDia));

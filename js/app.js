@@ -1,5 +1,5 @@
 import { html, render, useEffect, useState, useRef } from '../vendor/preact-htm.js';
-import { store, subscribe, restoreSession, logout, setPrefs, applyTheme, exportBackup, importBackup, ui, setUi, ganchos, dadosParaMigrar, concluirMigracao } from './store.js';
+import { store, subscribe, restoreSession, logout, setPrefs, applyTheme, importBackup, ui, setUi, ganchos, dadosParaMigrar, concluirMigracao } from './store.js';
 import { nuvem, sincronizar } from './nuvem.js';
 import { getConcurso } from './selectors.js';
 import { Icon, Logo, Menu, Toaster, toast, parseRoute, navigate } from './ui.js';
@@ -7,7 +7,7 @@ import { iniciarDicas } from './dicas.js';
 import { ConviteInstalar, ItemInstalar } from './instalar.js';
 import { ItemTour, ligarTour } from './tour.js';
 import { sairDosOutros } from './auth-nuvem.js';
-import { downloadBlob, todayISO } from './utils.js';
+import { baixarBackup } from './backup.js';
 import { AuthPage, TrocarSenhaModal } from './pages/auth.js';
 import { ConcursosPage } from './pages/concursos.js';
 import { Dashboard } from './pages/dashboard.js';
@@ -48,10 +48,6 @@ ganchos.sincronizou = () => {
 function MenuUsuario() {
   const inputBackup = useRef();
   const claro = store.prefs.tema === 'claro';
-  function baixarBackup() {
-    downloadBlob(new Blob([exportBackup()], { type: 'application/json' }), `zera-edital-backup-${todayISO()}.json`);
-    toast('Backup exportado.');
-  }
   async function restaurar(e) {
     const file = e.target.files[0];
     e.target.value = '';

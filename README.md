@@ -8,6 +8,7 @@ Aplicação web (responsiva e instalável como PWA) para quem estuda para concur
 
 - **Concursos:** vários ao mesmo tempo, cada um com seu edital, ciclo, meta e estatísticas.
 - **Edital verticalizado:** disciplinas → assuntos (→ subassunto), com incidência (Alta/Média/Baixa), status, horas e % de acerto. Cadastro manual, por planilha (.xlsx/.csv) com pré-visualização e erros por linha, ou com IA (modelo + prompt pronto). Busca sem diferenciar acentos e maiúsculas.
+- **Pré e pós-edital:** ao criar o concurso, diga se o edital já saiu. No pré, monte tudo com o edital passado; quando sair o novo, envie a planilha dele e o app atualiza sem perder progresso, horas e questões.
 - **Atualizar incidência:** preencha ou mude Alta/Média/Baixa depois, com uma planilha que já vem com os seus assuntos. Só a incidência muda.
 - **Sincronia entre concursos:** concluir um assunto conclui também o mesmo assunto nos outros concursos, com **Desfazer**. Os de nome parecido são confirmados uma vez, em **Assuntos em comum**.
 - **Importar progresso de outro concurso:** cruza as matérias e traz o status dos assuntos que você já estudou em outro edital.
@@ -27,6 +28,21 @@ Aplicação web (responsiva e instalável como PWA) para quem estuda para concur
 - O tempo estudado enche os blocos da matéria; o que passar do máximo da matéria no ciclo fica só nas estatísticas. Estudo "fora do ciclo" também.
 - Uma sessão registrada manualmente com data **anterior ao início do ciclo** não entra no ciclo (só nas estatísticas).
 - Excluir uma disciplina tira ela (e seus blocos pendentes) do ciclo aberto; as horas já estudadas continuam no histórico. Excluir um assunto mantém as horas e questões na disciplina.
+
+### Pré e pós-edital
+
+O concurso leva um selo: **Pré-edital** ou **Pós-edital**. Os criados antes desta opção ficam sem selo até você editar o concurso ou atualizar o edital.
+
+- No pré, **Saiu o edital? Atualizar** aparece no Início e na tela Edital. Em qualquer situação, a mesma janela fica em **Planilhas** (no celular, em **Mais**) e serve também para retificações.
+- Envie o edital novo **inteiro**, no mesmo modelo de planilha. Com alguma linha com erro, a atualização não segue: a linha ignorada pareceria um assunto que saiu.
+- A prévia mostra o que muda, e nada é salvo antes de confirmar:
+  - **Continuam:** mesmo nome. Status, horas, questões e ciclo ficam como estão.
+  - **Mudou de nome:** você confirma se é o mesmo assunto. Se for, o progresso passa para o nome novo.
+  - **Novos:** entram como "Não iniciado".
+  - **Saíram do edital:** vêm marcados para remover, menos os que você já estudou. Os que ficarem ganham o selo **Fora do edital novo**, não contam no progresso nem no ritmo e não são sugeridos no ciclo.
+  - **Disciplinas que não estão no edital novo:** saem quando ficam sem assuntos. As que têm horas ou questões vêm marcadas para ficar.
+- Peso, nº de questões, data da prova e outros dados preenchidos na planilha são atualizados; célula vazia não apaga nada. A incidência que você já preencheu também fica; para trocá-la, use **Atualizar incidência**. O nome do concurso não muda.
+- Se as matérias ou os pesos mudaram com um ciclo aberto, o app oferece rever o ciclo.
 
 ### Sincronia entre concursos
 
@@ -95,6 +111,7 @@ Com o servidor rodando, abra http://localhost:5173/tests/test.html. O título da
 - integridade dos dados ao excluir disciplinas/assuntos;
 - cruzamento e sincronia entre concursos (`cruzamento.js`) e a janela "Assuntos em comum" (`vinculosModal.js`);
 - mescla e sincronização entre aparelhos, com uma nuvem simulada (`merge.js`, `nuvem.js`);
+- troca do pré pelo pós-edital (`posEdital.js`) e a janela dela (`posEditalModal.js`);
 - janela "Iniciar estudo": resumo, busca e tópicos de nome comprido no celular;
 - tour guiado: quando convida, ordem das cenas, posição do balão e o que ele apaga (`tour.js`);
 - renderização de todas as telas.
@@ -121,6 +138,9 @@ Com o servidor rodando, abra http://localhost:5173/tests/test.html. O título da
 | `js/cycle.js` | Algoritmo do ciclo (pesos → horas → blocos intercalados) |
 | `js/importer.js`, `js/importModal.js` | Planilha: validação, pré-visualização, modelos, prompt de IA |
 | `js/incidenciaModal.js` | Atualizar só a incidência por planilha |
+| `js/posEdital.js`, `js/posEditalModal.js` | Atualizar para o edital novo: comparação e janela |
+| `js/situacaoEdital.js` | Pergunta "O edital já saiu?" e selo pré/pós-edital |
+| `js/backup.js` | Baixar a cópia de segurança |
 | `js/session.js` | Temporizador (anel), pausas, finalização |
 | `js/ui.js`, `js/charts.js` | Componentes de interface e gráficos em SVG |
 | `js/utils.js` | Datas, números, textos e formatação pt-BR |
