@@ -40,7 +40,7 @@ O concurso leva um selo: **Pré-edital** ou **Pós-edital**. Os criados antes de
   - **Mudou de nome:** você confirma se é o mesmo assunto. Se for, o progresso passa para o nome novo. Vale também para o assunto que mudou de matéria.
   - **Novos:** entram como "Não iniciado".
   - **Saíram do edital:** vêm marcados para remover, menos os que você já estudou. Os que ficarem ganham o selo **Fora do edital novo**, não contam no progresso nem no ritmo e não são sugeridos no ciclo.
-  - **Disciplinas que não estão no edital novo:** saem quando ficam sem assuntos. As que têm horas ou questões vêm marcadas para ficar, mas saem do ciclo. A que só trocou de nome é reconhecida pelo nome parecido ou por ter pelo menos metade dos assuntos iguais; se o app errar, use **Não é a mesma**.
+  - **Disciplinas que não estão no edital novo:** saem quando ficam sem assuntos. As que têm horas ou questões vêm marcadas para ficar, mas saem do ciclo. A que só trocou de nome é reconhecida pelo nome parecido ou por ter pelo menos metade dos assuntos iguais (e no mínimo dois); se o app errar, use **Não é a mesma**.
 - Peso, nº de questões, data da prova e outros dados preenchidos na planilha são atualizados; célula vazia não apaga nada. A incidência que você já preencheu também fica; para trocá-la, use **Atualizar incidência**. O nome do concurso não muda.
 - Se as matérias ou os pesos mudaram com um ciclo aberto, o app oferece rever o ciclo.
 

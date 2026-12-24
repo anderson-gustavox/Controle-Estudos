@@ -4,7 +4,7 @@ import { html, useState, useMemo } from '../vendor/preact-htm.js';
 import { store, setUi } from './store.js';
 import { lerArquivo, baixarModelo, CAMPOS_CONCURSO } from './importer.js';
 import { compararEdital, aplicarPosEdital } from './posEdital.js';
-import { getConcurso, getDisciplina, labelAssunto } from './selectors.js';
+import { getConcurso, getDisciplina, labelAssunto, cicloAtual } from './selectors.js';
 import { PromptIAModal } from './importModal.js';
 import { ListaMarcar } from './vinculosModal.js';
 import { SeloSituacao, textoAtualizar } from './situacaoEdital.js';
@@ -28,7 +28,9 @@ function Secao({ nome, titulo, n, aberta, children }) {
   </details>`;
 }
 
-const alternar = (setMudou) => (itens, v) => setMudou((m) => ({ ...m, ...Object.fromEntries(itens.map((x) => [idDe(x), v])) }));
+// A escolha de remover vale para o assunto como ele estava: se passar a ter estudo depois, a caixa volta ao padrão (fica).
+const chaveSai = (x) => `${idDe(x)}${x.estudado ? '+' : ''}`;
+const alternar = (setMudou, chave = idDe) => (itens, v) => setMudou((m) => ({ ...m, ...Object.fromEntries(itens.map((x) => [chave(x), v])) }));
 
 export function PosEditalModal({ concursoId, onClose }) {
   const [arquivo, setArquivo] = useState(null);
@@ -48,11 +50,11 @@ export function PosEditalModal({ concursoId, onClose }) {
   const bloqueado = !!previa && (previa.erros.length > 0 || !previa.assuntos.length);
   // Outra aba ou outro aparelho pode mudar os dados com a prévia aberta. O relógio não conta: ele redesenha a cada segundo.
   const { sessaoAtiva, ...dados } = store.data;
-  const chaveDados = previa && JSON.stringify(dados);
-  const r = useMemo(() => (previa && !bloqueado && concurso ? compararEdital(store.data, concursoId, previa, separadas) : null), [previa, separadas, chaveDados]);
+  const chaveDados = previa && !feito && JSON.stringify(dados);
+  const r = useMemo(() => (previa && !feito && !bloqueado && concurso ? compararEdital(store.data, concursoId, previa, separadas) : null), [previa, separadas, chaveDados]);
 
   const ehMesmo = (x) => mesmoMudou[idDe(x)] ?? x.sugerido;
-  const sai = (x) => saiMudou[idDe(x)] ?? !x.estudado;
+  const sai = (x) => saiMudou[chaveSai(x)] ?? !x.estudado;
   const recusados = r ? r.renomeados.filter((x) => !ehMesmo(x)) : [];
   const fora = r ? [...r.removidos, ...recusados] : [];
   const saem = fora.filter(sai);
@@ -128,7 +130,7 @@ export function PosEditalModal({ concursoId, onClose }) {
     ${feito && html`<div class="previa">
       <h3 class="subtitulo">Edital atualizado</h3>
       <p>${feito}. Seu progresso, suas horas e suas questões continuam aqui.</p>
-      <div class="alerta alerta-aviso"><b>Seu ciclo foi montado com o edital anterior.</b> As matérias ou os pesos mudaram. Você pode rever os pesos agora ou depois, na aba Ciclo. Ao gerar de novo, os blocos deste ciclo recomeçam; as horas estudadas ficam no histórico.</div>
+      <div class="alerta alerta-aviso"><b>Seu ciclo foi montado com o edital anterior.</b> As matérias ou os pesos mudaram. Você pode rever os pesos agora ou depois, na aba Ciclo.${cicloAtual(concursoId) ? ' Ao gerar de novo, os blocos deste ciclo recomeçam; as horas estudadas ficam no histórico.' : ' As horas estudadas ficam no histórico.'}</div>
     </div>`}
 
     ${!previa && html`<div>
@@ -179,7 +181,7 @@ export function PosEditalModal({ concursoId, onClose }) {
 
       <${Secao} nome="fora" titulo="Saíram do edital" n=${fora.length} aberta=${fora.length <= LISTA_LONGA || fora.some((x) => x.estudado)}>
         <p class="texto-suave pequeno">Marcados serão removidos. Desmarcados ficam no seu edital com o selo “Fora do edital novo”.</p>
-        <${ListaMarcar} itens=${fora} chave=${idDe} marcado=${sai} marcar=${alternar(setSaiMudou)} linha=${(x) => html`
+        <${ListaMarcar} itens=${fora} chave=${idDe} marcado=${sai} marcar=${alternar(setSaiMudou, chaveSai)} linha=${(x) => html`
           <span class="assunto-nome">${labelAssunto(x.assunto)}</span>
           ${x.estudado && html`<span><${Estudado} /></span>`}`} />
       <//>

@@ -195,7 +195,7 @@ export function testesPosEdital(t, eq, ok) {
     ok(S.cicloAtual(cid).blocos.every((b) => b.disciplinaId === p) && S.cicloAtual(cid).disciplinas.length === 1);
     eq(store.data.disciplinas.map((d) => !!d.foraDoEdital), [false, true]);
     eq(migrate(store.data), store.data);
-    aplicarPosEdital(cid, previaDe({ Português: ['Crase'], Informática: ['Windows'] }));
+    ok(aplicarPosEdital(cid, previaDe({ Português: ['Crase'], Informática: ['Windows'] })).cicloDesatualizado, 'voltou: oferece rever o ciclo');
     eq([S.disciplinasDe(cid)[1].id, S.disciplinasDe(cid)[1].foraDoEdital, S.editalProgresso(cid).concluidos], [i, undefined, 1]);
   });
   caso('disciplina com nome sem semelhança é reconhecida pelos assuntos; dá para separar', () => {
@@ -209,6 +209,23 @@ export function testesPosEdital(t, eq, ok) {
     eq(compararEdital(store.data, cid, novo, [disc]).mantidos.length, 0);
     aplicarPosEdital(cid, novo);
     eq([S.disciplinasDe(cid)[0].id, S.getAssunto(id).status, S.editalProgresso(cid).concluidos], [disc, 'concluido', 1]);
+  });
+  caso('entre duas candidatas, liga a que tem o estudo; um assunto em comum não basta', () => {
+    const iguais = ['Estatuto dos militares', 'Código disciplinar'];
+    const cid = criar({ 'Legislação Estadual': [...iguais, 'Constituição estadual', 'Regimento interno'], 'Normas Militares': iguais });
+    const [, militares] = S.disciplinasDe(cid);
+    S.assuntosDe(militares.id).forEach((a) => A.definirStatus(a.id, 'concluido'));
+    const r = compararEdital(store.data, cid, previaDe({ 'Noções da Corporação': iguais }));
+    eq([r.disciplinas[0].antiga.id, r.mantidos.length], [militares.id, 2]);
+    const info = criar({ Informática: ['Word', 'Excel', 'Segurança da informação'] });
+    eq(compararEdital(store.data, info, previaDe({ 'Proteção de Dados': ['Segurança da informação', 'Lei geral'] })).disciplinas[0].antiga, null);
+  });
+  caso('ciclo que ficaria sem nenhum bloco sai', () => {
+    const cid = criar({ Informática: ['Windows'] });
+    const i = S.disciplinasDe(cid)[0].id;
+    A.salvarCiclo(gerarCiclo({ concursoId: cid, numero: 1, horasDia: 1, diasSemana: 2, horasTotal: 2, duracaoBlocoMin: 60, pesos: { [i]: 1 }, ordem: [i] }));
+    ok(aplicarPosEdital(cid, previaDe({ Direito: ['Atos administrativos'] })).cicloDesatualizado);
+    eq([S.cicloAtual(cid), store.data.ciclos.length], [null, 0]);
   });
   caso('assunto que muda para outra matéria é oferecido para confirmar', () => {
     const cid = criar({ Informática: ['Windows', 'Linux', 'Ética no serviço público', 'Conceito'] });

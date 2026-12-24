@@ -325,8 +325,8 @@ export function CicloPage({ concurso }) {
   const discs = disciplinasDe(cid).filter((d) => !d.foraDoEdital);
   const atual = cicloAtual(cid);
   const ultimo = ultimoCiclo(cid);
-  // 'reconfigurar' já de início quando a pessoa vem da atualização do edital
-  const [wizard, setWizard] = useState(() => (ui.reverCiclo === cid && atual ? 'reconfigurar' : null)); // null | 'novo' | 'reconfigurar'
+  // Já aberto quando a pessoa vem da atualização do edital (que pode ter fechado ou esvaziado o ciclo)
+  const [wizard, setWizard] = useState(() => (ui.reverCiclo === cid ? (atual ? 'reconfigurar' : 'novo') : null)); // null | 'novo' | 'reconfigurar'
   useEffect(() => {
     ui.reverCiclo = null;
   }, []);
@@ -347,7 +347,7 @@ export function CicloPage({ concurso }) {
         <h1 class="titulo">${atual ? `Ciclo ${atual.numero}` : ultimo ? `Ciclo ${ultimo.numero} concluído` : 'Monte seu ciclo'}</h1>
       </div>
       ${!mostrarWizard && !atual && html`<div class="acoes">
-        <button class="btn" onClick=${() => {
+        ${ultimo.disciplinas.some((d) => d.peso > 0 && discs.some((x) => x.id === d.disciplinaId)) && html`<button class="btn" onClick=${() => {
           const c = gerarCiclo({
             concursoId: cid, numero: ultimo.numero + 1, horasDia: ultimo.horasDia, diasSemana: ultimo.diasSemana,
             horasTotal: ultimo.horasTotal, duracaoBlocoMin: ultimo.duracaoBlocoMin, priorizaIncidencia: ultimo.priorizaIncidencia, modo: ultimo.modo,
@@ -356,7 +356,7 @@ export function CicloPage({ concurso }) {
           });
           salvarCiclo(c);
           toast(`Ciclo ${c.numero} iniciado com a mesma configuração.`);
-        }}><${Icon} name="refresh" /> Repetir configuração</button>
+        }}><${Icon} name="refresh" /> Repetir configuração</button>`}
         <button class="btn btn-primario" onClick=${() => setWizard('novo')}><${Icon} name="settings" /> Ajustar pesos e iniciar ciclo ${ultimo.numero + 1}</button>
       </div>`}
     </div>

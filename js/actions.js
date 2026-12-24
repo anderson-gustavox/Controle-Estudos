@@ -95,6 +95,7 @@ export function tirarDoCiclo(d, ids) {
     c.disciplinas = c.disciplinas.filter((x) => !ids.has(x.disciplinaId));
     verificarFimCiclo(c);
   }
+  if (mudou) d.ciclos = d.ciclos.filter((c) => c.concluidoEm || c.blocos.length); // não sobrou nada para estudar nele
   return mudou;
 }
 

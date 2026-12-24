@@ -154,6 +154,23 @@ export async function testesPosEditalTela(t, ta, eq, ok, palco) {
     eq(ui.reverCiclo, null, 'só uma vez');
   });
 
+  await caso('marcado para sair e estudado depois, em outra aba: a caixa desmarca e o assunto fica', async () => {
+    const cid = criar('pre', { Português: ['Crase', 'Pontuação', 'Sintaxe'] });
+    const id = achar(cid, 'Pontuação').id;
+    const tela = () => render(html`<${PosEditalModal} concursoId=${cid} onClose=${() => {}} />`, palco);
+    await mostrar(html`<${PosEditalModal} concursoId=${cid} onClose=${() => {}} />`);
+    await enviar(['Português;Crase']);
+    await clicar(caixa('fora', 'Pontuação'));
+    await clicar(caixa('fora', 'Pontuação'));
+    eq(caixa('fora', 'Pontuação').checked, true);
+    A.definirStatus(id, 'concluido');
+    tela();
+    await espera();
+    eq(caixa('fora', 'Pontuação').checked, false);
+    await clicar(com('Atualizar edital'));
+    eq([S.getAssunto(id)?.status, achar(cid, 'Sintaxe')], ['concluido', undefined]);
+  });
+
   await caso('com estudo em andamento, avisa e não atualiza', async () => {
     const cid = criar('pre', { Português: ['Crase'] });
     A.iniciarSessao({ concursoId: cid, disciplinaId: S.disciplinasDe(cid)[0].id, duracaoMin: 30 });
