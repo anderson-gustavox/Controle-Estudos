@@ -46,7 +46,10 @@ export function PosEditalModal({ concursoId, onClose }) {
   const concurso = getConcurso(concursoId);
   const pos = concurso?.situacao === 'pos';
   const bloqueado = !!previa && (previa.erros.length > 0 || !previa.assuntos.length);
-  const r = useMemo(() => (previa && !bloqueado && concurso ? compararEdital(store.data, concursoId, previa, separadas) : null), [previa, separadas]);
+  // Outra aba ou outro aparelho pode mudar os dados com a prévia aberta. O relógio não conta: ele redesenha a cada segundo.
+  const { sessaoAtiva, ...dados } = store.data;
+  const chaveDados = previa && JSON.stringify(dados);
+  const r = useMemo(() => (previa && !bloqueado && concurso ? compararEdital(store.data, concursoId, previa, separadas) : null), [previa, separadas, chaveDados]);
 
   const ehMesmo = (x) => mesmoMudou[idDe(x)] ?? x.sugerido;
   const sai = (x) => saiMudou[idDe(x)] ?? !x.estudado;
@@ -87,6 +90,7 @@ export function PosEditalModal({ concursoId, onClose }) {
         separadas,
         mesmos: r.renomeados.filter(ehMesmo).map(idDe),
         remover: saem.map(idDe),
+        removerEstudados: saem.filter((x) => x.estudado).map(idDe),
         manterDisciplinas: discsFora.filter((x) => x.manter).map((x) => x.disciplina.id),
       });
     } catch (e) {

@@ -5,6 +5,8 @@ import * as A from '../js/actions.js';
 import * as S from '../js/selectors.js';
 import { validarWorkbook, aplicarImportacao } from '../js/importer.js';
 import { gerarCiclo } from '../js/cycle.js';
+import { mesclarDados } from '../js/merge.js';
+import { MARCA_EXEMPLO, ehExemplo } from '../js/cruzamento.js';
 import { compararEdital, aplicarPosEdital } from '../js/posEdital.js';
 
 /** edital: { 'Disciplina|peso': ['Assunto' | ['Assunto', 'Subassunto', 'incidência', 'legislação']] } */
@@ -173,6 +175,80 @@ export function testesPosEdital(t, eq, ok) {
   caso('avisa quando a planilha parece incompleta', () => {
     const cid = criar({ Português: ['Crase', 'Pontuação', 'Sintaxe'] });
     eq(compararEdital(store.data, cid, previaDe({ Português: ['Crase'] })).avisos.length, 1);
+  });
+  caso('estudado depois da prévia não é removido; ciente, é', () => {
+    const cid = criar({ Português: ['Crase', 'Pontuação'] });
+    const id = achar(cid, 'Pontuação').id;
+    const novo = previaDe({ Português: ['Crase'] });
+    A.definirStatus(id, 'concluido');
+    const r = aplicarPosEdital(cid, novo, { remover: [id] });
+    eq([r.removidos, r.ficaram, S.getAssunto(id).status], [0, 1, 'concluido']);
+    aplicarPosEdital(cid, novo, { remover: [id], removerEstudados: [id] });
+    eq(achar(cid, 'Pontuação'), undefined);
+  });
+  caso('disciplina que ficou só pelo histórico sai do ciclo e volta se o edital a trouxer', () => {
+    const cid = criar({ Português: ['Crase'], Informática: ['Windows'] });
+    const [p, i] = S.disciplinasDe(cid).map((d) => d.id);
+    A.definirStatus(achar(cid, 'Windows').id, 'concluido');
+    A.salvarCiclo(gerarCiclo({ concursoId: cid, numero: 1, horasDia: 2, diasSemana: 2, horasTotal: 4, duracaoBlocoMin: 60, pesos: { [p]: 1, [i]: 1 }, ordem: [p, i] }));
+    ok(aplicarPosEdital(cid, previaDe({ Português: ['Crase'] })).cicloDesatualizado);
+    ok(S.cicloAtual(cid).blocos.every((b) => b.disciplinaId === p) && S.cicloAtual(cid).disciplinas.length === 1);
+    eq(store.data.disciplinas.map((d) => !!d.foraDoEdital), [false, true]);
+    eq(migrate(store.data), store.data);
+    aplicarPosEdital(cid, previaDe({ Português: ['Crase'], Informática: ['Windows'] }));
+    eq([S.disciplinasDe(cid)[1].id, S.disciplinasDe(cid)[1].foraDoEdital, S.editalProgresso(cid).concluidos], [i, undefined, 1]);
+  });
+  caso('disciplina com nome sem semelhança é reconhecida pelos assuntos; dá para separar', () => {
+    const cid = criar({ 'Legislação Específica': ['Estatuto dos militares', 'Código disciplinar', 'Lei de promoções'] });
+    const id = achar(cid, 'Estatuto dos militares').id;
+    const disc = S.disciplinasDe(cid)[0].id;
+    A.definirStatus(id, 'concluido');
+    const novo = previaDe({ 'Normas da PMPE': ['Estatuto dos militares', 'Código disciplinar', 'Uniformes'] });
+    const r = compararEdital(store.data, cid, novo);
+    eq([r.disciplinas[0].renomeada, r.mantidos.length, r.novos.length, r.removidos.length], [true, 2, 1, 1]);
+    eq(compararEdital(store.data, cid, novo, [disc]).mantidos.length, 0);
+    aplicarPosEdital(cid, novo);
+    eq([S.disciplinasDe(cid)[0].id, S.getAssunto(id).status, S.editalProgresso(cid).concluidos], [disc, 'concluido', 1]);
+  });
+  caso('assunto que muda para outra matéria é oferecido para confirmar', () => {
+    const cid = criar({ Informática: ['Windows', 'Linux', 'Ética no serviço público', 'Conceito'] });
+    const id = achar(cid, 'Ética no serviço público').id;
+    A.definirStatus(id, 'concluido');
+    const novo = previaDe({ Informática: ['Windows', 'Linux'], Ética: ['Ética no serviço público', 'Conceito'] });
+    eq(compararEdital(store.data, cid, novo).renomeados.map((x) => [x.assunto.nome, x.sugerido]), [['Ética no serviço público', true], ['Conceito', false]]);
+    aplicarPosEdital(cid, novo, { mesmos: [id] });
+    eq([S.getAssunto(id).status, S.getDisciplina(S.getAssunto(id).disciplinaId).nome], ['concluido', 'Ética']);
+  });
+  caso('nomes repetidos: a mesma planilha não muda nada, e o estudado tem preferência', () => {
+    const cid = criar({ Adm: ['Atos'] });
+    const d = S.disciplinasDe(cid)[0].id;
+    A.salvarAssunto(d, null, {}, ['Conceito', 'Conceito']);
+    const [, , segundo] = S.assuntosDe(d);
+    A.definirStatus(segundo.id, 'concluido');
+    const r = compararEdital(store.data, cid, previaDe({ Adm: ['Atos', 'Conceito', 'Conceito'] }));
+    eq([r.mantidos.length, r.novos.length, r.removidos.length], [3, 0, 0]);
+    const um = compararEdital(store.data, cid, previaDe({ Adm: ['Atos', 'Conceito'] }));
+    eq([um.mantidos.some((m) => m.assunto.id === segundo.id), um.removidos.map((x) => x.estudado)], [true, [false]]);
+  });
+  caso('a mesma planilha em dois aparelhos não duplica', () => {
+    const cid = criar({ Português: ['Crase'] });
+    const base = structuredClone(store.data);
+    const novo = { Português: ['Crase', 'Sintaxe'], Direito: ['Atos'] };
+    const aplicar = () => {
+      store.data = structuredClone(base);
+      aplicarPosEdital(cid, previaDe(novo));
+      return store.data;
+    };
+    const m = mesclarDados(base, aplicar(), aplicar());
+    eq([m.disciplinas.length, m.assuntos.length], [2, 3]);
+  });
+  caso('o exemplo do tour continua separado dos concursos de verdade', () => {
+    const cid = criar({ Português: ['Crase'] });
+    A.salvarConcurso(cid, { infos: { observacoes: `${MARCA_EXEMPLO} (1)` } });
+    aplicarPosEdital(cid, previaDe({ Português: ['Crase'] }, { observacoes: 'outra' }));
+    ok(ehExemplo(S.getConcurso(cid)));
+    aplicarImportacao(cid, previaDe({ Português: ['Crase'] }, { observacoes: 'outra' }));
+    ok(ehExemplo(S.getConcurso(cid)));
   });
   store.data = anterior;
 }

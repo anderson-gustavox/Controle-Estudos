@@ -342,6 +342,13 @@ export function testesCruzamento(t, eq, ok) {
         eq(st(b.ids.Crase), esperado, 'o que foi feito no outro aparelho fica');
       }
     }
+    const sincronizado = structuredClone(um);
+    const confirmou = em(sincronizado, () => A.registrarSessaoManual({ concursoId: b.id, disciplinaId: S.disciplinasDe(b.id)[0].id, assuntoIds: [b.ids.Crase], dataISO: '2026-01-10', minutos: 30 }));
+    const desfez = em(sincronizado, () => A.definirStatus(a.ids.Crase, 'nao_iniciado'));
+    for (const [x, y] of [[confirmou, desfez], [desfez, confirmou]]) {
+      const m = mesclarDados(sincronizado, x, y).assuntos.find((z) => z.id === b.ids.Crase);
+      eq([m.status, m.progressoDe], ['concluido', undefined], 'estudado em um aparelho, desfeito no outro');
+    }
     const par = { a: a.ids['Regência'], b: b.ids['Regência verbal'] };
     const v = (ligado, quando) => em(base, () => {
       A.decidirVinculos([{ ...par, ligado }]);

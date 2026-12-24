@@ -78,16 +78,24 @@ export function excluirDisciplina(id) {
 export function removerDisciplinas(d, ids) {
   d.disciplinas = d.disciplinas.filter((x) => !ids.has(x.id));
   d.assuntos = d.assuntos.filter((x) => !ids.has(x.disciplinaId));
+  tirarDoCiclo(d, ids);
+  limparVinculos(d);
+}
+
+/** Tira as disciplinas do ciclo aberto. Altera `d`. @returns se alguma tinha blocos nele */
+export function tirarDoCiclo(d, ids) {
+  let mudou = false;
   // Os blocos parciais também saem do ciclo: senão ficariam pendentes para sempre e o ciclo nunca fecharia.
   // As horas continuam nas sessões.
   for (const c of d.ciclos) {
-    if (c.concluidoEm || !c.blocos.some((b) => ids.has(b.disciplinaId))) continue;
+    if (c.concluidoEm) continue;
+    mudou ||= c.blocos.some((b) => ids.has(b.disciplinaId));
     c.blocos = c.blocos.filter((b) => !ids.has(b.disciplinaId));
     c.blocos.forEach((b, i) => (b.posicao = i));
     c.disciplinas = c.disciplinas.filter((x) => !ids.has(x.disciplinaId));
     verificarFimCiclo(c);
   }
-  limparVinculos(d);
+  return mudou;
 }
 
 export function moverDisciplina(id, delta) {
@@ -109,7 +117,7 @@ export function salvarAssunto(disciplinaId, id, campos, varios = null) {
       Object.assign(exigir(d.assuntos, id, 'Este assunto foi excluído'), campos);
       return;
     }
-    exigir(d.disciplinas, disciplinaId, 'Esta disciplina foi excluída');
+    delete exigir(d.disciplinas, disciplinaId, 'Esta disciplina foi excluída').foraDoEdital;
     let ordem = Math.max(0, ...d.assuntos.filter((x) => x.disciplinaId === disciplinaId).map((x) => x.ordem + 1));
     const nomes = varios ?? [campos.nome];
     for (const nome of nomes) d.assuntos.push(novoAssunto(disciplinaId, { ...campos, nome }, ordem++));

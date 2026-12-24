@@ -2,9 +2,9 @@
 // O assunto que continua é o mesmo registro (mesmo id): status, horas, questões e ciclo ficam ligados a ele.
 
 import { update } from './store.js';
-import { novaDisciplina, novoAssunto, removerDisciplinas, removerAssuntos } from './actions.js';
+import { novaDisciplina, novoAssunto, removerDisciplinas, removerAssuntos, tirarDoCiclo } from './actions.js';
 import { camposConcurso } from './importer.js';
-import { compararDisciplinas, compararAssuntos, normalizarNome, marcasDiferem, equivalentes, idVinculo } from './cruzamento.js';
+import { compararDisciplinas, compararAssuntos, normalizarNome, marcasDiferem, nomeGenerico, ehExemplo, equivalentes, idVinculo } from './cruzamento.js';
 import { norm } from './utils.js';
 
 const CAMPOS_DISC = ['tipo', 'bloco', 'qtdQuestoes', 'peso', 'notaMinima', 'notaCorteAnterior'];
@@ -17,8 +17,13 @@ const diferente = (a, b) => String(a ?? '').trim() !== String(b ?? '').trim();
 const mudancas = (campos, atual, novo) => campos.filter((k) => diferente(novo[k], '') && diferente(novo[k], atual[k]))
   .map((campo) => ({ campo, de: atual[campo] ?? '', para: novo[campo] }));
 
-/** Liga cada disciplina nova a no máximo uma antiga: primeiro as de mesmo nome, depois as parecidas. */
-function casarDisciplinas(antigas, novas, separadas) {
+const nomeDoAssunto = (x) => `${normalizarNome(x.nome)}|${normalizarNome(x.subassunto)}`;
+
+/**
+ * Liga cada disciplina nova a no máximo uma antiga: as de mesmo nome, depois as parecidas e, por fim, as que trocaram de
+ * nome mas têm pelo menos metade dos assuntos iguais ("Legislação Específica" -> "Normas da PMPE").
+ */
+function casarDisciplinas(antigas, novas, separadas, velhos, linhas) {
   const par = new Map(); // nome novo -> disciplina antiga
   const usadas = new Set();
   for (const tipo of ['igual', 'parecida']) {
@@ -29,6 +34,20 @@ function casarDisciplinas(antigas, novas, separadas) {
       par.set(n.nome, a);
       usadas.add(a.id);
     }
+  }
+  const nomesDe = (lista) => new Set(lista.filter((x) => !nomeGenerico(x)).map(nomeDoAssunto));
+  for (const a of antigas) {
+    if (usadas.has(a.id) || separadas.has(a.id)) continue;
+    const meus = nomesDe(velhos.filter((x) => x.disciplinaId === a.id));
+    let melhor = null;
+    for (const n of novas) {
+      if (par.has(n.nome)) continue;
+      const comuns = [...nomesDe(linhas.filter((x) => x.disciplina === n.nome))].filter((k) => meus.has(k)).length;
+      if (comuns * 2 >= meus.size && comuns > (melhor?.comuns ?? 0)) melhor = { comuns, nome: n.nome };
+    }
+    if (!melhor) continue;
+    par.set(melhor.nome, a);
+    usadas.add(a.id);
   }
   return par;
 }
@@ -53,28 +72,42 @@ export function compararEdital(dados, concursoId, previa, separadas = []) {
   const velhos = dados.assuntos.filter((a) => discDe.has(a.disciplinaId))
     .sort((a, b) => discDe.get(a.disciplinaId).ordem - discDe.get(b.disciplinaId).ordem || porOrdem(a, b));
   const recusadas = new Set(separadas);
-  const par = casarDisciplinas(antigas, previa.disciplinas, recusadas);
+  const par = casarDisciplinas(antigas, previa.disciplinas, recusadas, velhos, previa.assuntos);
+  const { comEstudo, horas, questoes } = estudos(dados, velhos);
 
-  // Linha repetida na planilha entra uma vez só.
-  const vistos = new Set();
-  const linhas = previa.assuntos.filter((n) => {
-    const k = `${norm(n.disciplina)}|${literal(n)}`;
-    return !vistos.has(k) && vistos.add(k);
-  });
+  // Linha repetida na planilha entra uma vez só, a não ser que o edital atual já tenha as repetições.
+  const contar = (mapa, k) => mapa.set(k, (mapa.get(k) || 0) + 1).get(k);
+  const jaTem = new Map();
+  velhos.forEach((a) => contar(jaTem, `${a.disciplinaId}|${literal(a)}`));
+  const vistos = new Map();
+  const linhas = previa.assuntos.filter((n) =>
+    contar(vistos, `${norm(n.disciplina)}|${literal(n)}`) <= Math.max(1, jaTem.get(`${par.get(n.disciplina)?.id}|${literal(n)}`) || 0));
 
   // Pares possíveis, do mais certo ao menos certo. O mesmo assunto pode ter mudado para outra disciplina parecida.
+  const tipos = new Map();
+  const parecidas = (disc, nome) => {
+    const k = `${disc.id}|${nome}`;
+    if (!tipos.has(k)) tipos.set(k, !!compararDisciplinas(disc.nome, nome));
+    return tipos.get(k);
+  };
   const pares = [];
   linhas.forEach((novo, i) => {
     const casada = par.get(novo.disciplina);
     for (const assunto of velhos) {
       const disciplina = discDe.get(assunto.disciplinaId);
       const mesma = casada?.id === disciplina.id;
-      if (!mesma && (recusadas.has(disciplina.id) || !compararDisciplinas(disciplina.nome, novo.disciplina))) continue;
+      if (!mesma && recusadas.has(disciplina.id)) continue;
+      const base = { i, novo, assunto, disciplina, mesma, estudado: comEstudo.has(assunto.id), escrito: literal(assunto) === literal(novo) };
+      if (!mesma && !parecidas(disciplina, novo.disciplina)) {
+        // Mudou para uma matéria sem relação: só com o nome igual, depois de todos os outros, e a pessoa confirma.
+        if (nomeDoAssunto(assunto) === nomeDoAssunto(novo)) pares.push({ ...base, nota: 0.1, mudouDeMateria: true });
+        continue;
+      }
       const nota = compararAssuntos(assunto, novo);
-      if (nota) pares.push({ i, novo, assunto, disciplina, mesma, nota, escrito: literal(assunto) === literal(novo) });
+      if (nota) pares.push({ ...base, nota });
     }
   });
-  pares.sort((a, b) => b.nota - a.nota || b.mesma - a.mesma || b.escrito - a.escrito || a.i - b.i);
+  pares.sort((a, b) => b.nota - a.nota || b.mesma - a.mesma || b.escrito - a.escrito || b.estudado - a.estudado || a.i - b.i);
   // "1. Disposições gerais" e "5. Disposições gerais" no mesmo edital: sem o nome igual, a pessoa é quem confirma.
   const repetidos = (lista, disc) => {
     const n = new Map();
@@ -89,27 +122,16 @@ export function compararEdital(dados, concursoId, previa, separadas = []) {
   const res = { disciplinas: [], mantidos: [], renomeados: [], novos: [], removidos: [], disciplinasFora: [], concurso: [], avisos: [] };
   const usadosNovos = new Set();
   const usadosVelhos = new Set();
-  for (const { i, novo, assunto, disciplina, mesma, nota, escrito } of pares) {
+  for (const { i, novo, assunto, disciplina, mesma, nota, escrito, mudouDeMateria } of pares) {
     if (usadosNovos.has(i) || usadosVelhos.has(assunto.id)) continue;
     usadosNovos.add(i);
     usadosVelhos.add(assunto.id);
     const certo = escrito || !(velhoRepetido(assunto) || novoRepetido(novo) || marcasDiferem(assunto, novo));
     if (nota === 2 && mesma && certo) res.mantidos.push({ assunto, novo, mudancas: mudancas(camposAssunto(assunto), assunto, novo) });
-    else res.renomeados.push({ assunto, disciplina, novo, sugerido: nota >= 1 && certo });
+    else res.renomeados.push({ assunto, disciplina, novo, sugerido: certo && (mudouDeMateria ? !nomeGenerico(novo) : nota >= 1) });
   }
   res.novos = linhas.filter((_, i) => !usadosNovos.has(i));
 
-  const comEstudo = new Set(velhos.filter((a) => a.status !== 'nao_iniciado').map((a) => a.id));
-  const horas = new Map();
-  const questoes = new Map();
-  for (const s of dados.sessoes) {
-    s.assuntoIds?.forEach((id) => comEstudo.add(id));
-    horas.set(s.disciplinaId, (horas.get(s.disciplinaId) || 0) + (s.segundosLiquidos || 0));
-  }
-  for (const q of dados.questoes) {
-    comEstudo.add(q.assuntoId);
-    questoes.set(q.disciplinaId, (questoes.get(q.disciplinaId) || 0) + (q.feitas || 0));
-  }
   res.renomeados.forEach((r) => (r.estudado = comEstudo.has(r.assunto.id)));
   res.removidos = velhos.filter((a) => !usadosVelhos.has(a.id))
     .map((assunto) => ({ assunto, disciplina: discDe.get(assunto.disciplinaId), estudado: comEstudo.has(assunto.id) }));
@@ -126,7 +148,7 @@ export function compararEdital(dados, concursoId, previa, separadas = []) {
     .map((disciplina) => ({ disciplina, segundos: horas.get(disciplina.id) || 0, questoes: questoes.get(disciplina.id) || 0 }));
 
   // O nome do concurso fica como a pessoa escolheu.
-  const { infos, nome, ...campos } = camposConcurso(previa.concurso);
+  const { infos, nome, ...campos } = camposNovos(concurso, previa);
   res.concurso = [
     ...mudancas(Object.keys(campos), concurso, campos),
     ...mudancas(Object.keys(infos), concurso.infos || {}, infos),
@@ -140,15 +162,55 @@ export function compararEdital(dados, concursoId, previa, separadas = []) {
   return res;
 }
 
+/** O que já foi estudado: assuntos com status, sessão ou questão; horas e questões por disciplina. */
+function estudos(dados, assuntos) {
+  const comEstudo = new Set(assuntos.filter((a) => a.status !== 'nao_iniciado').map((a) => a.id));
+  const horas = new Map();
+  const questoes = new Map();
+  for (const s of dados.sessoes) {
+    s.assuntoIds?.forEach((id) => comEstudo.add(id));
+    horas.set(s.disciplinaId, (horas.get(s.disciplinaId) || 0) + (s.segundosLiquidos || 0));
+  }
+  for (const q of dados.questoes) {
+    comEstudo.add(q.assuntoId);
+    questoes.set(q.disciplinaId, (questoes.get(q.disciplinaId) || 0) + (q.feitas || 0));
+  }
+  return { comEstudo, horas, questoes };
+}
+
+function camposNovos(concurso, previa) {
+  const campos = camposConcurso(previa.concurso);
+  if (ehExemplo(concurso)) delete campos.infos.observacoes; // é a marca que o separa dos concursos de verdade
+  return campos;
+}
+
+/** Id tirado do conteúdo: a mesma planilha aplicada em dois aparelhos cria os mesmos registros, e a mescla não duplica. */
+function idDoConteudo(ocupados, ...partes) {
+  for (let n = 0; ; n++) {
+    let [a, b] = [0xdeadbeef, 0x41c6ce57];
+    for (const ch of [...partes, n].join('|')) {
+      a = Math.imul(a ^ ch.codePointAt(0), 2654435761);
+      b = Math.imul(b ^ ch.codePointAt(0), 1597334677);
+    }
+    const id = `e${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`;
+    if (!ocupados.has(id)) {
+      ocupados.add(id);
+      return id;
+    }
+  }
+}
+
 /**
  * Aplica a planilha do edital novo e marca o concurso como pós-edital.
  * @param {object} escolhas
  *   separadas: ids de disciplinas (como em compararEdital) · mesmos: ids dos `renomeados` confirmados
  *   remover: ids dos assuntos que saem (de `removidos` e dos `renomeados` recusados); os outros ficam, marcados como fora do edital
+ *   removerEstudados: os de `remover` que a pessoa viu como já estudados e mesmo assim quis tirar; um assunto que passou a
+ *     ter estudo depois da prévia (outra aba, nuvem) não é removido
  *   manterDisciplinas: ids de `disciplinasFora` que ficam mesmo sem nenhum assunto
  * @returns {{mantidos, novos, removidos, ficaram, disciplinasNovas, disciplinasRemovidas, cicloDesatualizado: boolean}}
  */
-export function aplicarPosEdital(concursoId, previa, { separadas = [], mesmos = [], remover = [], manterDisciplinas = [] } = {}) {
+export function aplicarPosEdital(concursoId, previa, { separadas = [], mesmos = [], remover = [], removerEstudados = [], manterDisciplinas = [] } = {}) {
   let res;
   update((d) => {
     if (!d.concursos.some((c) => c.id === concursoId)) throw new Error('Este concurso foi excluído em outro aparelho ou aba.');
@@ -166,6 +228,7 @@ export function aplicarPosEdital(concursoId, previa, { separadas = [], mesmos = 
     let ordem = 0;
     let disciplinasNovas = 0;
     let pesoMudou = false;
+    const ocupados = new Set([...d.disciplinas, ...d.assuntos].map((x) => x.id));
     for (const n of previa.disciplinas) {
       const { _linha, auto, ...campos } = n;
       const { antiga, mudancas: m } = r.disciplinas.find((x) => x.nome === n.nome);
@@ -176,8 +239,9 @@ export function aplicarPosEdital(concursoId, previa, { separadas = [], mesmos = 
         for (const k of ['professorMaterial', 'observacoes']) disc[k] ||= n[k];
         pesoMudou ||= m.some(({ campo }) => campo === 'peso' || campo === 'qtdQuestoes');
         disc.ordem = ordem++;
+        delete disc.foraDoEdital;
       } else {
-        disc = novaDisciplina(concursoId, campos, ordem++);
+        disc = novaDisciplina(concursoId, { ...campos, id: idDoConteudo(ocupados, concursoId, norm(n.nome)) }, ordem++);
         d.disciplinas.push(disc);
         disciplinasNovas++;
       }
@@ -197,13 +261,17 @@ export function aplicarPosEdital(concursoId, previa, { separadas = [], mesmos = 
     const novos = [...r.novos, ...recusados.map((x) => x.novo)];
     for (const n of novos) {
       d.assuntos.push(novoAssunto(alvo.get(n.disciplina), {
+        id: idDoConteudo(ocupados, concursoId, norm(n.disciplina), literal(n)),
         nome: n.nome, subassunto: n.subassunto, incidencia: n.incidencia, legislacao: n.legislacao, observacoes: n.observacoes,
       }, posicao.get(n)));
     }
 
     // O que saiu do edital
-    const saem = new Set(remover);
-    const fora = [...r.removidos, ...recusados].map((x) => x.assunto);
+    const cientes = new Set(removerEstudados);
+    const pedidos = new Set(remover);
+    const foraDoNovo = [...r.removidos, ...recusados];
+    const saem = new Set(foraDoNovo.filter((x) => pedidos.has(x.assunto.id) && (!x.estudado || cientes.has(x.assunto.id))).map((x) => x.assunto.id));
+    const fora = foraDoNovo.map((x) => x.assunto);
     const removidos = fora.filter((a) => saem.has(a.id));
     const ficaram = fora.filter((a) => !saem.has(a.id));
     ficaram.forEach((a, i) => Object.assign(a, { foraDoEdital: true, ordem: previa.assuntos.length + i }));
@@ -211,17 +279,21 @@ export function aplicarPosEdital(concursoId, previa, { separadas = [], mesmos = 
     const comAssunto = new Set(d.assuntos.map((a) => a.disciplinaId));
     const vazias = r.disciplinasFora.map((x) => x.disciplina.id).filter((id) => !comAssunto.has(id) && !manterDisciplinas.includes(id));
     const temCiclo = d.ciclos.some((c) => c.concursoId === concursoId && !c.concluidoEm);
+    // A disciplina que ficou só pelo histórico não cai mais na prova: sai do ciclo e não entra nos próximos.
+    const guardadas = r.disciplinasFora.map((x) => x.disciplina).filter((x) => !vazias.includes(x.id));
+    guardadas.forEach((x) => (x.foraDoEdital = true));
+    const saiuDoCiclo = tirarDoCiclo(d, new Set(guardadas.map((x) => x.id)));
     removerDisciplinas(d, new Set(vazias));
 
     manterLigados(d, irmaos);
 
     const concurso = d.concursos.find((c) => c.id === concursoId);
-    const { infos, nome, ...campos } = camposConcurso(previa.concurso);
+    const { infos, nome, ...campos } = camposNovos(concurso, previa);
     Object.assign(concurso, campos, { infos: { ...(concurso.infos || {}), ...infos }, situacao: 'pos' });
     res = {
       mantidos: aceitos.length, novos: novos.length, removidos: removidos.length, ficaram: ficaram.length,
       disciplinasNovas, disciplinasRemovidas: vazias.length,
-      cicloDesatualizado: temCiclo && (disciplinasNovas > 0 || vazias.length > 0 || pesoMudou),
+      cicloDesatualizado: temCiclo && (disciplinasNovas > 0 || vazias.length > 0 || saiuDoCiclo || pesoMudou),
     };
   });
   return res;

@@ -4,10 +4,14 @@ import { html, useEffect, useState, useRef } from '../vendor/preact-htm.js';
 
 /* ------------------------------ Roteador ------------------------------ */
 
+let navegando = false;
 export const parseRoute = () => (location.hash.replace(/^#/, '') || '/').split('/').filter(Boolean);
 export const navigate = (path) => {
   // Com uma janela aberta no celular, a página nova ocupa o lugar que a janela tinha no histórico (veja useVoltar)
-  if (history.state?.janela) location.replace(`#${path}`);
+  if (history.state?.janela) {
+    navegando = location.hash !== `#${path}`; // quem navega é o app: as janelas saem sem perguntar
+    location.replace(`#${path}`);
+  }
   else location.hash = path;
 };
 
@@ -22,9 +26,11 @@ const janelas = []; // funções de fechar, da mais antiga para a mais nova
 if (history.state?.janela) history.replaceState(null, ''); // recarregou com uma janela aberta: ela não existe mais
 window.addEventListener('popstate', () => {
   const abertas = history.state?.janela || 0;
+  const semPerguntar = navegando;
+  navegando = false;
   while (janelas.length > abertas) {
     const janela = janelas.pop();
-    if (janela.fechar() !== false) continue;
+    if (janela.fechar(semPerguntar) !== false) continue;
     // A pessoa preferiu não perder o que preencheu: a janela fica, e o histórico volta ao lugar dela.
     // (avançar em vez de criar outra posição: o Chrome pula, no Voltar, as posições criadas sem um toque)
     janelas.push(janela);
@@ -39,7 +45,7 @@ export function useVoltar(aberta, onFechar) {
   fechar.current = onFechar;
   useEffect(() => {
     if (!aberta || !ehToque()) return;
-    const janela = { fechar: () => fechar.current?.() };
+    const janela = { fechar: (semPerguntar) => fechar.current?.(semPerguntar) };
     janelas.push(janela);
     history.pushState({ janela: janelas.length }, '');
     return () => {
@@ -159,8 +165,8 @@ export function Modal({ title, onClose, children, footer, wide = false, size = '
     antes.current.set(el, e.type === 'focusin' ? valorDe(el) : typeof valorDe(el) === 'boolean' ? !valorDe(el) : null);
   };
   const preenchido = () => perguntar ?? [...antes.current].some(([el, v]) => valorDe(el) !== v);
-  const pedirFechar = () => {
-    if (!onClose || (preenchido() && !confirm('Fechar sem salvar? O que você preencheu será perdido.'))) return false;
+  const pedirFechar = (semPerguntar) => {
+    if (!onClose || (semPerguntar !== true && preenchido() && !confirm('Fechar sem salvar? O que você preencheu será perdido.'))) return false;
     onClose();
     return true;
   };

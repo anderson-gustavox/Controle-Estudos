@@ -137,6 +137,9 @@ export function marcasDiferem(a, b) {
   return palavrasDoNome <= (solta(a.nome) || solta(b.nome) ? 2 : 0);
 }
 
+/** Nome com menos de duas palavras que digam algo ("Disposições gerais", "Conceito"): sozinho não identifica o assunto. */
+export const nomeGenerico = (x) => palavrasAssunto(`${x.nome} ${x.subassunto || ''}`).size < 2;
+
 const completo = (x) => `${normalizarNome(x.nome)} ${normalizarNome(x.subassunto)}`.trim();
 
 /** Nota de 0 a 2: 2 = mesmo assunto (e subassunto); entre 0 e 1 = parecido; 0 = não combina. */

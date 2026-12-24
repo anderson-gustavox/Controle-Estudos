@@ -27,7 +27,7 @@ function Pips({ valor, onChange, cor }) {
 
 function CicloWizard({ concurso, base, substituir, onClose }) {
   const cid = concurso.id;
-  const discs = disciplinasDe(cid);
+  const discs = disciplinasDe(cid).filter((d) => !d.foraDoEdital);
   const sugeridos = pesosSugeridos(discs);
   const pesosIniciais = {};
   for (const d of discs) {
@@ -322,7 +322,7 @@ function Historico({ concurso }) {
 
 export function CicloPage({ concurso }) {
   const cid = concurso.id;
-  const discs = disciplinasDe(cid);
+  const discs = disciplinasDe(cid).filter((d) => !d.foraDoEdital);
   const atual = cicloAtual(cid);
   const ultimo = ultimoCiclo(cid);
   // 'reconfigurar' já de início quando a pessoa vem da atualização do edital
@@ -351,7 +351,7 @@ export function CicloPage({ concurso }) {
           const c = gerarCiclo({
             concursoId: cid, numero: ultimo.numero + 1, horasDia: ultimo.horasDia, diasSemana: ultimo.diasSemana,
             horasTotal: ultimo.horasTotal, duracaoBlocoMin: ultimo.duracaoBlocoMin, priorizaIncidencia: ultimo.priorizaIncidencia, modo: ultimo.modo,
-            pesos: Object.fromEntries(ultimo.disciplinas.map((d) => [d.disciplinaId, d.peso])),
+            pesos: Object.fromEntries(ultimo.disciplinas.filter((d) => discs.some((x) => x.id === d.disciplinaId)).map((d) => [d.disciplinaId, d.peso])),
             ordem: discs.map((d) => d.id),
           });
           salvarCiclo(c);

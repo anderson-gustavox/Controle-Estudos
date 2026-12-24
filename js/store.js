@@ -156,7 +156,7 @@ const TABELAS = {
   }),
   disciplinas: registro({
     concursoId: ref, nome: texto, tipo: texto, bloco: texto, qtdQuestoes: texto, peso: texto, notaMinima: texto,
-    notaCorteAnterior: texto, professorMaterial: texto, observacoes: texto, ordem: numero,
+    notaCorteAnterior: texto, professorMaterial: texto, observacoes: texto, ordem: numero, foraDoEdital: numero,
   }),
   assuntos: registro({
     disciplinaId: ref, nome: texto, subassunto: texto, incidencia: opcao, status: simples('nao_iniciado'),
