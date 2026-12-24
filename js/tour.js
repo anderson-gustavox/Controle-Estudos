@@ -44,8 +44,15 @@ const abaAtual = () => {
 const modalDoTopo = () => $$('#app .modal').pop() ?? null;
 const visivel = (el) => !!el?.isConnected && el.getClientRects().length > 0;
 
+/** Fecha as janelas para trocar de passo. A pergunta "Fechar sem salvar?" fica para quando é a pessoa que fecha. */
 function fecharModais() {
-  $$('#app .modal').reverse().forEach((m) => m.querySelector('.modal-topo [aria-label="Fechar"]')?.click());
+  const perguntar = window.confirm;
+  window.confirm = () => true;
+  try {
+    $$('#app .modal').reverse().forEach((m) => m.querySelector('.modal-topo [aria-label="Fechar"]')?.click());
+  } finally {
+    window.confirm = perguntar;
+  }
 }
 function fecharMenu() {
   if ($('.topo .menu-lista')) $('.avatar')?.click();

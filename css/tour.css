@@ -7,6 +7,7 @@
 /* Espaço para rolar um destaque do fim da página até onde o balão caiba. */
 body.tour-ativo .pagina { padding-bottom: 60vh; }
 /* Os avisos do app vão para o canto, para não cobrir os botões do balão. */
+body.tour-ativo .dica { display: none; }
 body.tour-ativo .toast { left: 1.25rem; transform: none; }
 
 /* ------------------------------- Holofote ------------------------------- */
