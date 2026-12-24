@@ -90,7 +90,8 @@ export function ImportModal({ concursoId, onClose, onDone }) {
         onDragLeave=${() => setArrastando(false)}
         onDrop=${(e) => { e.preventDefault(); setArrastando(false); abrir(e.dataTransfer.files[0]); }}>
         <${Icon} name="upload" size=${30} />
-        <p><b>Clique para escolher</b> ou arraste o arquivo aqui</p>
+        <p class="so-mouse"><b>Clique para escolher</b> ou arraste o arquivo aqui</p>
+        <p class="so-toque"><b>Toque para escolher o arquivo</b></p>
         <p class="texto-suave pequeno">.xlsx com as abas Concurso, Disciplinas e Assuntos — ou .csv só com os assuntos</p>
         <input ref=${input} type="file" accept=".xlsx,.xls,.csv" hidden onChange=${(e) => abrir(e.target.files[0])} />
       </div>
@@ -139,9 +140,9 @@ export function ImportModal({ concursoId, onClose, onDone }) {
             ${d.auto && html`<${Badge} tipo="aviso">criada automaticamente<//>`}
             <span class="texto-suave pequeno">${plural(d.assuntos.length, 'assunto', 'assuntos')}${d.qtdQuestoes ? ` · ${d.qtdQuestoes} questões` : ''}${d.peso ? ` · peso ${d.peso}` : ''}</span>
           </summary>
-          <table class="tabela tabela-compacta">
+          <table class="tabela tabela-compacta tabela-cartao">
             <thead><tr><th>Assunto</th><th>Subassunto</th><th>Incidência</th><th>Legislação</th></tr></thead>
-            <tbody>${d.assuntos.map((a) => html`<tr><td>${a.nome}</td><td>${a.subassunto}</td><td>${a.incidencia ? html`<span class="inc inc-${a.incidencia}">${INCIDENCIA_LABEL[a.incidencia]}</span>` : '—'}</td><td>${a.legislacao}</td></tr>`)}</tbody>
+            <tbody>${d.assuntos.map((a) => html`<tr><td class="celula-titulo">${a.nome}</td><td data-rotulo="Subassunto">${a.subassunto}</td><td data-rotulo="Incidência">${a.incidencia ? html`<span class="inc inc-${a.incidencia}">${INCIDENCIA_LABEL[a.incidencia]}</span>` : '—'}</td><td data-rotulo="Legislação">${a.legislacao}</td></tr>`)}</tbody>
           </table>
         </details>`)}
       </div>

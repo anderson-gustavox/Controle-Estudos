@@ -30,7 +30,7 @@ function SessaoManualModal({ concurso, onClose }) {
       <${Field} label="Disciplina"><select value=${f.disciplinaId} onChange=${set('disciplinaId')}>${discs.map((d) => html`<option value=${d.id}>${d.nome}</option>`)}</select><//>
       <${Field} label="Assunto"><select value=${f.assuntoId} onChange=${set('assuntoId')}><option value="">—</option>${assuntosDe(f.disciplinaId).map((a) => html`<option value=${a.id}>${labelAssunto(a)}</option>`)}</select><//>
       <${Field} label="Data"><input type="date" value=${f.data} max=${todayISO()} onInput=${set('data')} /><//>
-      <${Field} label="Minutos líquidos"><input type="number" min="1" value=${f.minutos} onInput=${set('minutos')} /><//>
+      <${Field} label="Minutos líquidos"><input type="number" inputmode="numeric" min="1" value=${f.minutos} onInput=${set('minutos')} /><//>
     </div>
     <p class="texto-suave pequeno">As horas entram nos próximos blocos pendentes dessa disciplina no ciclo atual.</p>
   <//>`;
@@ -120,7 +120,7 @@ export function EstatisticasPage({ concurso }) {
 
     <section class="card">
       <h2 class="card-titulo">Constância</h2>
-      <div class="heatmap-wrap"><${Heatmap} porDia=${porDia} /></div>
+      <${Heatmap} porDia=${porDia} />
       <div class="legenda-heat texto-suave pequeno">menos ${[0, 1, 2, 3, 4].map((n) => html`<span class="heat-q heat-${n}"></span>`)} mais</div>
     </section>
 
@@ -128,15 +128,15 @@ export function EstatisticasPage({ concurso }) {
       <h2 class="card-titulo">Sessões de estudo</h2>
       ${sessoes.length === 0
         ? html`<p class="texto-suave">Nenhuma sessão registrada.</p>`
-        : html`<table class="tabela">
+        : html`<table class="tabela tabela-cartao tabela-registros">
             <thead><tr><th>Data</th><th>Disciplina / assuntos</th><th class="num">Líquido</th><th class="num">Pausas</th><th></th></tr></thead>
             <tbody>${sessoes.slice(0, limite).map((s) => html`<tr>
-              <td>${fmtDate(tsToISO(s.inicio))}${s.manual ? html` <span class="badge">manual</span>` : html`<br /><small class="texto-suave">${new Date(s.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small>`}</td>
-              <td><span class="ponto-cor" style=${{ background: corDisciplina(s.disciplinaId) }}></span> ${nomeDisciplina(s.disciplinaId)}
+              <td data-rotulo="Data">${fmtDate(tsToISO(s.inicio))}${s.manual ? html` <span class="badge">manual</span>` : html`<br /><small class="texto-suave">${new Date(s.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small>`}</td>
+              <td class="celula-titulo"><span class="ponto-cor" style=${{ background: corDisciplina(s.disciplinaId) }}></span> ${nomeDisciplina(s.disciplinaId)}
                 ${s.assuntoIds?.length > 0 && html`<br /><small class="texto-suave">${s.assuntoIds.map((id) => labelAssunto(getAssunto(id))).filter(Boolean).join('; ')}</small>`}</td>
-              <td class="num">${fmtHM(s.segundosLiquidos)}</td>
-              <td class="num texto-suave">${s.pausas?.length ? plural(s.pausas.length, 'pausa', 'pausas') : '—'}</td>
-              <td><button class="btn-icone btn-icone-p" title="Excluir sessão" onClick=${() => confirm('Excluir esta sessão? As horas saem das estatísticas (o progresso já creditado no ciclo não é desfeito).') && excluirSessao(s.id)}><${Icon} name="trash" size=${15} /></button></td>
+              <td class="num" data-rotulo="Líquido">${fmtHM(s.segundosLiquidos)}</td>
+              <td class="num texto-suave" data-rotulo="Pausas">${s.pausas?.length ? plural(s.pausas.length, 'pausa', 'pausas') : '—'}</td>
+              <td class="celula-acao"><button class="btn-icone btn-icone-p" title="Excluir sessão" aria-label="Excluir sessão" onClick=${() => confirm('Excluir esta sessão? As horas saem das estatísticas (o progresso já creditado no ciclo não é desfeito).') && excluirSessao(s.id)}><${Icon} name="trash" size=${15} /></button></td>
             </tr>`)}</tbody>
           </table>
           ${sessoes.length > limite && html`<button class="btn btn-link" onClick=${() => setLimite(limite + 30)}>Mostrar mais</button>`}`}

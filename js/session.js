@@ -82,6 +82,7 @@ export function IniciarModal({ concursoId, preset, onClose }) {
       duracaoMin: min, limiteSeg: comLimite ? limiteSeg : null, foraDoCiclo: modo === 'extra',
     });
     pedirPermissaoNotificacao();
+    prepararAudio();
     setUi({ sessaoMinimizada: false });
     onClose();
   }
@@ -136,7 +137,7 @@ export function IniciarModal({ concursoId, preset, onClose }) {
       <div class="chips">
         ${opcoesMin.map((m) => html`<button type="button" class="chip ${Number(duracao) === m ? 'ativo' : ''}" onClick=${() => setDuracao(m)}>${m}</button>`)}
         ${comLimite && limiteMin >= 1 && html`<button type="button" class="chip ${Number(duracao) === limiteMin ? 'ativo' : ''}" onClick=${() => setDuracao(limiteMin)}>Tudo · ${fmtHM(limiteMin * 60)}</button>`}
-        <input type="number" min="1" max=${limiteMin || 600} class="input-curto" value=${duracao} onInput=${(e) => setDuracao(e.target.value)} />
+        <input type="number" inputmode="numeric" min="1" max=${limiteMin || 600} class="input-curto" value=${duracao} onInput=${(e) => setDuracao(e.target.value)} />
       </div>
     <//>`}
   <//>`;
@@ -207,9 +208,17 @@ function pedirPermissaoNotificacao() {
 }
 
 let audioCtx;
-export function tocarAlarme() {
+/** No celular o som só toca se o áudio for liberado durante um toque: chamado ao começar/retomar a sessão. */
+function prepararAudio() {
   try {
     audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
+  } catch {}
+}
+
+export function tocarAlarme() {
+  try {
+    prepararAudio();
     const t0 = audioCtx.currentTime;
     [0, 0.35, 0.7].forEach((dt, i) => {
       const o = audioCtx.createOscillator();
@@ -233,9 +242,11 @@ function avisarFim(s, limite = false) {
     ? ['Limite da matéria no ciclo ⏱', `${nome}: você atingiu o tempo máximo desta matéria no ciclo. Finalize e estude outra matéria.`]
     : ['Bloco concluído! ⏱', `${nome}: tempo do bloco encerrado. Finalize e registre o que estudou.`];
   if ('Notification' in window && Notification.permission === 'granted') {
-    try {
-      new Notification(titulo, { body: corpo, icon: 'icons/icon-192.png' });
-    } catch {}
+    const opcoes = { body: corpo, icon: 'icons/icon-192.png', tag: 'zera-edital-sessao' };
+    // No celular (Android e iPhone) só o service worker pode mostrar notificações.
+    Promise.resolve(navigator.serviceWorker?.getRegistration())
+      .then((reg) => (reg?.active ? reg.showNotification(titulo, opcoes) : new Notification(titulo, opcoes)))
+      .catch(() => {});
   }
 }
 
@@ -353,9 +364,9 @@ export function SessaoOverlay() {
       <button class="btn btn-redondo" onClick=${() => adicionarTempo(5)} disabled=${!podeAdicionar}
         title=${podeAdicionar ? 'Adicionar 5 minutos' : 'Limite da matéria no ciclo atingido'}><span>+5</span></button>
       ${pausado
-        ? html`<button class="btn btn-primario btn-grande" onClick=${retomarSessao}><${Icon} name="play" size=${22} /> Retomar</button>`
+        ? html`<button class="btn btn-primario btn-grande" onClick=${() => { prepararAudio(); retomarSessao(); }}><${Icon} name="play" size=${22} /> Retomar</button>`
         : html`<button class="btn btn-grande" onClick=${pausarSessao}><${Icon} name="pause" size=${22} /> Pausar</button>`}
-      <button class="btn btn-redondo btn-finalizar" onClick=${() => { if (!pausado) pausarSessao(); setUi({ finalizar: true }); }} title="Finalizar sessão">
+      <button class="btn btn-redondo btn-finalizar" onClick=${() => { if (!pausado) pausarSessao(); setUi({ finalizar: true }); }} title="Finalizar sessão" aria-label="Finalizar sessão">
         <${Icon} name="check" size=${22} />
       </button>
     </div>
@@ -433,7 +444,7 @@ function FinalizarModal({ sessao, bloco, onClose }) {
       <button class="btn btn-primario" onClick=${salvar}><${Icon} name="check" /> Salvar</button>`}>
     <div class="finalizar-tempo">
       <${Field} label="Tempo líquido (min)" hint=${`Relógio: ${fmtClock(seg)}`}>
-        <input type="number" min="0" class="input-curto" value=${minutos} onInput=${(e) => setMinutos(e.target.value)} />
+        <input type="number" inputmode="numeric" min="0" class="input-curto" value=${minutos} onInput=${(e) => setMinutos(e.target.value)} />
       <//>
       ${bloco && html`<label class="check">
         <input type="checkbox" checked=${blocoFeito} onChange=${(e) => setBlocoFeito(e.target.checked)} />
@@ -465,8 +476,8 @@ function FinalizarModal({ sessao, bloco, onClose }) {
 
     <h3 class="subtitulo">Questões (opcional)</h3>
     <div class="grade-form grade-3">
-      <${Field} label="Feitas"><input type="number" min="0" value=${q.feitas} onInput=${(e) => setQ({ ...q, feitas: e.target.value })} /><//>
-      <${Field} label="Acertos"><input type="number" min="0" value=${q.acertos} onInput=${(e) => setQ({ ...q, acertos: e.target.value })} /><//>
+      <${Field} label="Feitas"><input type="number" inputmode="numeric" min="0" value=${q.feitas} onInput=${(e) => setQ({ ...q, feitas: e.target.value })} /><//>
+      <${Field} label="Acertos"><input type="number" inputmode="numeric" min="0" value=${q.acertos} onInput=${(e) => setQ({ ...q, acertos: e.target.value })} /><//>
       <${Field} label="Fonte / banca"><input value=${q.fonte} onInput=${(e) => setQ({ ...q, fonte: e.target.value })} /><//>
     </div>
     ${sessao.limiteSeg && Number(minutos) * 60 > sessao.limiteSeg + 30 && html`<p class="alerta alerta-aviso pequeno">

@@ -163,9 +163,13 @@ export function ritmo(c) {
 
   // Projeção pelo ritmo atual (assuntos/dia desde o início)
   if (restantes === 0) res.projecao = hoje;
-  else if (prog.concluidos > 0) {
-    const porDia = prog.concluidos / Math.max(1, passados || 1);
-    res.projecao = addDaysISO(hoje, Math.ceil(restantes / porDia));
+  else {
+    // O que veio pronto de outro concurso conta no progresso, mas não como velocidade de estudo neste.
+    const proprios = assuntosDoConcurso(c.id).filter((a) => isConcluido(a.status) && !isConcluido(a.progressoDe?.status)).length;
+    if (proprios > 0) {
+      const porDia = proprios / Math.max(1, passados || 1);
+      res.projecao = addDaysISO(hoje, Math.ceil(restantes / porDia));
+    }
   }
   return res;
 }

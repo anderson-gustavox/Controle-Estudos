@@ -1,0 +1,106 @@
+// Mescla os dados de dois aparelhos sem perder o que foi feito em cada um.
+// Compara os dois lados com a "base" (última versão da nuvem que este aparelho já incorporou):
+// só um lado mudou → vale a mudança; os dois mudaram → junta campo a campo (no empate, vale o local);
+// um lado excluiu → fica excluído.
+
+import { STATUS_ORDEM } from './utils.js';
+
+const ehObjeto = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const chaveDe = (x) => (ehObjeto(x) ? x.id ?? x.disciplinaId : undefined);
+const ehListaDeRegistros = (v) => Array.isArray(v) && v.every((x) => chaveDe(x) !== undefined);
+
+/** Igualdade profunda. Ignora a ordem das chaves (o jsonb do Postgres reordena) e trata undefined como ausente. */
+export function igual(a, b) {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => igual(x, b[i]));
+  if (!ehObjeto(a) || !ehObjeto(b)) return false;
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => igual(a[k], b[k]));
+}
+
+function mesclarValor(base, local, remoto) {
+  if (igual(local, remoto) || igual(remoto, base)) return local;
+  if (igual(local, base)) return remoto;
+  if (ehObjeto(local) && ehObjeto(remoto)) return mesclarObjeto(ehObjeto(base) ? base : {}, local, remoto);
+  if (ehListaDeRegistros(local) && ehListaDeRegistros(remoto)) return mesclarLista(ehListaDeRegistros(base) ? base : [], local, remoto);
+  return local;
+}
+
+function mesclarObjeto(base, local, remoto) {
+  const r = {};
+  for (const k of new Set([...Object.keys(remoto), ...Object.keys(local)])) {
+    const v = mesclarValor(base[k], local[k], remoto[k]);
+    if (v !== undefined) r[k] = v;
+  }
+  // Status do assunto mudado nos dois lados: vale o mais avançado, com a data de conclusão dele.
+  const nivel = (x) => (x.disciplinaId ? STATUS_ORDEM.indexOf(x.status) : -1);
+  if (nivel(local) >= 0 && nivel(remoto) >= 0 && new Set([base.status, local.status, remoto.status]).size === 3) {
+    const x = nivel(remoto) > nivel(local) ? remoto : local;
+    r.status = x.status;
+    r.concluidoEm = x.concluidoEm ?? null;
+  }
+  // Bloco do ciclo estudado nos dois aparelhos: soma o que cada um fez, até o tamanho do bloco.
+  if (typeof r.segundosFeitos === 'number' && !igual(local.segundosFeitos, remoto.segundosFeitos)) {
+    const [l, m] = [local.segundosFeitos || 0, remoto.segundosFeitos || 0];
+    // Sem base não dá para saber o que é novo: somar contaria o mesmo tempo duas vezes.
+    const soma = base.id ? l + m - (base.segundosFeitos || 0) : Math.max(l, m);
+    r.segundosFeitos = Math.max(0, Math.min(soma, r.duracaoMin * 60));
+    if (r.segundosFeitos >= r.duracaoMin * 60) r.status = 'feito';
+  }
+  return r;
+}
+
+function mesclarLista(base, local, remoto) {
+  const mapa = (l) => new Map(l.map((x) => [chaveDe(x), x]));
+  const b = mapa(base);
+  const l = mapa(local);
+  const r = mapa(remoto);
+  const saida = [];
+  for (const k of new Set([...l.keys(), ...r.keys()])) {
+    if (l.has(k) && r.has(k)) saida.push(mesclarValor(b.get(k), l.get(k), r.get(k)));
+    else if (!b.has(k)) saida.push(l.get(k) ?? r.get(k)); // novo em um dos lados
+  }
+  return saida;
+}
+
+/** Remove o que ficou órfão (ex.: assunto criado aqui numa disciplina excluída no outro aparelho). */
+function arrumar(d) {
+  const concursos = new Set(d.concursos.map((c) => c.id));
+  const doConcurso = (x) => concursos.has(x.concursoId);
+  d.disciplinas = d.disciplinas.filter(doConcurso);
+  const discs = new Set(d.disciplinas.map((x) => x.id));
+  d.assuntos = d.assuntos.filter((a) => discs.has(a.disciplinaId));
+  d.ciclos = d.ciclos.filter(doConcurso).map((c) => {
+    if (c.concluidoEm) return c;
+    const blocos = c.blocos.filter((b) => discs.has(b.disciplinaId)).map((b, i) => (b.posicao === i ? b : { ...b, posicao: i }));
+    const fechou = blocos.length > 0 && blocos.every((b) => b.status === 'feito');
+    return {
+      ...c, blocos,
+      disciplinas: (c.disciplinas || []).filter((x) => discs.has(x.disciplinaId)),
+      concluidoEm: fechou ? Date.now() : c.concluidoEm,
+    };
+  });
+  // Sessões e questões de disciplina excluída continuam no histórico (regra do app).
+  d.sessoes = d.sessoes.filter(doConcurso);
+  d.questoes = d.questoes.filter(doConcurso);
+  const s = d.sessaoAtiva;
+  if (s && (!concursos.has(s.concursoId) || d.sessoes.some((x) => x.id === s.id))) d.sessaoAtiva = null;
+  return d;
+}
+
+/**
+ * @param base   última versão da nuvem incorporada neste aparelho (null se nunca sincronizou: aí nada é tratado como excluído)
+ * @returns cópia nova; não altera os argumentos
+ */
+export function mesclarDados(base, local, remoto) {
+  base = base || {};
+  const r = mesclarObjeto(base, local, remoto);
+  // Temporizador: finalizado ou descartado em um aparelho não volta por causa do outro.
+  const b = base.sessaoAtiva;
+  if (b && [local, remoto].some((x) => x.sessaoAtiva?.id !== b.id)) {
+    r.sessaoAtiva = [local.sessaoAtiva, remoto.sessaoAtiva].find((s) => s && s.id !== b.id) ?? null;
+  } else {
+    // Aparelho novo (sem base) está com null só porque ainda não recebeu nada: não encerra o temporizador do outro.
+    r.sessaoAtiva ??= remoto.sessaoAtiva ?? null;
+  }
+  return arrumar(structuredClone(r));
+}

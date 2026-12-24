@@ -47,6 +47,10 @@ const P = {
   file: 'M6 3h8l4 4v14H6zM14 3v4h4',
   grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
   info: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v5M12 8h.01',
+  home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z',
+  chart: 'M5 20v-8M12 20V4M19 20v-5',
+  checkbox: 'M4 4h16v16H4zM8 12l3 3 5-6',
+  share: 'M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2',
   trophy: 'M8 4h8v5a4 4 0 01-8 0zM8 6H5a3 3 0 003 4M16 6h3a3 3 0 01-3 4M12 13v4M8 20h8M9 17h6',
 };
 
@@ -65,16 +69,47 @@ export function Logo({ size = 28 }) {
   </svg>`;
 }
 
+/* -------------------------- Teclado virtual -------------------------- */
+// No iPhone o teclado cobre a página sem mudar a altura dela. Estas variáveis dizem ao CSS qual parte
+// da tela está visível, para o rodapé dos modais ficar acima do teclado (e a barra inferior sumir).
+
+const alturaCheia = {}; // maior altura já vista em cada largura (retrato/paisagem)
+function medirTela() {
+  const vv = window.visualViewport;
+  const raiz = document.documentElement;
+  if (!vv || vv.scale > 1.05) return; // com zoom de pinça, não mexe
+  const altura = window.innerHeight;
+  alturaCheia[window.innerWidth] = Math.max(alturaCheia[window.innerWidth] || 0, altura);
+  raiz.style.setProperty('--tela-topo', `${Math.max(0, vv.offsetTop)}px`);
+  raiz.style.setProperty('--teclado', `${Math.max(0, Math.round(altura - vv.offsetTop - vv.height))}px`);
+  const campo = document.activeElement?.matches('input, textarea') ? document.activeElement : null;
+  const aberto = !!campo && alturaCheia[window.innerWidth] - vv.height > 150;
+  const abriuAgora = aberto && !raiz.classList.contains('teclado-aberto');
+  raiz.classList.toggle('teclado-aberto', aberto);
+  // O modal encolheu: traz de volta o campo que está sendo preenchido
+  if (abriuAgora && campo.closest('.modal')) requestAnimationFrame(() => campo.scrollIntoView({ block: 'center' }));
+}
+if (window.visualViewport && window.matchMedia('(pointer: coarse)').matches) {
+  window.visualViewport.addEventListener('resize', medirTela);
+  window.visualViewport.addEventListener('scroll', medirTela);
+  document.addEventListener('focusout', () => setTimeout(medirTela, 100));
+  medirTela();
+}
+
 /* ------------------------------- Modal ------------------------------- */
+
+let modaisAbertos = 0; // um modal pode abrir outro: só libera a rolagem quando o último fecha
 
 export function Modal({ title, onClose, children, footer, wide = false, size = '' }) {
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose?.();
     document.addEventListener('keydown', onKey);
+    modaisAbertos += 1;
     document.body.classList.add('modal-aberto');
     return () => {
       document.removeEventListener('keydown', onKey);
-      document.body.classList.remove('modal-aberto');
+      modaisAbertos -= 1;
+      if (!modaisAbertos) document.body.classList.remove('modal-aberto');
     };
   }, []);
   return html`<div class="modal-fundo" onMouseDown=${(e) => e.target === e.currentTarget && onClose?.()}>
@@ -141,12 +176,13 @@ export function Menu({ trigger, children, align = 'right' }) {
   useEffect(() => {
     if (!open) return;
     const fn = (e) => !ref.current?.contains(e.target) && setOpen(false);
-    document.addEventListener('mousedown', fn);
-    return () => document.removeEventListener('mousedown', fn);
+    document.addEventListener('pointerdown', fn);
+    return () => document.removeEventListener('pointerdown', fn);
   }, [open]);
   return html`<div class="menu" ref=${ref}>
     <div onClick=${() => setOpen(!open)}>${trigger}</div>
-    ${open && html`<div class="menu-lista menu-${align}" onClick=${() => setOpen(false)}>${children}</div>`}
+    ${open && html`<div class="menu-fundo" onClick=${() => setOpen(false)}></div>
+    <div class="menu-lista menu-${align}" onClick=${() => setOpen(false)}>${children}</div>`}
   </div>`;
 }
 

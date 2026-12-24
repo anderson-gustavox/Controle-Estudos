@@ -17,6 +17,8 @@ import { QuestoesPage } from '../js/pages/questoes.js';
 import { EstatisticasPage } from '../js/pages/estatisticas.js';
 import { MetaPage } from '../js/pages/meta.js';
 import { IniciarModal, SessaoOverlay } from '../js/session.js';
+import { testesNuvem } from './nuvem.test.js';
+import { testesCruzamento } from './cruzamento.test.js';
 
 const out = [];
 let falhas = 0;
@@ -24,6 +26,16 @@ function t(nome, fn) {
   try {
     const r = fn();
     if (r === false) throw new Error('retornou false');
+    out.push(['ok', nome]);
+  } catch (e) {
+    falhas++;
+    out.push(['falha', `${nome}: ${e.message}`]);
+    console.error(nome, e);
+  }
+}
+async function ta(nome, fn) {
+  try {
+    await fn();
     out.push(['ok', nome]);
   } catch (e) {
     falhas++;
@@ -414,6 +426,29 @@ t('ciclo: avisa quando o mínimo de 1 bloco por disciplina passa do tamanho pedi
   eq(resumoBlocos(oito, 10, 30).excedeMinimo, false, 'ciclo grande o bastante');
 });
 store.data = dadosDoFluxo;
+
+testesCruzamento(t, eq, ok);
+t('projeção ignora assuntos importados de outro concurso', () => {
+  const guardado = store.data;
+  const hoje = todayISO();
+  const assunto = (id, extra = {}) => ({ id, disciplinaId: 'pd', nome: id, status: 'nao_iniciado', ordem: 0, ...extra });
+  const feito = { status: 'concluido', concluidoEm: 1 };
+  store.data = {
+    ...emptyData(),
+    concursos: [{ id: 'pc', nome: 'GCM', dataInicio: addDaysISO(hoje, -10), dataMetaZerar: addDaysISO(hoje, 90) }],
+    disciplinas: [{ id: 'pd', concursoId: 'pc', nome: 'Português', ordem: 0 }],
+    assuntos: [assunto('p1', { ...feito, progressoDe: { status: 'concluido' } }), assunto('p2'), assunto('p3')],
+  };
+  try {
+    const c = store.data.concursos[0];
+    eq([S.ritmo(c).concluidos, S.ritmo(c).projecao], [1, null], 'só importado');
+    Object.assign(store.data.assuntos[1], feito);
+    eq(S.ritmo(c).projecao, addDaysISO(hoje, 10), '1 próprio em 10 dias, falta 1');
+  } finally {
+    store.data = guardado;
+  }
+});
+await testesNuvem(t, ta, eq, ok);
 
 /* ------------------------- dados de demonstração ------------------------- */
 // Grava uma conta "demo" com histórico para screenshots do app real (abra test.html?demo e depois o app).

@@ -1,4 +1,4 @@
-import { html, useState } from '../../vendor/preact-htm.js';
+import { html, useEffect, useRef, useState } from '../../vendor/preact-htm.js';
 import { setUi } from '../store.js';
 import { salvarCiclo, encerrarCiclo, alternarBloco, definirModoCiclo } from '../actions.js';
 import {
@@ -40,6 +40,11 @@ function CicloWizard({ concurso, base, substituir, onClose }) {
   const [pesos, setPesos] = useState(pesosIniciais);
   const [prioriza, setPrioriza] = useState(base?.priorizaIncidencia ?? true);
   const [passo, setPasso] = useState(1);
+  const topo = useRef();
+  // Ao trocar de passo, volta ao começo do assistente (senão a tela fica parada no fim do passo novo)
+  useEffect(() => {
+    if (topo.current?.getBoundingClientRect().top < 0) topo.current.scrollIntoView({ block: 'start' });
+  }, [passo]);
 
   const sugerido = Math.round(Number(horasDia) * Number(dias) * 10) / 10;
   const horasTotal = totalManual ?? sugerido;
@@ -79,13 +84,13 @@ function CicloWizard({ concurso, base, substituir, onClose }) {
         </p>`}
   </div>`;
 
-  return html`<section class="card wizard">
+  return html`<section class="card wizard" ref=${topo}>
     <header class="wizard-topo">
       <div>
         <p class="sobretitulo">${substituir ? `Reconfigurar ciclo ${numero}` : `Montar ciclo ${numero}`}</p>
         <h2 class="card-titulo">${['', 'Sua rotina', 'Peso das disciplinas', 'Revisar e gerar'][passo]}</h2>
       </div>
-      <div class="wizard-passos">${[1, 2, 3].map((p) => html`<button class="wizard-passo ${p === passo ? 'ativo' : p < passo ? 'feito' : ''}" onClick=${() => setPasso(p)}>${p}</button>`)}</div>
+      <div class="wizard-passos">${[1, 2, 3].map((p) => html`<button aria-label=${`Passo ${p}`} class="wizard-passo ${p === passo ? 'ativo' : p < passo ? 'feito' : ''}" onClick=${() => setPasso(p)}>${p}</button>`)}</div>
       ${onClose && html`<button class="btn-icone" onClick=${onClose} aria-label="Fechar"><${Icon} name="x" /></button>`}
     </header>
 
@@ -93,9 +98,9 @@ function CicloWizard({ concurso, base, substituir, onClose }) {
       <div class="grade-form">
         <${Field} label="1. Horas líquidas por dia">
           <div class="stepper">
-            <button type="button" class="btn-icone" onClick=${() => setHorasDia(Math.max(0.5, Number(horasDia) - 0.5))}><${Icon} name="minus" /></button>
-            <input type="number" min="0.5" max="16" step="0.5" value=${horasDia} onInput=${(e) => setHorasDia(e.target.value)} />
-            <button type="button" class="btn-icone" onClick=${() => setHorasDia(Math.min(16, Number(horasDia) + 0.5))}><${Icon} name="plus" /></button>
+            <button type="button" class="btn-icone" onClick=${() => setHorasDia(Math.max(0.5, Number(horasDia) - 0.5))} aria-label="Menos meia hora"><${Icon} name="minus" /></button>
+            <input type="number" inputmode="decimal" min="0.5" max="16" step="0.5" value=${horasDia} onInput=${(e) => setHorasDia(e.target.value)} />
+            <button type="button" class="btn-icone" onClick=${() => setHorasDia(Math.min(16, Number(horasDia) + 0.5))} aria-label="Mais meia hora"><${Icon} name="plus" /></button>
           </div>
         <//>
         <${Field} label="2. Dias de estudo por semana">
@@ -109,14 +114,14 @@ function CicloWizard({ concurso, base, substituir, onClose }) {
           <p class="texto-suave pequeno">Sugerimos esse total como tamanho do ciclo. Você estuda o próximo bloco em qualquer dia; quando terminar todos, o ciclo fecha.</p>
         </div>
         <${Field} label="Horas do ciclo">
-          <input type="number" min="1" step="0.5" class="input-curto" value=${horasTotal}
+          <input type="number" inputmode="decimal" min="1" step="0.5" class="input-curto" value=${horasTotal}
             onInput=${(e) => setTotalManual(e.target.value === '' ? null : Number(e.target.value))} />
         <//>
       </div>
       <${Field} label="4. Duração de cada bloco (min)">
         <div class="chips">
           ${[30, 50, 60, 90, 120].map((m) => html`<button type="button" class="chip ${Number(duracao) === m ? 'ativo' : ''}" onClick=${() => setDuracao(m)}>${m}</button>`)}
-          <input type="number" min="5" max="240" class="input-curto" value=${duracao} onInput=${(e) => setDuracao(e.target.value)} />
+          <input type="number" inputmode="numeric" min="5" max="240" class="input-curto" value=${duracao} onInput=${(e) => setDuracao(e.target.value)} />
         </div>
       <//>
       <div class="wizard-rodape"><span class="espaco"></span><button class="btn btn-primario" onClick=${() => setPasso(2)}>Próximo: pesos <${Icon} name="arrowRight" /></button></div>
@@ -124,7 +129,7 @@ function CicloWizard({ concurso, base, substituir, onClose }) {
 
     ${passo === 2 && html`<div class="wizard-corpo wizard-pesos">
       <div>
-        <p class="texto-suave">Dê mais blocos para o que cai mais e para onde você tem mais dificuldade. Clique nos bloquinhos ou use − / +. Peso zero tira a disciplina do ciclo.</p>
+        <p class="texto-suave">Dê mais blocos para o que cai mais e para onde você tem mais dificuldade. Use os bloquinhos ou os botões − / +. Peso zero tira a disciplina do ciclo.</p>
         <div class="pesos">
           ${discs.map((d) => html`<div class="peso-linha ${pesos[d.id] ? '' : 'inativa'}" key=${d.id}>
             <span class="peso-nome"><span class="ponto-cor" style=${{ background: corDisciplina(d.id) }}></span>${d.nome}
@@ -239,16 +244,16 @@ function CicloAtualView({ concurso, ciclo, onReconfigurar }) {
 
     <section class="card">
       <h2 class="card-titulo">Matérias no ciclo <span class="texto-suave">· tempo máximo por matéria</span></h2>
-      <table class="tabela tabela-materias">
+      <table class="tabela tabela-materias tabela-cartao">
         <thead><tr><th>Disciplina</th><th class="num">Feito</th><th class="num">Máximo</th><th class="num">Resta</th><th></th></tr></thead>
         <tbody>
           ${materiasDoCiclo(ciclo).map((m) => html`<tr class=${m.saldo < 60 ? 'materia-completa' : ''}>
-            <td><span class="ponto-cor" style=${{ background: corDisciplina(m.disciplinaId) }}></span> ${nomeDisciplina(m.disciplinaId)}
+            <td class="celula-titulo"><span class="ponto-cor" style=${{ background: corDisciplina(m.disciplinaId) }}></span> ${nomeDisciplina(m.disciplinaId)}
               <div class="barra-celula"><${ProgressBar} value=${m.total ? m.feito / m.total : 0} cor=${corDisciplina(m.disciplinaId)} /></div></td>
-            <td class="num">${fmtHM(m.feito)}</td>
-            <td class="num">${fmtHM(m.total)}</td>
-            <td class="num">${m.saldo >= 60 ? html`<b>${fmtHM(m.saldo)}</b>` : html`<span class="txt-ok"><${Icon} name="check" size=${14} /> completa</span>`}</td>
-            <td>${m.saldo >= 60 && html`<button class="btn-icone btn-icone-p" title=${`Estudar ${nomeDisciplina(m.disciplinaId)} (até ${fmtHM(m.saldo)})`}
+            <td class="num" data-rotulo="Feito">${fmtHM(m.feito)}</td>
+            <td class="num" data-rotulo="Máximo">${fmtHM(m.total)}</td>
+            <td class="num" data-rotulo="Resta">${m.saldo >= 60 ? html`<b>${fmtHM(m.saldo)}</b>` : html`<span class="txt-ok"><${Icon} name="check" size=${14} /> completa</span>`}</td>
+            <td class="celula-acao">${m.saldo >= 60 && html`<button class="btn-icone btn-icone-p" aria-label="Estudar" title=${`Estudar ${nomeDisciplina(m.disciplinaId)} (até ${fmtHM(m.saldo)})`}
               onClick=${() => setUi({ iniciar: { disciplinaId: m.disciplinaId } })}><${Icon} name="play" size=${14} /></button>`}</td>
           </tr>`)}
         </tbody>
@@ -270,7 +275,7 @@ function CicloAtualView({ concurso, ciclo, onReconfigurar }) {
               <span class="texto-suave pequeno">${b.duracaoMin} min${parcial ? ` · ${fmtHM(b.segundosFeitos)} feitos` : ''}${estado === 'proximo' ? ' · próximo' : ''}</span>
               ${parcial > 0 && html`<span class="bloco-parcial" style=${{ width: parcial * 100 + '%' }}></span>`}
             </div>
-            ${estado !== 'feito' && html`<button class="btn-icone btn-icone-p" title="Estudar este bloco" onClick=${() => setUi({ iniciar: { blocoId: b.id } })}><${Icon} name="play" size=${14} /></button>`}
+            ${estado !== 'feito' && html`<button class="btn-icone btn-icone-p" title="Estudar este bloco" aria-label="Estudar este bloco" onClick=${() => setUi({ iniciar: { blocoId: b.id } })}><${Icon} name="play" size=${14} /></button>`}
           </li>`;
         })}
       </ol>
@@ -291,7 +296,7 @@ function Historico({ concurso }) {
       <div class="kpi"><span class="kpi-valor">${completos.length}</span><span class="kpi-label">${completos.length === 1 ? 'ciclo completo' : 'ciclos completos'}</span></div>
       <div class="kpi"><span class="kpi-valor">${fmtHM(totalSegundos(concurso.id), { short: true })}</span><span class="kpi-label">horas totais estudadas</span></div>
     </div>
-    <table class="tabela">
+    <table class="tabela tabela-cartao">
       <thead><tr><th>Ciclo</th><th>Início</th><th>Fim</th><th class="num">Horas</th><th>Distribuição de pesos</th></tr></thead>
       <tbody>
         ${[...ciclos].reverse().map((c) => {
@@ -299,11 +304,11 @@ function Historico({ concurso }) {
           const segSessoes = sessoes.filter((s) => s.cicloId === c.id).reduce((t, s) => t + s.segundosLiquidos, 0);
           const somaPesos = c.disciplinas.reduce((t, d) => t + d.peso, 0) || 1;
           return html`<tr>
-            <td><b>${c.numero}</b> ${!c.concluidoEm && html`<span class="badge badge-primaria">atual</span>`}</td>
-            <td>${fmtDate(tsToISO(c.iniciadoEm))}</td>
-            <td>${c.concluidoEm ? fmtDate(tsToISO(c.concluidoEm)) : '—'}</td>
-            <td class="num" title=${`Sessões vinculadas a blocos: ${fmtHM(segSessoes)}`}>${fmtHM(prog.feito)} <small class="texto-suave">/ ${fmtHM(prog.total)}</small></td>
-            <td><div class="barra-empilhada">${c.disciplinas.map((d) => html`<span title=${`${nomeDisciplina(d.disciplinaId)}: peso ${d.peso}`}
+            <td class="celula-titulo"><span class="so-celular">Ciclo </span><b>${c.numero}</b> ${!c.concluidoEm && html`<span class="badge badge-primaria">atual</span>`}</td>
+            <td data-rotulo="Início">${fmtDate(tsToISO(c.iniciadoEm))}</td>
+            <td data-rotulo="Fim">${c.concluidoEm ? fmtDate(tsToISO(c.concluidoEm)) : '—'}</td>
+            <td class="num" data-rotulo="Horas" title=${`Sessões vinculadas a blocos: ${fmtHM(segSessoes)}`}>${fmtHM(prog.feito)} <small class="texto-suave">/ ${fmtHM(prog.total)}</small></td>
+            <td class="celula-larga" data-rotulo="Pesos"><div class="barra-empilhada">${c.disciplinas.map((d) => html`<span title=${`${nomeDisciplina(d.disciplinaId)}: peso ${d.peso}`}
               style=${{ width: (d.peso / somaPesos) * 100 + '%', background: corDisciplina(d.disciplinaId) }}></span>`)}</div></td>
           </tr>`;
         })}
