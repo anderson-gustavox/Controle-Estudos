@@ -220,6 +220,18 @@ export function testesPosEdital(t, eq, ok) {
     const info = criar({ Informática: ['Word', 'Excel', 'Segurança da informação'] });
     eq(compararEdital(store.data, info, previaDe({ 'Proteção de Dados': ['Segurança da informação', 'Lei geral'] })).disciplinas[0].antiga, null);
   });
+  caso('ciclo esvaziado por dois aparelhos, cada um com uma parte, sai na mescla', () => {
+    const cid = criar({ Informática: ['Windows'], História: ['Colônia'] });
+    const [i, h] = S.disciplinasDe(cid).map((d) => d.id);
+    A.salvarCiclo(gerarCiclo({ concursoId: cid, numero: 1, horasDia: 1, diasSemana: 2, horasTotal: 2, duracaoBlocoMin: 60, pesos: { [i]: 1, [h]: 1 }, ordem: [i, h] }));
+    const base = structuredClone(store.data);
+    const sem = (id) => {
+      store.data = structuredClone(base);
+      A.excluirDisciplina(id);
+      return store.data;
+    };
+    eq(mesclarDados(base, sem(i), sem(h)).ciclos, []);
+  });
   caso('ciclo que ficaria sem nenhum bloco sai', () => {
     const cid = criar({ Informática: ['Windows'] });
     const i = S.disciplinasDe(cid)[0].id;

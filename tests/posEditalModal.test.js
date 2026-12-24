@@ -171,6 +171,22 @@ export async function testesPosEditalTela(t, ta, eq, ok, palco) {
     eq([S.getAssunto(id)?.status, achar(cid, 'Sintaxe')], ['concluido', undefined]);
   });
 
+  await caso('rever o ciclo que ficou vazio: monta um só e fecha o assistente', async () => {
+    const cid = criar('pre', { Informática: ['Windows'] });
+    const i = S.disciplinasDe(cid)[0].id;
+    A.salvarCiclo(gerarCiclo({ concursoId: cid, numero: 1, horasDia: 1, diasSemana: 2, horasTotal: 2, duracaoBlocoMin: 60, pesos: { [i]: 1 }, ordem: [i] }));
+    await mostrar(html`<${PosEditalModal} concursoId=${cid} onClose=${() => {}} />`);
+    await enviar(['Direito;Atos administrativos']);
+    await clicar(com('Atualizar edital'));
+    await clicar(com('Rever o ciclo'));
+    await mostrar(html`<${CicloPage} concurso=${S.getConcurso(cid)} />`);
+    for (let k = 0; k < 4 && com('Próximo'); k++) await clicar(com('Próximo'));
+    await clicar(com('Gerar ciclo'));
+    render(html`<${CicloPage} concurso=${S.getConcurso(cid)} />`, palco);
+    await espera();
+    eq([store.data.ciclos.length, store.data.ciclos[0]?.numero, !!$('.wizard')], [1, 1, false]);
+  });
+
   await caso('com estudo em andamento, avisa e não atualiza', async () => {
     const cid = criar('pre', { Português: ['Crase'] });
     A.iniciarSessao({ concursoId: cid, disciplinaId: S.disciplinasDe(cid)[0].id, duracaoMin: 30 });

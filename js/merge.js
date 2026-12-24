@@ -105,6 +105,7 @@ function arrumar(d) {
       concluidoEm: fechou ? Date.now() : c.concluidoEm,
     };
   });
+  d.ciclos = d.ciclos.filter((c) => c.concluidoEm || c.blocos.length); // cada aparelho tirou uma parte: não sobrou nada
   // Sessões e questões de disciplina excluída continuam no histórico (regra do app).
   d.sessoes = d.sessoes.filter(doConcurso);
   d.questoes = d.questoes.filter(doConcurso);

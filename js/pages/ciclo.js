@@ -326,7 +326,7 @@ export function CicloPage({ concurso }) {
   const atual = cicloAtual(cid);
   const ultimo = ultimoCiclo(cid);
   // Já aberto quando a pessoa vem da atualização do edital (que pode ter fechado ou esvaziado o ciclo)
-  const [wizard, setWizard] = useState(() => (ui.reverCiclo === cid ? (atual ? 'reconfigurar' : 'novo') : null)); // null | 'novo' | 'reconfigurar'
+  const [wizard, setWizard] = useState(() => (ui.reverCiclo === cid ? (atual ? 'reconfigurar' : ultimo ? 'novo' : null) : null)); // null | 'novo' | 'reconfigurar'
   useEffect(() => {
     ui.reverCiclo = null;
   }, []);
