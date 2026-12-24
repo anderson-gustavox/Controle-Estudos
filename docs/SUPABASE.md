@@ -39,7 +39,8 @@ O painel do Supabase é em inglês; os nomes dos botões aparecem aqui **como es
 
 ## Parte 4: ligar o app ao projeto
 
-10. No topo do projeto, clique em **Connect** e copie a **Project URL**, parecida com `https://abcdefgh.supabase.co`.
+10. Descubra a **URL do projeto** pelo endereço do navegador. Com o projeto aberto no painel, ele é parecido com `https://supabase.com/dashboard/project/abcdefgh`. O código depois de `/project/` é o do seu projeto, e a URL dele é `https://abcdefgh.supabase.co` (troque `abcdefgh` pelo seu código).
+    - O botão **Connect** pode mostrar opções de MCP e um prompt para copiar. Não precisa de nada disso: pode fechar.
 11. Vá em **Settings → API Keys** e copie a **Publishable key**, que começa com `sb_publishable_`.
 
 | Chave | Pode ir no app? |
