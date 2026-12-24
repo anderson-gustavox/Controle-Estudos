@@ -34,7 +34,7 @@ function DisciplinaForm({ concursoId, disc, onClose }) {
     onClose();
   }
   return html`<${Modal} title=${disc ? 'Editar disciplina' : 'Nova disciplina'} onClose=${onClose}
-    footer=${html`<button class="btn" onClick=${onClose}>Cancelar</button><button class="btn btn-primario" onClick=${salvar}>Salvar</button>`}>
+    footer=${html`<button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" onClick=${salvar}>Salvar</button>`}>
     <form class="grade-form" onSubmit=${salvar}>
       <${Field} label="Nome *" cls="span-2"><input value=${f.nome} onInput=${set('nome')} autofocus /><//>
       <${Field} label="Tipo">
@@ -83,7 +83,7 @@ function AssuntoForm({ disciplinaId, assunto, onClose }) {
     onClose();
   }
   return html`<${Modal} title=${assunto ? 'Editar assunto' : 'Novo assunto'} onClose=${onClose}
-    footer=${html`<button class="btn" onClick=${onClose}>Cancelar</button><button class="btn btn-primario" onClick=${salvar}>Salvar</button>`}>
+    footer=${html`<button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" onClick=${salvar}>Salvar</button>`}>
     ${!assunto && html`<div class="abas-mini">
       <button class=${!varios ? 'ativo' : ''} onClick=${() => setVarios(false)}>Um assunto</button>
       <button class=${varios ? 'ativo' : ''} onClick=${() => setVarios(true)}>Vários (um por linha)</button>
@@ -138,14 +138,22 @@ export function EditalPage({ concurso }) {
       (!soAltaMedia || a.incidencia === 'alta' || a.incidencia === 'media') &&
       (!termo || norm(`${a.nome} ${a.subassunto} ${a.legislacao}`).includes(termo)));
 
-  const barraAcoes = html`<div class="acoes">
-    <button class="btn" onClick=${() => setImportar(true)}><${Icon} name="upload" /> Importar planilha</button>
-    ${podeCruzar(cid) && html`<button class="btn" onClick=${() => setCruzar(true)}><${Icon} name="copy" /> Importar progresso de outro concurso</button>`}
-    <${Menu} trigger=${html`<button class="btn"><${Icon} name="download" /> Modelos <${Icon} name="chevronDown" size=${14} /></button>`}>
+  const importarPlanilha = html`<${Icon} name="upload" /> Importar planilha`;
+  const importarProgresso = podeCruzar(cid) && html`<${Icon} name="copy" /> Importar progresso de outro concurso`;
+  const modelos = html`
       <button onClick=${() => baixarModelo(false)}><${Icon} name="file" /> Baixar modelo vazio</button>
       <button onClick=${() => baixarModelo(true)}><${Icon} name="file" /> Baixar modelo de exemplo</button>
       <button onClick=${() => setPrompt(true)}><${Icon} name="sparkles" /> Prompt para preencher com IA</button>
-      ${discs.length > 0 && html`<button onClick=${() => exportarEdital(concurso, discs, assuntosDe)}><${Icon} name="download" /> Exportar edital atual (.xlsx)</button>`}
+      ${discs.length > 0 && html`<button onClick=${() => exportarEdital(concurso, discs, assuntosDe)}><${Icon} name="download" /> Exportar edital atual (.xlsx)</button>`}`;
+  // No computador, cada ação tem seu botão; no celular elas ficam juntas em "Mais", para o edital aparecer logo.
+  const barraAcoes = html`<div class="acoes">
+    <button class="btn so-computador" onClick=${() => setImportar(true)}>${importarPlanilha}</button>
+    ${importarProgresso && html`<button class="btn so-computador" onClick=${() => setCruzar(true)}>${importarProgresso}</button>`}
+    <${Menu} cls="so-computador" trigger=${html`<button class="btn"><${Icon} name="download" /> Modelos <${Icon} name="chevronDown" size=${14} /></button>`}>${modelos}<//>
+    <${Menu} cls="so-celular" trigger=${html`<button class="btn"><${Icon} name="menu" /> Mais <${Icon} name="chevronDown" size=${14} /></button>`}>
+      <button onClick=${() => setImportar(true)}>${importarPlanilha}</button>
+      ${importarProgresso && html`<button onClick=${() => setCruzar(true)}>${importarProgresso}</button>`}
+      ${modelos}
     <//>
     <button class="btn btn-primario" onClick=${() => setDiscForm('nova')}><${Icon} name="plus" /> Disciplina</button>
   </div>`;

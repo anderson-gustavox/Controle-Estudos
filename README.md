@@ -15,7 +15,7 @@ Aplicação web (responsiva e instalável como PWA) para quem estuda para concur
 - **Meta de zerar o edital:** status começando / adiantado / no ritmo / atrasado, ritmo necessário por semana e projeção.
 - **Dicas:** descanse o mouse (ou toque, no celular) nos termos com sublinhado pontilhado para ver o que significam. Os textos ficam em `js/dicas.js`.
 - **Nuvem (opcional):** login com e-mail e senha e sincronização entre aparelhos.
-- **Celular:** telas próprias para toque, instalação na tela inicial e uso sem internet. Ao tocar numa matéria, a tela desce até a escolha do tópico (opcional). O botão Voltar fecha a janela aberta ou minimiza o relógio, sem sair da tela.
+- **Celular:** telas próprias para toque, instalação na tela inicial e uso sem internet. Ao tocar numa matéria, a tela desce até a escolha do tópico (opcional). O botão Voltar fecha a janela aberta ou minimiza o relógio, sem sair da tela. Janelas com algo preenchido perguntam antes de fechar.
 
 ### Regras do ciclo
 
@@ -116,7 +116,7 @@ Com o servidor rodando, abra http://localhost:5173/tests/test.html. O título da
 
 ## Modelo da planilha (edital verticalizado)
 
-Um arquivo `.xlsx` com **3 abas** (baixe os modelos vazio e de exemplo na tela Edital → Modelos). Também é aceito um `.csv` só com as colunas da aba **Assuntos** (separador `;`, `,` ou tab). Só as colunas marcadas como obrigatórias precisam ser preenchidas.
+Um arquivo `.xlsx` com **3 abas** (baixe os modelos vazio e de exemplo na tela Edital → Modelos; no celular, Edital → Mais). Também é aceito um `.csv` só com as colunas da aba **Assuntos** (separador `;`, `,` ou tab). Só as colunas marcadas como obrigatórias precisam ser preenchidas.
 
 **Aba `Concurso`** (coluna A = campo, coluna B = valor): `nome_concurso` (obrigatório), `orgao`, `banca`, `cargo`, `escolaridade`, `data_publicacao_edital`, `data_prova`, `data_inscricao_fim`, `vagas`, `cadastro_reserva`, `remuneracao`, `total_questoes`, `duracao_prova_horas`, `tipo_questao`, `penalidade_erro`, `nota_minima_geral`, `nota_corte_anterior`, `etapas` (separadas por `;`), `prova_discursiva`, `criterios_desempate`, `link_edital`, `observacoes`.
 

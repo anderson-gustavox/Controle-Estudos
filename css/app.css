@@ -811,6 +811,7 @@ textarea { resize: vertical; }
   .app { --barra-h: 0px; padding-bottom: calc(var(--barra-h) + env(safe-area-inset-bottom, 0px)); }
   .app.com-barra { --barra-h: 60px; }
   .so-celular { display: inline; }
+  .acoes > .so-computador { display: none; }
 
   /* Cabeçalho: sem desfoque, que prenderia os menus (position: fixed) dentro dele */
   .topo { background: var(--fundo); backdrop-filter: none; }

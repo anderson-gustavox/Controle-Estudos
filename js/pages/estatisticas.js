@@ -26,7 +26,7 @@ function SessaoManualModal({ concurso, onClose }) {
     onClose();
   }
   return html`<${Modal} title="Registrar estudo feito fora do app" onClose=${onClose}
-    footer=${html`<button class="btn" onClick=${onClose}>Cancelar</button><button class="btn btn-primario" onClick=${salvar}>Salvar</button>`}>
+    footer=${html`<button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" onClick=${salvar}>Salvar</button>`}>
     <div class="grade-form">
       <${Field} label="Disciplina"><select value=${f.disciplinaId} onChange=${set('disciplinaId')}>${discs.map((d) => html`<option value=${d.id}>${d.nome}</option>`)}</select><//>
       <${Field} label="Assunto"><select value=${f.assuntoId} onChange=${set('assuntoId')}><option value="">—</option>${assuntosDe(f.disciplinaId).map((a) => html`<option value=${a.id}>${labelAssunto(a)}</option>`)}</select><//>

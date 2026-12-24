@@ -22,9 +22,18 @@ const janelas = []; // funções de fechar, da mais antiga para a mais nova
 if (history.state?.janela) history.replaceState(null, ''); // recarregou com uma janela aberta: ela não existe mais
 window.addEventListener('popstate', () => {
   const abertas = history.state?.janela || 0;
-  while (janelas.length > abertas) janelas.pop().fechar();
+  while (janelas.length > abertas) {
+    const janela = janelas.pop();
+    if (janela.fechar() !== false) continue;
+    // A pessoa preferiu não perder o que preencheu: a janela fica, e o histórico volta ao lugar dela.
+    // (avançar em vez de criar outra posição: o Chrome pula, no Voltar, as posições criadas sem um toque)
+    janelas.push(janela);
+    history.go(janelas.length - abertas);
+    break;
+  }
 });
 
+/** onFechar pode devolver `false` para continuar aberta. */
 export function useVoltar(aberta, onFechar) {
   const fechar = useRef();
   fechar.current = onFechar;
@@ -133,30 +142,57 @@ if (window.visualViewport && window.matchMedia('(pointer: coarse)').matches) {
 
 let modaisAbertos = 0; // um modal pode abrir outro: só libera a rolagem quando o último fecha
 
-export function Modal({ title, onClose, children, footer, wide = false, size = '' }) {
-  useVoltar(!!onClose, onClose);
+const pilhaModais = []; // o Esc fecha só a janela de cima
+
+/**
+ * Fechar pelo X, pelo fundo, pelo Esc, pelo Voltar ou por um botão com `data-fechar` pergunta antes
+ * quando algum campo foi alterado. `perguntar` (true/false) decide no lugar dessa detecção.
+ */
+export function Modal({ title, onClose, children, footer, wide = false, size = '', perguntar }) {
   const corpo = useRef();
+  const antes = useRef(new Map()); // campo → valor que tinha antes de a pessoa mexer
+  const valorDe = (el) => (/^(checkbox|radio)$/.test(el.type) ? el.checked : el.value);
+  const lembrar = (e) => {
+    const el = e.target;
+    if (!/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) || el.type === 'file' || el.classList.contains('busca-topico') || antes.current.has(el)) return;
+    // Se já chegou alterado (caixa tocada sem receber foco), a caixa era o contrário; nos outros, conta como preenchido
+    antes.current.set(el, e.type === 'focusin' ? valorDe(el) : typeof valorDe(el) === 'boolean' ? !valorDe(el) : null);
+  };
+  const preenchido = () => perguntar ?? [...antes.current].some(([el, v]) => valorDe(el) !== v);
+  const pedirFechar = () => {
+    if (!onClose || (preenchido() && !confirm('Fechar sem salvar? O que você preencheu será perdido.'))) return false;
+    onClose();
+    return true;
+  };
+  const pedir = useRef();
+  pedir.current = pedirFechar;
+  useVoltar(!!onClose, pedirFechar);
   // Ao salvar com erro, a mensagem pode estar fora da tela (parecia que o botão não funcionava)
   const mostrarErro = () => setTimeout(() => corpo.current?.querySelector('.erro-msg')?.scrollIntoView({ block: 'nearest' }), 60);
   useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose?.();
+    const eu = {};
+    pilhaModais.push(eu);
+    const onKey = (e) => e.key === 'Escape' && pilhaModais.at(-1) === eu && pedir.current();
     document.addEventListener('keydown', onKey);
+    const el = corpo.current;
+    for (const t of ['focusin', 'input', 'change']) el.addEventListener(t, lembrar, true);
     modaisAbertos += 1;
     document.body.classList.add('modal-aberto');
     return () => {
       document.removeEventListener('keydown', onKey);
+      pilhaModais.splice(pilhaModais.indexOf(eu), 1);
       modaisAbertos -= 1;
       if (!modaisAbertos) document.body.classList.remove('modal-aberto');
     };
   }, []);
-  return html`<div class="modal-fundo" onMouseDown=${(e) => e.target === e.currentTarget && onClose?.()}>
+  return html`<div class="modal-fundo" onMouseDown=${(e) => e.target === e.currentTarget && pedirFechar()}>
     <div class="modal ${wide ? 'modal-largo' : ''} ${size}" role="dialog" aria-modal="true" aria-label=${title} onSubmit=${mostrarErro}>
       <header class="modal-topo">
         <h2>${title}</h2>
-        ${onClose && html`<button class="btn-icone" onClick=${onClose} aria-label="Fechar"><${Icon} name="x" /></button>`}
+        ${onClose && html`<button class="btn-icone" onClick=${pedirFechar} aria-label="Fechar"><${Icon} name="x" /></button>`}
       </header>
       <div class="modal-corpo" ref=${corpo}>${children}</div>
-      ${footer && html`<footer class="modal-rodape" onClick=${mostrarErro}>${footer}</footer>`}
+      ${footer && html`<footer class="modal-rodape" onClick=${(e) => (e.target.closest('[data-fechar]') ? pedirFechar() : mostrarErro())}>${footer}</footer>`}
     </div>
   </div>`;
 }
@@ -207,7 +243,7 @@ export function Empty({ icon = 'info', title, children }) {
   </div>`;
 }
 
-export function Menu({ trigger, children, align = 'right' }) {
+export function Menu({ trigger, children, align = 'right', cls = '' }) {
   const [open, setOpen] = useState(false);
   const ref = useRef();
   useVoltar(open, () => setOpen(false));
@@ -217,7 +253,7 @@ export function Menu({ trigger, children, align = 'right' }) {
     document.addEventListener('pointerdown', fn);
     return () => document.removeEventListener('pointerdown', fn);
   }, [open]);
-  return html`<div class="menu" ref=${ref}>
+  return html`<div class="menu ${cls}" ref=${ref}>
     <div onClick=${() => setOpen(!open)}>${trigger}</div>
     ${open && html`<div class="menu-fundo" onClick=${() => setOpen(false)}></div>
     <div class="menu-lista menu-${align}" onClick=${() => setOpen(false)}>${children}</div>`}

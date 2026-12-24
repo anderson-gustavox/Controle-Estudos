@@ -122,7 +122,7 @@ export function IniciarModal({ concursoId, preset, onClose }) {
   const assuntos = assuntosDe(did);
   const opcoesMin = [25, 30, 50, 60, 90].filter((m) => limiteMin === null || m < limiteMin);
 
-  return html`<${Modal} title="Iniciar estudo" onClose=${onClose}
+  return html`<${Modal} title="Iniciar estudo" onClose=${onClose} perguntar=${false}
     footer=${html`${did && html`<p class="resumo-inicio" aria-live="polite">${Number(duracao) > 0 ? `${duracao} min · ` : ''}${nomeDisciplina(did)} · <b>${assuntoId ? labelAssunto(getAssunto(assuntoId)) : 'Tópico livre'}</b></p>`}
       <button class="btn" onClick=${onClose}>Cancelar</button>
       <button class="btn btn-primario" onClick=${iniciar} disabled=${!did || (comLimite && limiteSeg < 60)}><${Icon} name="play" /> Começar</button>`}>
@@ -482,7 +482,7 @@ function FinalizarModal({ sessao, bloco, onClose }) {
   return html`<${Modal} title="Finalizar sessão" onClose=${onClose}
     footer=${html`<button class="btn btn-texto-perigo" onClick=${descartar}><${Icon} name="trash" /> Descartar</button>
       <span class="espaco"></span>
-      <button class="btn" onClick=${onClose}>Voltar ao relógio</button>
+      <button class="btn" data-fechar>Voltar ao relógio</button>
       <button class="btn btn-primario" onClick=${salvar}><${Icon} name="check" /> Salvar</button>`}>
     <div class="finalizar-tempo">
       <${Field} label="Tempo líquido (min)" hint=${`Relógio: ${fmtClock(seg)}`}>
