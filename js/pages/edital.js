@@ -11,7 +11,9 @@ import { ImportModal, PromptIAModal } from '../importModal.js';
 import { IncidenciaModal } from '../incidenciaModal.js';
 import { CruzamentoModal, AvisoCruzamento, OrigemProgresso, podeCruzar } from '../cruzamentoModal.js';
 import { VinculosModal, AvisoVinculos, useAssuntosEmComum, avisarSincronia } from '../vinculosModal.js';
-import { Icon, Modal, Field, useForm, toast, Empty, Menu, ProgressBar } from '../ui.js';
+import { PosEditalModal, SituacaoConcurso } from '../posEditalModal.js';
+import { textoAtualizar } from '../situacaoEdital.js';
+import { Badge, Icon, Modal, Field, useForm, toast, Empty, Menu, ProgressBar } from '../ui.js';
 import { STATUS, STATUS_ORDEM, INCIDENCIA_LABEL, fmtHM, fmtPct, isConcluido, plural, norm } from '../utils.js';
 
 function DisciplinaForm({ concursoId, disc, onClose }) {
@@ -129,6 +131,7 @@ export function EditalPage({ concurso }) {
   const [cruzar, setCruzar] = useState(false);
   const [incidencia, setIncidencia] = useState(false);
   const [vinculos, setVinculos] = useState(false);
+  const [posEdital, setPosEdital] = useState(false);
   const [soAltaMedia, setSoAltaMedia] = useState(false);
   const [busca, setBusca] = useState('');
   const [fechadas, setFechadas] = useState({});
@@ -152,6 +155,7 @@ export function EditalPage({ concurso }) {
       ${temEmComum && html`<button onClick=${() => setVinculos(true)}><${Icon} name="refresh" /> Assuntos em comum</button>`}
       ${podeCruzar(cid) && html`<button onClick=${() => setCruzar(true)}><${Icon} name="copy" /> Importar progresso de outro concurso</button>`}`;
   const planilhas = html`
+      ${prog.total > 0 && html`<button onClick=${() => setPosEdital(true)}><${Icon} name="calendar" /> ${textoAtualizar(concurso.situacao)}</button>`}
       ${prog.total > 0 && html`<button onClick=${() => setIncidencia(true)}><${Icon} name="flame" /> Atualizar incidência</button>`}
       <button onClick=${() => baixarModelo(false)}><${Icon} name="file" /> Baixar modelo vazio</button>
       <button onClick=${() => baixarModelo(true)}><${Icon} name="file" /> Baixar modelo de exemplo</button>
@@ -175,6 +179,7 @@ export function EditalPage({ concurso }) {
       <div>
         <p class="sobretitulo">Edital verticalizado</p>
         <h1 class="titulo">${prog.concluidos}<span class="texto-suave">/${prog.total}</span> assuntos <span class="txt-primaria">${fmtPct(prog.pct)}</span></h1>
+        <${SituacaoConcurso} concurso=${concurso} temEdital=${prog.total > 0} />
       </div>
       ${barraAcoes}
     </div>
@@ -206,7 +211,8 @@ export function EditalPage({ concurso }) {
           ${discs.map((d, i) => {
             const todos = assuntosDe(d.id);
             const lista = filtrar(todos);
-            const concl = todos.filter((a) => isConcluido(a.status)).length;
+            const noEdital = todos.filter((a) => !a.foraDoEdital); // o que saiu do edital não conta
+            const concl = noEdital.filter((a) => isConcluido(a.status)).length;
             const q = qs.porDisc[d.id];
             const fechada = fechadas[d.id] && !termo;
             if (termo && !lista.length) return null;
@@ -222,7 +228,7 @@ export function EditalPage({ concurso }) {
                   ${d.qtdQuestoes && html`<span class="texto-suave pequeno">${d.qtdQuestoes} questões${d.peso ? ` · peso ${d.peso}` : ''}</span>`}
                   <span class="texto-suave pequeno"><${Icon} name="clock" size=${13} /> ${fmtHM(hD[d.id] || 0)}</span>
                   ${q && html`<span class="texto-suave pequeno">${fmtPct(q.pct)} em ${q.feitas}q</span>`}
-                  <span class="disc-contagem" data-dica="Assuntos concluídos nesta disciplina, do total.">${concl}/${todos.length}</span>
+                  <span class="disc-contagem" data-dica="Assuntos concluídos nesta disciplina, do total.">${concl}/${noEdital.length}</span>
                 </div>
                 <${Menu} trigger=${html`<button class="btn-icone" aria-label="Opções da disciplina"><${Icon} name="menu" /></button>`}>
                   <button onClick=${() => setAssuntoForm({ disciplinaId: d.id })}><${Icon} name="plus" /> Adicionar assunto</button>
@@ -234,7 +240,7 @@ export function EditalPage({ concurso }) {
                   }}><${Icon} name="trash" /> Excluir</button>
                 <//>
               </header>
-              <${ProgressBar} value=${todos.length ? concl / todos.length : 0} cor="var(--cor)" />
+              <${ProgressBar} value=${noEdital.length ? concl / noEdital.length : 0} cor="var(--cor)" />
               ${!fechada && html`<div class="assuntos">
                 ${lista.length === 0 && html`<p class="texto-suave pequeno assunto-vazio">${todos.length ? 'Nenhum assunto com esse filtro.' : 'Nenhum assunto ainda.'}</p>`}
                 ${lista.map((a) => {
@@ -248,6 +254,7 @@ export function EditalPage({ concurso }) {
                       <span class="assunto-nome">${a.nome}</span>
                       ${a.subassunto && html`<span class="assunto-sub">${a.subassunto}</span>`}
                       ${a.legislacao && html`<span class="assunto-leg">${a.legislacao}</span>`}
+                      ${a.foraDoEdital && html`<span data-dica="Este assunto não está na última planilha de edital que você enviou. Ele ficou porque você quis manter."><${Badge} tipo="aviso">Fora do edital novo<//></span>`}
                       <${OrigemProgresso} assunto=${a} />
                     </div>
                     <div class="assunto-meta">
@@ -273,6 +280,7 @@ export function EditalPage({ concurso }) {
     ${assuntoForm && html`<${AssuntoForm} ...${assuntoForm} onClose=${() => setAssuntoForm(null)} />`}
     ${importar && html`<${ImportModal} concursoId=${cid} onClose=${() => setImportar(false)} onDone=${() => setImportar(false)} />`}
     ${cruzar && html`<${CruzamentoModal} concursoId=${cid} onClose=${() => setCruzar(false)} />`}
+    ${posEdital && html`<${PosEditalModal} concursoId=${cid} onClose=${() => setPosEdital(false)} />`}
     ${vinculos && html`<${VinculosModal} concursoId=${cid} onClose=${() => setVinculos(false)} />`}
     ${incidencia && html`<${IncidenciaModal} concursoId=${cid} onClose=${() => setIncidencia(false)} />`}
     ${prompt && html`<${PromptIAModal} onClose=${() => setPrompt(false)} />`}

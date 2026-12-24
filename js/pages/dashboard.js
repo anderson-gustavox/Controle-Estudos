@@ -7,6 +7,7 @@ import {
 } from '../selectors.js';
 import { Donut } from '../charts.js';
 import { Icon, navigate, ProgressBar, Badge } from '../ui.js';
+import { SituacaoConcurso } from '../posEditalModal.js';
 import { Termo } from '../dicas.js';
 import { fmtHM, fmtPct, fmtDate, fmtDateLong, fmtNum, plural } from '../utils.js';
 
@@ -72,6 +73,7 @@ export function Dashboard({ concurso }) {
       <div>
         <p class="sobretitulo">${[concurso.orgao, concurso.banca, concurso.cargo].filter(Boolean).join(' · ') || 'Painel do concurso'}</p>
         <h1 class="titulo">${concurso.nome}</h1>
+        <${SituacaoConcurso} concurso=${concurso} temEdital=${r.total > 0} />
       </div>
       ${r.diasProva !== null && html`<div class="contagem">
         <span class="numero-grande ${r.diasProva <= 30 ? 'txt-primaria' : ''}">${r.diasProva >= 0 ? r.diasProva : '—'}</span>

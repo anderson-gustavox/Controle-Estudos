@@ -84,17 +84,18 @@ export function AvisoVinculos({ concursoId, pendentes, onAbrir }) {
 const chaveDe = (p) => idVinculo(p.assunto.id, p.outro.assunto.id);
 const padrao = (p) => p.ligado ?? p.mesmoNome;
 
-function porDisciplina(pares) {
+function porDisciplina(itens) {
   const grupos = new Map();
-  for (const p of pares) {
-    if (!grupos.has(p.disciplina.id)) grupos.set(p.disciplina.id, { disciplina: p.disciplina, pares: [] });
-    grupos.get(p.disciplina.id).pares.push(p);
+  for (const x of itens) {
+    if (!grupos.has(x.disciplina.id)) grupos.set(x.disciplina.id, { disciplina: x.disciplina, itens: [] });
+    grupos.get(x.disciplina.id).itens.push(x);
   }
   return [...grupos.values()];
 }
 
-function Lista({ pares, marcado, marcar }) {
-  return porDisciplina(pares).map(({ disciplina, pares: itens }) => {
+/** Caixas de marcar agrupadas pela `disciplina` de cada item. `linha(item)` desenha o conteúdo; `marcar(itens, valor)` muda vários. */
+export function ListaMarcar({ itens: todosItens, chave, marcado, marcar, linha }) {
+  return porDisciplina(todosItens).map(({ disciplina, itens }) => {
     const todos = itens.every(marcado);
     return html`<section class="previa-disc" key=${disciplina.id}>
       <div class="vinculo-disc">
@@ -102,22 +103,22 @@ function Lista({ pares, marcado, marcar }) {
         ${itens.length > 1 && html`<button type="button" class="btn btn-link pequeno" aria-label=${`${todos ? 'Desmarcar' : 'Marcar'} todos de ${disciplina.nome}`}
           onClick=${() => marcar(itens, !todos)}>${todos ? 'Desmarcar todos' : 'Marcar todos'}</button>`}
       </div>
-      ${itens.map((p) => {
-        const { assunto, disciplina: outraDisc, concurso } = p.outro;
-        return html`<label class="check vinculo" key=${chaveDe(p)}>
-          <input type="checkbox" checked=${marcado(p)} onChange=${(e) => marcar([p], e.target.checked)} />
-          <span>
-            <span class="assunto-nome">${labelAssunto(p.assunto)}</span>
-            <span class="texto-suave pequeno">= ${labelAssunto(assunto)}${outraDisc.nome !== disciplina.nome ? ` · ${outraDisc.nome}` : ''} (${concurso.nome})</span>
-            ${assunto.status !== p.assunto.status && html`<span class="pequeno vinculo-status">
-              <span class="texto-suave">aqui:</span> <${Badge}>${STATUS[p.assunto.status]}<//> <span class="texto-suave">lá:</span> <${Badge}>${STATUS[assunto.status]}<//>
-            </span>`}
-          </span>
-        </label>`;
-      })}
+      ${itens.map((x) => html`<label class="check vinculo" key=${chave(x)}>
+        <input type="checkbox" checked=${marcado(x)} onChange=${(e) => marcar([x], e.target.checked)} />
+        <span>${linha(x)}</span>
+      </label>`)}
     </section>`;
   });
 }
+
+function linhaPar({ assunto, disciplina, outro }) {
+  return html`<span class="assunto-nome">${labelAssunto(assunto)}</span>
+    <span class="texto-suave pequeno">= ${labelAssunto(outro.assunto)}${outro.disciplina.nome !== disciplina.nome ? ` · ${outro.disciplina.nome}` : ''} (${outro.concurso.nome})</span>
+    ${outro.assunto.status !== assunto.status && html`<span class="pequeno vinculo-status">
+      <span class="texto-suave">aqui:</span> <${Badge}>${STATUS[assunto.status]}<//> <span class="texto-suave">lá:</span> <${Badge}>${STATUS[outro.assunto.status]}<//>
+    </span>`}`;
+}
+const Lista = ({ pares, ...props }) => html`<${ListaMarcar} itens=${pares} chave=${chaveDe} linha=${linhaPar} ...${props} />`;
 
 export function VinculosModal({ concursoId, onClose }) {
   // A lista é a de quando a janela abriu: nada muda de lugar enquanto a pessoa marca.

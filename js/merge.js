@@ -52,6 +52,16 @@ function mesclarObjeto(base, local, remoto) {
     if (nivelDe(proprio.status) >= nivelDe(r.status)) delete r.progressoDe;
     else r.progressoDe = { ...auto.progressoDe, antes: proprio.status, passo: proprio.status };
   }
+  // Era da sincronia, um aparelho tornou próprio (estudou ou confirmou) e o outro desfez: o próprio fica.
+  const virouProprio = (x) => daSincronia(base) && !x.progressoDe?.auto && nivel(x) >= nivelDe(base.status);
+  if (nivel(local) >= 0 && nivel(remoto) >= 0 && virouProprio(local) !== virouProprio(remoto)) {
+    const proprio = virouProprio(local) ? local : remoto;
+    if (nivel(proprio) >= nivelDe(r.status)) {
+      r.status = proprio.status;
+      r.concluidoEm = proprio.concluidoEm ?? null;
+      delete r.progressoDe;
+    }
+  }
   // Bloco do ciclo estudado nos dois aparelhos: soma o que cada um fez, até o tamanho do bloco.
   if (typeof r.segundosFeitos === 'number' && !igual(local.segundosFeitos, remoto.segundosFeitos)) {
     const [l, m] = [local.segundosFeitos || 0, remoto.segundosFeitos || 0];
@@ -95,6 +105,7 @@ function arrumar(d) {
       concluidoEm: fechou ? Date.now() : c.concluidoEm,
     };
   });
+  d.ciclos = d.ciclos.filter((c) => c.concluidoEm || c.blocos.length); // cada aparelho tirou uma parte: não sobrou nada
   // Sessões e questões de disciplina excluída continuam no histórico (regra do app).
   d.sessoes = d.sessoes.filter(doConcurso);
   d.questoes = d.questoes.filter(doConcurso);

@@ -1,5 +1,5 @@
 import { html, useEffect, useRef, useState } from '../../vendor/preact-htm.js';
-import { setUi } from '../store.js';
+import { ui, setUi } from '../store.js';
 import { salvarCiclo, encerrarCiclo, alternarBloco, definirModoCiclo } from '../actions.js';
 import {
   disciplinasDe, ciclosDe, cicloAtual, ultimoCiclo, cicloProgresso, proximoBloco, corDisciplina, nomeDisciplina,
@@ -27,7 +27,7 @@ function Pips({ valor, onChange, cor }) {
 
 function CicloWizard({ concurso, base, substituir, onClose }) {
   const cid = concurso.id;
-  const discs = disciplinasDe(cid);
+  const discs = disciplinasDe(cid).filter((d) => !d.foraDoEdital);
   const sugeridos = pesosSugeridos(discs);
   const pesosIniciais = {};
   for (const d of discs) {
@@ -322,10 +322,14 @@ function Historico({ concurso }) {
 
 export function CicloPage({ concurso }) {
   const cid = concurso.id;
-  const discs = disciplinasDe(cid);
+  const discs = disciplinasDe(cid).filter((d) => !d.foraDoEdital);
   const atual = cicloAtual(cid);
   const ultimo = ultimoCiclo(cid);
-  const [wizard, setWizard] = useState(null); // null | 'novo' | 'reconfigurar'
+  // Já aberto quando a pessoa vem da atualização do edital (que pode ter fechado ou esvaziado o ciclo)
+  const [wizard, setWizard] = useState(() => (ui.reverCiclo === cid ? (atual ? 'reconfigurar' : ultimo ? 'novo' : null) : null)); // null | 'novo' | 'reconfigurar'
+  useEffect(() => {
+    ui.reverCiclo = null;
+  }, []);
 
   if (!discs.length || !discs.some((d) => assuntosDe(d.id).length)) {
     return html`<main class="pagina"><${Empty} icon="refresh" title="Cadastre o edital primeiro">
@@ -343,16 +347,16 @@ export function CicloPage({ concurso }) {
         <h1 class="titulo">${atual ? `Ciclo ${atual.numero}` : ultimo ? `Ciclo ${ultimo.numero} concluído` : 'Monte seu ciclo'}</h1>
       </div>
       ${!mostrarWizard && !atual && html`<div class="acoes">
-        <button class="btn" onClick=${() => {
+        ${ultimo.disciplinas.some((d) => d.peso > 0 && discs.some((x) => x.id === d.disciplinaId)) && html`<button class="btn" onClick=${() => {
           const c = gerarCiclo({
             concursoId: cid, numero: ultimo.numero + 1, horasDia: ultimo.horasDia, diasSemana: ultimo.diasSemana,
             horasTotal: ultimo.horasTotal, duracaoBlocoMin: ultimo.duracaoBlocoMin, priorizaIncidencia: ultimo.priorizaIncidencia, modo: ultimo.modo,
-            pesos: Object.fromEntries(ultimo.disciplinas.map((d) => [d.disciplinaId, d.peso])),
+            pesos: Object.fromEntries(ultimo.disciplinas.filter((d) => discs.some((x) => x.id === d.disciplinaId)).map((d) => [d.disciplinaId, d.peso])),
             ordem: discs.map((d) => d.id),
           });
           salvarCiclo(c);
           toast(`Ciclo ${c.numero} iniciado com a mesma configuração.`);
-        }}><${Icon} name="refresh" /> Repetir configuração</button>
+        }}><${Icon} name="refresh" /> Repetir configuração</button>`}
         <button class="btn btn-primario" onClick=${() => setWizard('novo')}><${Icon} name="settings" /> Ajustar pesos e iniciar ciclo ${ultimo.numero + 1}</button>
       </div>`}
     </div>

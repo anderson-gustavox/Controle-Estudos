@@ -4,17 +4,20 @@ import { criarConcurso, salvarConcurso, excluirConcurso } from '../actions.js';
 import { editalProgresso, totalSegundos, ciclosDe } from '../selectors.js';
 import { Icon, Modal, Field, useForm, navigate, toast, Empty, Menu, ProgressBar } from '../ui.js';
 import { ImportModal } from '../importModal.js';
+import { PerguntaSituacao, SeloSituacao, ERRO_SITUACAO } from '../situacaoEdital.js';
 import { fmtDate, fmtHM, fmtPct, daysBetween, todayISO, plural } from '../utils.js';
 
 export function ConcursoForm({ concurso, onClose, onSaved }) {
   const [f, set] = useForm({
     nome: concurso?.nome || '', orgao: concurso?.orgao || '', banca: concurso?.banca || '', cargo: concurso?.cargo || '',
     dataProva: concurso?.dataProva || '', dataMetaZerar: concurso?.dataMetaZerar || '',
+    situacao: concurso?.situacao || '',
   });
   const [erro, setErro] = useState('');
   function salvar(e) {
     e?.preventDefault();
     if (!f.nome.trim()) return setErro('Dê um nome ao concurso.');
+    if (!concurso && !f.situacao) return setErro(ERRO_SITUACAO);
     if (f.dataMetaZerar && f.dataProva && f.dataMetaZerar > f.dataProva) return setErro('A meta de zerar o edital deve ser antes da prova.');
     const campos = { ...f, nome: f.nome.trim() };
     if (concurso) {
@@ -28,6 +31,7 @@ export function ConcursoForm({ concurso, onClose, onSaved }) {
     footer=${html`<button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" onClick=${salvar}>Salvar</button>`}>
     <form class="grade-form" onSubmit=${salvar}>
       <${Field} label="Nome do concurso / objetivo *" cls="span-2"><input value=${f.nome} onInput=${set('nome')} placeholder="Ex.: PMPE 2026 — Soldado, OAB 41º exame, ENEM…" autofocus /><//>
+      <${PerguntaSituacao} cls="span-2" valor=${f.situacao} obrigatoria=${!concurso} erro=${!f.situacao && erro === ERRO_SITUACAO ? erro : ''} onChange=${set('situacao')} />
       <${Field} label="Órgão"><input value=${f.orgao} onInput=${set('orgao')} /><//>
       <${Field} label="Banca"><input value=${f.banca} onInput=${set('banca')} /><//>
       <${Field} label="Cargo"><input value=${f.cargo} onInput=${set('cargo')} /><//>
@@ -35,7 +39,7 @@ export function ConcursoForm({ concurso, onClose, onSaved }) {
       <${Field} label="Quero zerar o edital até" hint="Pode definir depois na aba Meta." cls="span-2">
         <input type="date" value=${f.dataMetaZerar} onInput=${set('dataMetaZerar')} max=${f.dataProva || undefined} />
       <//>
-      ${erro && html`<p class="erro-msg span-2">${erro}</p>`}
+      ${erro && erro !== ERRO_SITUACAO && html`<p class="erro-msg span-2">${erro}</p>`}
       <button type="submit" hidden></button>
     </form>
   <//>`;
@@ -51,6 +55,7 @@ function CardConcurso({ c, onEdit }) {
       <div>
         <h3>${c.nome}</h3>
         <p class="texto-suave">${[c.orgao, c.banca, c.cargo].filter(Boolean).join(' · ') || 'Sem detalhes'}</p>
+        <${SeloSituacao} situacao=${c.situacao} />
       </div>
       <div onClick=${(e) => e.stopPropagation()}>
         <${Menu} trigger=${html`<button class="btn-icone" aria-label="Opções"><${Icon} name="menu" /></button>`}>

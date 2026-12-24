@@ -4,7 +4,7 @@
 import { update } from './store.js';
 import { novaDisciplina, novoAssunto } from './actions.js';
 import { disciplinasDe, assuntosDe } from './selectors.js';
-import { normalizarNome, limparVinculos } from './cruzamento.js';
+import { normalizarNome, limparVinculos, ehExemplo } from './cruzamento.js';
 import { normKey, norm, isBlank, parseDate, parseIncidencia, parseNumberBR } from './utils.js';
 
 const X = () => {
@@ -238,6 +238,7 @@ export function aplicarImportacao(concursoId, previa, modo = 'adicionar') {
     const campos = camposConcurso(previa.concurso);
     const { infos, ...resto } = campos;
     for (const [k, v] of Object.entries(resto)) if (v) conc[k] = v;
+    if (ehExemplo(conc)) delete infos.observacoes; // é a marca que o separa dos concursos de verdade
     conc.infos = { ...(conc.infos || {}), ...infos };
 
     if (modo === 'substituir') {
@@ -255,6 +256,7 @@ export function aplicarImportacao(concursoId, previa, modo = 'adicionar') {
       const { _linha, auto, ...campos } = pd;
       let disc = mapa.get(norm(pd.nome));
       if (disc) {
+        delete disc.foraDoEdital;
         for (const [k, v] of Object.entries(campos)) if (v && !disc[k]) disc[k] = v;
       } else {
         disc = novaDisciplina(concursoId, campos, ordemD++);
@@ -298,7 +300,7 @@ export function workbookIncidencia(concursoId) {
   const wb = XL.utils.book_new();
   const ws = XL.utils.aoa_to_sheet([
     COLS_INCIDENCIA,
-    ...disciplinasDe(concursoId).flatMap((d) => assuntosDe(d.id).map((a) => [d.nome, a.nome, a.subassunto, LABEL_PLANILHA[a.incidencia || '']])),
+    ...disciplinasDe(concursoId).flatMap((d) => assuntosDe(d.id).filter((a) => !a.foraDoEdital).map((a) => [d.nome, a.nome, a.subassunto, LABEL_PLANILHA[a.incidencia || '']])),
   ]);
   ws['!cols'] = [{ wch: 34 }, { wch: 44 }, { wch: 40 }, { wch: 11 }];
   XL.utils.book_append_sheet(wb, ws, 'Incidencia');
@@ -524,11 +526,11 @@ export function exportarEdital(concurso, disciplinas, assuntosDe) {
   XL.utils.book_append_sheet(wb, XL.utils.aoa_to_sheet([['campo', 'valor'], ...CAMPOS_CONCURSO.map(([k]) => [k, base[k] ?? ''])]), 'Concurso');
   XL.utils.book_append_sheet(wb, XL.utils.aoa_to_sheet([
     COLS_DISC,
-    ...disciplinas.map((d) => [d.nome, d.tipo, d.bloco, d.qtdQuestoes, d.peso, d.notaMinima, d.notaCorteAnterior, d.professorMaterial, d.observacoes]),
+    ...disciplinas.filter((d) => !d.foraDoEdital).map((d) => [d.nome, d.tipo, d.bloco, d.qtdQuestoes, d.peso, d.notaMinima, d.notaCorteAnterior, d.professorMaterial, d.observacoes]),
   ]), 'Disciplinas');
   XL.utils.book_append_sheet(wb, XL.utils.aoa_to_sheet([
     COLS_ASSUNTO,
-    ...disciplinas.flatMap((d) => assuntosDe(d.id).map((a, i) => [d.nome, a.nome, a.subassunto, i + 1, LABEL_PLANILHA[a.incidencia || ''], a.legislacao, a.observacoes])),
+    ...disciplinas.flatMap((d) => assuntosDe(d.id).filter((a) => !a.foraDoEdital).map((a, i) => [d.nome, a.nome, a.subassunto, i + 1, LABEL_PLANILHA[a.incidencia || ''], a.legislacao, a.observacoes])),
   ]), 'Assuntos');
   XL.writeFile(wb, `${nomeDeArquivo(concurso.nome)}.xlsx`);
 }

@@ -10,6 +10,7 @@ import { nivelStatus, daSincronia, idVinculo, propagarConclusao, recolherConclus
 export function criarConcurso(campos) {
   const c = {
     id: uid(), criadoEm: Date.now(), metodo: 'ciclo', ponderarIncidencia: false,
+    situacao: '', // 'pre' | 'pos' | '' (não informado: concursos criados antes desta opção)
     nome: '', orgao: '', banca: '', cargo: '', dataProva: '', dataMetaZerar: '', dataInicio: '',
     infos: {}, ...campos,
   };
@@ -69,19 +70,33 @@ export function salvarDisciplina(concursoId, id, campos) {
 
 export function excluirDisciplina(id) {
   update((d) => {
-    d.disciplinas = d.disciplinas.filter((x) => x.id !== id);
-    d.assuntos = d.assuntos.filter((x) => x.disciplinaId !== id);
-    // Tira a disciplina do ciclo aberto (blocos e lista de matérias). Os blocos parciais também saem:
-    // senão ficariam pendentes para sempre e o ciclo nunca fecharia. As horas continuam nas sessões.
-    for (const c of d.ciclos) {
-      if (c.concluidoEm) continue;
-      c.blocos = c.blocos.filter((b) => b.disciplinaId !== id);
-      c.blocos.forEach((b, i) => (b.posicao = i));
-      c.disciplinas = c.disciplinas.filter((x) => x.disciplinaId !== id);
-      verificarFimCiclo(c);
-    }
-    limparVinculos(d);
+    removerDisciplinas(d, new Set([id]));
   });
+}
+
+/** Tira as disciplinas, seus assuntos e o lugar delas no ciclo aberto. Altera `d`. */
+export function removerDisciplinas(d, ids) {
+  d.disciplinas = d.disciplinas.filter((x) => !ids.has(x.id));
+  d.assuntos = d.assuntos.filter((x) => !ids.has(x.disciplinaId));
+  tirarDoCiclo(d, ids);
+  limparVinculos(d);
+}
+
+/** Tira as disciplinas do ciclo aberto. Altera `d`. @returns se alguma tinha blocos nele */
+export function tirarDoCiclo(d, ids) {
+  let mudou = false;
+  // Os blocos parciais também saem do ciclo: senão ficariam pendentes para sempre e o ciclo nunca fecharia.
+  // As horas continuam nas sessões.
+  for (const c of d.ciclos) {
+    if (c.concluidoEm) continue;
+    mudou ||= c.blocos.some((b) => ids.has(b.disciplinaId));
+    c.blocos = c.blocos.filter((b) => !ids.has(b.disciplinaId));
+    c.blocos.forEach((b, i) => (b.posicao = i));
+    c.disciplinas = c.disciplinas.filter((x) => !ids.has(x.disciplinaId));
+    verificarFimCiclo(c);
+  }
+  if (mudou) d.ciclos = d.ciclos.filter((c) => c.concluidoEm || c.blocos.length); // não sobrou nada para estudar nele
+  return mudou;
 }
 
 export function moverDisciplina(id, delta) {
@@ -103,7 +118,7 @@ export function salvarAssunto(disciplinaId, id, campos, varios = null) {
       Object.assign(exigir(d.assuntos, id, 'Este assunto foi excluído'), campos);
       return;
     }
-    exigir(d.disciplinas, disciplinaId, 'Esta disciplina foi excluída');
+    delete exigir(d.disciplinas, disciplinaId, 'Esta disciplina foi excluída').foraDoEdital;
     let ordem = Math.max(0, ...d.assuntos.filter((x) => x.disciplinaId === disciplinaId).map((x) => x.ordem + 1));
     const nomes = varios ?? [campos.nome];
     for (const nome of nomes) d.assuntos.push(novoAssunto(disciplinaId, { ...campos, nome }, ordem++));
@@ -111,14 +126,16 @@ export function salvarAssunto(disciplinaId, id, campos, varios = null) {
 }
 
 export function excluirAssunto(id) {
-  update((d) => {
-    d.assuntos = d.assuntos.filter((x) => x.id !== id);
-    // Limpa as referências: as horas e questões continuam contando na disciplina.
-    for (const s of d.sessoes) if (s.assuntoIds?.includes(id)) s.assuntoIds = s.assuntoIds.filter((x) => x !== id);
-    for (const q of d.questoes) if (q.assuntoId === id) q.assuntoId = null;
-    if (d.sessaoAtiva?.assuntoId === id) d.sessaoAtiva.assuntoId = null;
-    limparVinculos(d);
-  });
+  update((d) => removerAssuntos(d, new Set([id])));
+}
+
+/** Tira os assuntos e limpa as referências: as horas e questões continuam contando na disciplina. Altera `d`. */
+export function removerAssuntos(d, ids) {
+  d.assuntos = d.assuntos.filter((x) => !ids.has(x.id));
+  for (const s of d.sessoes) if (s.assuntoIds?.some((x) => ids.has(x))) s.assuntoIds = s.assuntoIds.filter((x) => !ids.has(x));
+  for (const q of d.questoes) if (ids.has(q.assuntoId)) q.assuntoId = null;
+  if (ids.has(d.sessaoAtiva?.assuntoId)) d.sessaoAtiva.assuntoId = null;
+  limparVinculos(d);
 }
 
 /**
