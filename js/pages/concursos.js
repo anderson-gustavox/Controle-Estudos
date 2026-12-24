@@ -89,7 +89,7 @@ export function ConcursosPage() {
         <h1 class="titulo">Meus concursos</h1>
       </div>
       <div class="acoes">
-        <button class="btn" onClick=${() => setImportar(true)}><${Icon} name="upload" /> Criar a partir de planilha</button>
+        <button class="btn" data-tour="importar" onClick=${() => setImportar(true)}><${Icon} name="upload" /> Criar a partir de planilha</button>
         <button class="btn btn-primario" onClick=${() => setForm('novo')}><${Icon} name="plus" /> Novo concurso</button>
       </div>
     </div>

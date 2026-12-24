@@ -11,6 +11,7 @@ Aplicação web (responsiva e instalável como PWA) para quem estuda para concur
 - **Importar progresso de outro concurso:** cruza as matérias e traz o status dos assuntos que você já estudou em outro edital.
 - **Ciclo de estudos:** pesos visuais por disciplina, blocos intercalados (sem repetir a mesma disciplina em sequência), rosca de progresso e acumulador de ciclos. Dá para seguir a ordem sugerida ou escolher a matéria livremente, sempre respeitando o tempo máximo de cada uma no ciclo.
 - **Temporizador** em anel com pausas (horas líquidas), aviso sonoro/notificação e modo foco. Ao finalizar, você confirma os assuntos estudados e pode lançar questões.
+- **Tour guiado (computador):** no primeiro uso, um passeio de 12 passos pelo app de verdade, com a sua planilha ou com um edital de exemplo que pode ser apagado no fim. Para refazer: menu da conta → **Fazer o tour**.
 - **Questões e estatísticas:** % de acerto por disciplina e assunto, evolução, assuntos mais fracos, nota mínima e nota líquida (bancas com penalidade).
 - **Meta de zerar o edital:** status começando / adiantado / no ritmo / atrasado, ritmo necessário por semana e projeção.
 - **Dicas:** descanse o mouse (ou toque, no celular) nos termos com sublinhado pontilhado para ver o que significam. Os textos ficam em `js/dicas.js`.
@@ -83,6 +84,7 @@ Com o servidor rodando, abra http://localhost:5173/tests/test.html. O título da
 - cruzamento de matérias entre concursos (`cruzamento.js`);
 - mescla e sincronização entre aparelhos, com uma nuvem simulada (`merge.js`, `nuvem.js`);
 - janela "Iniciar estudo": resumo, busca e tópicos de nome comprido no celular;
+- tour guiado: quando convida, ordem das cenas, posição do balão e o que ele apaga (`tour.js`);
 - renderização de todas as telas.
 
 `tests/test.html?demo` grava uma conta de demonstração com histórico (útil para ver o app com dados).
@@ -99,6 +101,7 @@ Com o servidor rodando, abra http://localhost:5173/tests/test.html. O título da
 | `js/auth-nuvem.js` | Login na nuvem: entrar, criar conta, trocar senha, sair dos outros aparelhos |
 | `js/nuvem.js`, `js/merge.js` | Sincronização e mescla dos dados de dois aparelhos |
 | `js/cruzamento.js`, `js/cruzamentoModal.js` | Importar progresso de outro concurso |
+| `js/tour.js`, `css/tour.css` | Tour guiado: roteiro (`CENAS`), holofote, balão, convite e retomada. Encontra os elementos por `data-tour`, classes e endereço das abas: se mudar uma tela que ele mostra, confira a cena |
 | `js/instalar.js` | Convite e ajuda para instalar o app |
 | `js/actions.js` | Alterações nos dados: CRUD, sessões, créditos no ciclo, questões (com validação) |
 | `js/selectors.js` | Cálculos: progresso, ritmo, estatísticas |
