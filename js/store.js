@@ -151,7 +151,7 @@ const infos = (v) => {
 const pausas = objeto({ inicio: numero, fim: numero });
 const TABELAS = {
   concursos: registro({
-    nome: texto, orgao: texto, banca: texto, cargo: texto, metodo: opcao, dataProva: data, dataMetaZerar: data,
+    nome: texto, orgao: texto, banca: texto, cargo: texto, metodo: opcao, situacao: opcao, dataProva: data, dataMetaZerar: data,
     dataInicio: data, criadoEm: numero, ponderarIncidencia: numero, infos,
   }),
   disciplinas: registro({
@@ -160,7 +160,7 @@ const TABELAS = {
   }),
   assuntos: registro({
     disciplinaId: ref, nome: texto, subassunto: texto, incidencia: opcao, status: simples('nao_iniciado'),
-    legislacao: texto, observacoes: texto, ordem: numero, concluidoEm: numero,
+    legislacao: texto, observacoes: texto, ordem: numero, concluidoEm: numero, foraDoEdital: numero,
     progressoDe: objeto({ concursoId: ref, concursoNome: texto, assuntoId: ref, status: opcao, em: numero, auto: numero, antes: opcao, passo: opcao }),
   }),
   ciclos: registro({
