@@ -99,6 +99,8 @@ const ARTIGOS = /\(?\s*(?:\bcf(?:\/\d+)?\s*,?\s*)?\barts?\b\.?\s*\d[^;)]*\)?/i;
  * assuntos diferentes: só passa quando um nome contém o outro.
  */
 function semelhanca(a, b) {
+  const [ta, tb] = [palavrasAssunto(a), palavrasAssunto(b)];
+  if (![...ta].some((x) => tb.has(x))) return 0; // o caso mais comum: nem chega às contas abaixo
   // Só um lado cita artigos ("Segurança pública (art. 144)"): a citação não conta. Se os dois citam, conta ("art. 5º" x "art. 37").
   if (ARTIGOS.test(a) !== ARTIGOS.test(b)) {
     a = a.replace(ARTIGOS, ' ');
@@ -115,6 +117,25 @@ function semelhanca(a, b) {
 
 /** Como está escrito, só sem acento e caixa: separa "1. Disposições gerais" de "5. Disposições gerais". */
 export const nomeLiteral = (x) => `${norm(x.nome)}|${norm(x.subassunto)}`;
+
+const SIMBOLOS = /[<>=+*#%]|(?<=[a-z0-9])-(?![a-z0-9])/g;
+const simbolos = comMemoria((s) => (norm(s).replace(NUMERACAO, '').match(SIMBOLOS) || []).join(''));
+const numeracao = comMemoria((s) => (norm(s).match(NUMERACAO)?.[0] ?? '').replace(/[\s:\-–—)]+/g, '').replace(/\.$/, ''));
+
+/**
+ * O nome aproximado é o mesmo, mas a numeração ou um símbolo pode mudar o sentido? "1.2 Crase" e "3. Crase" são o mesmo
+ * item em editais diferentes; "Rh+" e "Rh-", "II - Guerra Mundial" e "I - Guerra Mundial" ou "1. Disposições gerais" e
+ * "5. Disposições gerais" podem não ser.
+ */
+export function marcasDiferem(a, b) {
+  if (simbolos(a.nome) !== simbolos(b.nome) || simbolos(a.subassunto) !== simbolos(b.subassunto)) return true;
+  const [na, nb] = [numeracao(a.nome), numeracao(b.nome)];
+  if (!na || !nb || na === nb) return false;
+  if (/^[a-z]/.test(na) || /^[a-z]/.test(nb)) return true;
+  const palavrasDoNome = palavrasAssunto(`${a.nome} ${a.subassunto || ''}`).size;
+  const solta = (s) => /^\s*\d+\s+[^\s.):\-–—]/.test(s); // "10 Windows": pode ser o item 10 ou a versão
+  return palavrasDoNome <= (solta(a.nome) || solta(b.nome) ? 2 : 0);
+}
 
 const completo = (x) => `${normalizarNome(x.nome)} ${normalizarNome(x.subassunto)}`.trim();
 
@@ -144,6 +165,7 @@ export const ehExemplo = (concurso) => String(concurso?.infos?.observacoes ?? ''
 
 /** Outros concursos que têm algum assunto já iniciado (os únicos de onde há o que importar). */
 export function concursosComProgresso(dados, destinoId) {
+  if (ehExemplo(dados.concursos.find((c) => c.id === destinoId))) return [];
   const concursoDaDisc = new Map(dados.disciplinas.map((d) => [d.id, d.concursoId]));
   const com = new Set(dados.assuntos.filter((a) => nivelStatus(a.status) > 0).map((a) => concursoDaDisc.get(a.disciplinaId)));
   return dados.concursos.filter((c) => c.id !== destinoId && com.has(c.id) && !ehExemplo(c));
@@ -191,7 +213,7 @@ export function buscarCorrespondencias(dados, destinoId, origemId = null) {
           const nota = compararAssuntos(assunto, a);
           if (!nota) continue;
           const origem = { concurso: o.concurso, disciplina: o.disciplina, assunto: a };
-          if (nota === 2 && o.tipo === 'igual' && (!ambiguos.has(itens.get(a.id)?.chave) || nomeLiteral(assunto) === nomeLiteral(a))) {
+          if (mesmoAssunto(itens.get(assunto.id), itens.get(a.id), ambiguos)) {
             if (!igual || nivel > igual.nivel) igual = { nivel, origem };
           } else if (!parecido || nota > parecido.nota || (nota === parecido.nota && nivel > parecido.nivel)) {
             parecido = { nota, nivel, origem };
@@ -238,22 +260,30 @@ function indexar(dados) {
     if (!v.ligado) continue;
     for (const [de, para] of [[v.a, v.b], [v.b, v.a]]) ligados.set(de, [...(ligados.get(de) || []), para]);
   }
-  // Dois assuntos do mesmo concurso com o mesmo nome aproximado ("1. Disposições gerais" e "5. Disposições gerais").
-  const ambiguos = new Set();
-  for (const lista of porChave.values()) {
-    const nomes = new Map();
+  // Nomes que servem a mais de um assunto do mesmo concurso: chave -> nomes escritos exatamente iguais mais de uma vez.
+  const ambiguos = new Map();
+  for (const [chave, lista] of porChave) {
+    const vistos = new Set();
+    const escritos = new Set();
     for (const x of lista) {
       const nome = nomeLiteral(x.assunto);
-      if ((nomes.get(x.concurso.id) ?? nome) !== nome) lista.forEach((y) => ambiguos.add(y.chave));
-      nomes.set(x.concurso.id, nome);
+      if (vistos.has(x.concurso.id) && !ambiguos.has(chave)) ambiguos.set(chave, new Set());
+      if (escritos.has(`${x.concurso.id}|${nome}`)) ambiguos.get(chave).add(nome);
+      vistos.add(x.concurso.id);
+      escritos.add(`${x.concurso.id}|${nome}`);
     }
   }
   return { itens, porChave, ambiguos, decisoes, ligados };
 }
 
-/** Mesmo assunto sem precisar perguntar. Se o nome aproximado é ambíguo, só vale o nome escrito igual. */
-const mesmoAssunto = (x, y, ambiguos) =>
-  !!x.chave && x.chave === y.chave && (!ambiguos.has(x.chave) || nomeLiteral(x.assunto) === nomeLiteral(y.assunto));
+/** Mesmo assunto sem precisar perguntar. Se o nome serve a mais de um, só vale o escrito igual e sem repetição. */
+function mesmoAssunto(x, y, ambiguos) {
+  if (!x?.chave || x.chave !== y?.chave || marcasDiferem(x.assunto, y.assunto)) return false;
+  const repetidos = ambiguos.get(x.chave);
+  if (!repetidos) return true;
+  const nome = nomeLiteral(x.assunto);
+  return nome === nomeLiteral(y.assunto) && !repetidos.has(nome);
+}
 
 /**
  * Assuntos de outros concursos que são o mesmo que este: os iguais, os ligados a qualquer um dos iguais e os iguais aos
@@ -299,17 +329,28 @@ export function assuntosEmComum(dados, concursoId) {
     discs.get(x.disciplina.id).push(x);
   }
   const res = { iguais: [], parecidos: [], pendentes: 0 };
+  // As contas por disciplina e por decisão ficam fora do laço de assuntos: com editais grandes são milhões de pares.
+  const comDecisao = new Set((dados.vinculos || []).flatMap((v) => [v.a, v.b]));
+  const tipos = new Map();
+  const tipoDe = (p, q) => {
+    const k = `${p.id}|${q.id}`;
+    if (!tipos.has(k)) tipos.set(k, compararDisciplinas(p.nome, q.nome));
+    return tipos.get(k);
+  };
   for (const x of meus) {
+    const decidiu = comDecisao.has(x.assunto.id);
     for (const discs of outros.values()) {
       const parecidos = [];
       let temIgual = false;
       for (const lista of discs.values()) {
-        const tipo = compararDisciplinas(x.disciplina.nome, lista[0].disciplina.nome);
+        const tipo = tipoDe(x.disciplina, lista[0].disciplina);
+        if (!tipo && !decidiu) continue;
         for (const y of lista) {
-          const decisao = decisoes.get(idVinculo(x.assunto.id, y.assunto.id)) ?? null;
           const nota = tipo ? compararAssuntos(x.assunto, y.assunto) : 0;
+          if (!nota && !decidiu) continue;
+          const decisao = (decidiu ? decisoes.get(idVinculo(x.assunto.id, y.assunto.id)) : null) ?? null;
           if (!nota && decisao === null) continue;
-          const par = { assunto: x.assunto, disciplina: x.disciplina, outro: { assunto: y.assunto, disciplina: y.disciplina, concurso: y.concurso }, mesmoNome: nota === 2 && !ambiguos.has(x.chave) };
+          const par = { assunto: x.assunto, disciplina: x.disciplina, outro: { assunto: y.assunto, disciplina: y.disciplina, concurso: y.concurso }, mesmoNome: nota === 2 && !ambiguos.has(x.chave) && !ambiguos.has(y.chave) && !marcasDiferem(x.assunto, y.assunto) };
           if (mesmoAssunto(x, y, ambiguos)) {
             temIgual = true;
             res.iguais.push({ ...par, ligado: decisao !== false });
@@ -344,7 +385,9 @@ export function propagarConclusao(d, assuntoIds, agora = Date.now()) {
       const importado = isConcluido(a.status) && a.progressoDe && !a.progressoDe.auto; // já era de antes: segue fora do ritmo
       a.progressoDe = {
         concursoId: origem.concurso.id, concursoNome: origem.concurso.nome, assuntoId: id,
-        status: origem.assunto.status, em: agora, auto: !importado, antes: a.status,
+        status: origem.assunto.status, em: agora, auto: !importado,
+        antes: daSincronia(a) ? a.progressoDe.antes : a.status, // o que a pessoa tinha, antes de qualquer sincronia
+        passo: a.status, // de onde saiu agora: é para onde o "Desfazer" volta
       };
       a.status = origem.assunto.status;
       a.concluidoEm ||= origem.assunto.concluidoEm || agora;
@@ -354,28 +397,52 @@ export function propagarConclusao(d, assuntoIds, agora = Date.now()) {
   return feitos;
 }
 
-/** Volta um assunto concluído pela sincronia ao que era antes (ou a `minimo`, se for mais avançado). */
-function devolver(a, minimo = 'nao_iniciado') {
-  const antes = a.progressoDe.antes || 'nao_iniciado';
-  a.status = nivelStatus(minimo) > nivelStatus(antes) ? minimo : antes;
-  if (!isConcluido(a.status)) a.concluidoEm = null;
-  if (isConcluido(minimo) && a.status === minimo && minimo !== antes) a.progressoDe = { ...a.progressoDe, status: minimo };
-  else delete a.progressoDe;
+/** O status veio da sincronia e a pessoa não mexeu nele depois. */
+export const daSincronia = (a) => !!a.progressoDe?.auto && a.status === a.progressoDe.status;
+/** O que a pessoa fez neste assunto, sem contar a sincronia. */
+const statusProprio = (a) => (daSincronia(a) ? a.progressoDe.antes || 'nao_iniciado' : a.status);
+
+function voltarPara(a, status) {
+  a.status = status;
+  if (!isConcluido(status)) a.concluidoEm = null;
 }
 
-const daSincronia = (a) => !!a.progressoDe?.auto && a.status === a.progressoDe.status;
-
-/** O assunto foi rebaixado: desfaz nos outros só o que tinha sido concluído por causa dele. @returns quantos */
-export function recolherConclusao(d, assuntoId, status) {
-  const alvos = d.assuntos.filter((a) => a.progressoDe?.assuntoId === assuntoId && daSincronia(a) && nivelStatus(a.status) > nivelStatus(status));
-  alvos.forEach((a) => devolver(a, isConcluido(status) ? status : undefined));
-  return alvos.length;
+/**
+ * O assunto foi rebaixado: desfaz nos outros só o que tinha sido concluído por causa dele. Se outro concurso ainda
+ * sustenta a conclusão (a pessoa concluiu lá também), ela fica. @returns quantos mudaram
+ */
+export function recolherConclusao(d, assuntoId) {
+  const alvos = d.assuntos.filter((a) => a.progressoDe?.assuntoId === assuntoId && daSincronia(a));
+  if (!alvos.length) return 0;
+  const indice = indexar(d);
+  let n = 0;
+  for (const a of alvos) {
+    const proprio = statusProprio(a);
+    const apoio = equivalentes(d, a.id, indice)
+      .map((x) => ({ ...x, status: statusProprio(x.assunto) }))
+      .filter((x) => isConcluido(x.status) && nivelStatus(x.status) > nivelStatus(proprio))
+      .sort((x, y) => nivelStatus(y.status) - nivelStatus(x.status))[0];
+    const novo = apoio?.status ?? proprio;
+    if (novo !== a.status) n++;
+    voltarPara(a, novo);
+    if (apoio) {
+      a.progressoDe = {
+        ...a.progressoDe, concursoId: apoio.concurso.id, concursoNome: apoio.concurso.nome, assuntoId: apoio.assunto.id, status: novo, passo: proprio,
+      };
+    } else delete a.progressoDe;
+  }
+  return n;
 }
 
-/** "Desfazer" do aviso: devolve estes assuntos ao que eram antes da sincronia. */
+/** "Desfazer" do aviso: devolve estes assuntos ao que eram antes da última sincronia. @returns quantos */
 export function devolverConclusao(d, ids) {
   const alvos = d.assuntos.filter((a) => ids.includes(a.id) && daSincronia(a));
-  alvos.forEach((a) => devolver(a));
+  for (const a of alvos) {
+    const { antes, passo = antes } = a.progressoDe;
+    voltarPara(a, passo || 'nao_iniciado');
+    if (passo === antes) delete a.progressoDe;
+    else a.progressoDe = { ...a.progressoDe, status: passo, passo: antes };
+  }
   return alvos.length;
 }
 

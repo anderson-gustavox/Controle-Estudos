@@ -4,7 +4,7 @@ import { html, useState, useMemo, useEffect } from '../vendor/preact-htm.js';
 import { store, setPrefs } from './store.js';
 import { decidirVinculos, desfazerSincronia, importarProgresso } from './actions.js';
 import { getAssunto, getConcurso, labelAssunto } from './selectors.js';
-import { assuntosEmComum, idVinculo, nivelStatus } from './cruzamento.js';
+import { assuntosEmComum, idVinculo, nivelStatus, normalizarNome } from './cruzamento.js';
 import { Modal, Badge, Icon, toast } from './ui.js';
 import { STATUS, plural } from './utils.js';
 
@@ -28,7 +28,12 @@ export function textoSincronia(feitos) {
 export function avisarSincronia(feitos, antes = '') {
   if (!feitos.length) return antes && toast(antes);
   const onde = juntar([...new Map(feitos.map((f) => [f.concursoId, f.concursoNome])).values()]);
-  toast(`${antes ? `${antes} ` : ''}${textoSincronia(feitos)}.`, 'ok', {
+  // O aviso dura alguns segundos: dizer o assunto evita desfazer o errado se a pessoa já concluiu outro.
+  const nomes = new Set(feitos.map((f) => normalizarNome(getAssunto(f.assuntoId)?.nome)));
+  const nome = !antes && nomes.size === 1 ? getAssunto(feitos[0].assuntoId)?.nome ?? '' : '';
+  const quem = nome && `${nome.length > 40 ? `${nome.slice(0, 38).trim()}…` : nome}: `;
+  const texto = textoSincronia(feitos);
+  toast(`${antes ? `${antes} ` : ''}${quem}${quem ? texto[0].toLowerCase() + texto.slice(1) : texto}.`, 'ok', {
     rotulo: 'Desfazer',
     descricao: `Desfazer em ${onde}`,
     fazer: () => toast(desfazerSincronia(feitos.map((f) => f.assuntoId)) ? `Desfeito em ${onde}.` : 'Nada para desfazer: já tinha mudado.'),

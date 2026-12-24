@@ -3,7 +3,7 @@
 import { store, update } from './store.js';
 import { uid, tsToISO, STATUS_ORDEM, isConcluido } from './utils.js';
 import { cicloAtual } from './selectors.js';
-import { nivelStatus, idVinculo, propagarConclusao, recolherConclusao, devolverConclusao, limparVinculos } from './cruzamento.js';
+import { nivelStatus, daSincronia, idVinculo, propagarConclusao, recolherConclusao, devolverConclusao, limparVinculos } from './cruzamento.js';
 
 /* ----------------------------- Concursos ----------------------------- */
 
@@ -132,12 +132,18 @@ export function definirStatus(id, status) {
     const a = d.assuntos.find((x) => x.id === id);
     if (!a) return;
     const antes = nivelStatus(a.status);
+    if (a.progressoDe?.auto) delete a.progressoDe; // a pessoa decidiu aqui: deixa de depender do outro concurso
     a.status = status;
     a.concluidoEm = isConcluido(status) ? a.concluidoEm || Date.now() : null;
     if (nivelStatus(status) > antes) sincronizados = propagarConclusao(d, [id]);
-    else if (nivelStatus(status) < antes) recolherConclusao(d, id, status);
+    else if (nivelStatus(status) < antes) recolherConclusao(d, id);
   });
   return sincronizados;
+}
+
+/** Estudar o assunto neste concurso torna próprio o que a sincronia tinha concluído. */
+function tornarProprios(d, ids) {
+  for (const a of d.assuntos) if (ids.includes(a.id) && daSincronia(a)) delete a.progressoDe;
 }
 
 /** Desfaz a última sincronia (o "Desfazer" do aviso), sem mexer no assunto que a pessoa concluiu. */
@@ -374,6 +380,7 @@ export function finalizarSessao(r) {
         segundos: seg, marcarFeito: r.marcarBlocoFeito,
       });
     }
+    tornarProprios(d, [...(r.assuntoIds || []), ...(r.concluirIds || [])]);
     const novos = [];
     for (const a of d.assuntos) {
       if (r.concluirIds?.includes(a.id)) {
@@ -406,6 +413,7 @@ export function registrarSessaoManual({ concursoId, disciplinaId, assuntoIds, da
       id: uid(), concursoId, cicloId: null, cicloBlocoId: null, disciplinaId, assuntoIds: assuntoIds || [],
       inicio, fim: inicio + seg * 1000, segundosLiquidos: seg, pausas: [], manual: true,
     });
+    tornarProprios(d, assuntoIds || []);
     creditarCiclo(d, { concursoId, blocoId: null, disciplinaId, segundos: seg, marcarFeito: false, dataISO });
   });
 }

@@ -54,7 +54,7 @@ export async function testesVinculos(t, ta, eq, ok, palco) {
     await edital(pmpe);
     palco.querySelectorAll('.assunto-check')[1].click();
     await espera();
-    ok($('.toast').textContent.includes('Concluído também em GCM Recife'), $('.toast').textContent);
+    ok($('.toast').textContent.includes('concluído também em GCM Recife'), $('.toast').textContent);
     eq(st(gcm.ids['Segurança pública']), 'concluido');
     $('.toast button').click();
     await espera();

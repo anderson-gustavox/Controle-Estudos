@@ -32,9 +32,9 @@ Aplicação web (responsiva e instalável como PWA) para quem estuda para concur
 
 Na tela Edital, em **Outros concursos → Assuntos em comum** (no celular, em **Mais**), ficam os assuntos que se repetem entre concursos.
 
-- **Mesmo nome** de disciplina e de assunto (sem contar maiúsculas, acentos e numeração): concluir ou revisar em um conclui nos outros, sozinho. Dá para desligar um par.
+- **Mesmo nome** de disciplina e de assunto (sem contar maiúsculas, acentos e numeração): concluir ou revisar em um conclui nos outros, sozinho. Dá para desligar um par. Se o nome se repete no mesmo edital, ou se a numeração ou um símbolo pode mudar o sentido ("1. Disposições gerais" e "5. Disposições gerais", "Rh+" e "Rh-"), o app pergunta em vez de adivinhar.
 - **Parecidos** ("Garantias fundamentais" e "Direitos e garantias fundamentais"): só sincronizam depois que você confirma. O app avisa no edital e pergunta uma vez; a resposta pode ser mudada na mesma janela. Ao ligar um par, o lado atrasado alcança o status do outro.
-- Voltar atrás em um assunto desfaz nos outros só o que a sincronia fez. O que você concluiu por conta própria não muda. **Desfazer**, no aviso (ou Ctrl+Z), desfaz só nos outros concursos.
+- Voltar atrás em um assunto desfaz nos outros só o que a sincronia fez. O que você concluiu ou estudou por conta própria em outro concurso não muda. **Desfazer**, no aviso (ou Ctrl+Z), desfaz só nos outros concursos.
 - Só "Concluído" e "Revisado" passam de um para o outro. Horas, sessões e questões não são copiadas.
 - O concurso de exemplo do tour nunca sincroniza.
 

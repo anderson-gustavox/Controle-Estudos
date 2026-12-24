@@ -161,7 +161,7 @@ const TABELAS = {
   assuntos: registro({
     disciplinaId: ref, nome: texto, subassunto: texto, incidencia: opcao, status: simples('nao_iniciado'),
     legislacao: texto, observacoes: texto, ordem: numero, concluidoEm: numero,
-    progressoDe: objeto({ concursoId: ref, concursoNome: texto, assuntoId: ref, status: opcao, em: numero, auto: numero, antes: opcao }),
+    progressoDe: objeto({ concursoId: ref, concursoNome: texto, assuntoId: ref, status: opcao, em: numero, auto: numero, antes: opcao, passo: opcao }),
   }),
   ciclos: registro({
     concursoId: ref, numero, horasDia: numero, diasSemana: numero, horasTotal: numero, duracaoBlocoMin: numero,
@@ -379,7 +379,10 @@ export function importBackup(text) {
   const limpo = migrate(data);
   // Nada se aproveita: melhor recusar do que trocar os dados atuais por uma conta vazia.
   if (data.concursos.length && !limpo.concursos.length) throw new Error('Arquivo de backup inválido.');
-  update((d) => Object.assign(d, limpo));
+  update((d) => {
+    delete d.vinculos; // só existe em quem ligou assuntos: um backup sem ele não pode herdar os atuais
+    Object.assign(d, limpo);
+  });
 }
 
 /* ------------------------- Estado de interface ------------------------- */

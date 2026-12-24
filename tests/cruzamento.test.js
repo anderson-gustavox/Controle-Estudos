@@ -1,8 +1,8 @@
 // Testes do cruzamento de matérias entre concursos. Chamado por tests/test.js: testesCruzamento(t, eq, ok).
 
-import { store, emptyData, migrate } from '../js/store.js';
+import { store, emptyData, migrate, importBackup } from '../js/store.js';
 import { mesclarDados } from '../js/merge.js';
-import { todayISO, addDaysISO } from '../js/utils.js';
+import { todayISO, addDaysISO, isConcluido } from '../js/utils.js';
 import * as A from '../js/actions.js';
 import * as S from '../js/selectors.js';
 import { normalizarNome, compararDisciplinas, compararAssuntos, buscarCorrespondencias, concursosComProgresso, assuntosEmComum, equivalentes, MARCA_EXEMPLO } from '../js/cruzamento.js';
@@ -158,6 +158,68 @@ export function testesCruzamento(t, eq, ok) {
     ok(r.iguais.length === 0 && r.pendentes > 0 && r.parecidos.every((p) => !p.mesmoNome));
     eq(buscarCorrespondencias(store.data, c.id).iguais, []);
   });
+  caso('sincronia: concluir, revisar e desmarcar volta ao começo; Desfazer volta um passo', () => {
+    const a = criar('A', { Port: ['Crase'] });
+    const b = criar('B', { Port: [['Crase', '', 'andamento']] });
+    const c = criar('C', { Port: ['Crase'] });
+    const tudo = () => [a, b, c].map((x) => st(x.ids.Crase));
+    A.definirStatus(a.ids.Crase, 'concluido');
+    const r = A.definirStatus(a.ids.Crase, 'revisado');
+    A.desfazerSincronia(r.map((x) => x.assuntoId));
+    eq(tudo(), ['revisado', 'concluido', 'concluido']);
+    A.definirStatus(a.ids.Crase, 'concluido');
+    A.definirStatus(a.ids.Crase, 'nao_iniciado');
+    eq(tudo(), ['nao_iniciado', 'andamento', 'nao_iniciado']);
+    for (const s of ['concluido', 'revisado', 'concluido', 'andamento']) A.definirStatus(a.ids.Crase, s);
+    eq(tudo(), ['andamento', 'andamento', 'nao_iniciado']);
+  });
+  caso('sincronia: o que a pessoa fez em um concurso não some ao desmarcar em outro', () => {
+    const a = criar('A', { Port: ['Crase'] });
+    const b = criar('B', { Port: ['Crase'] });
+    const c = criar('C', { Port: ['Crase'] });
+    const r = A.definirStatus(a.ids.Crase, 'concluido');
+    A.definirStatus(b.ids.Crase, 'nao_iniciado');
+    A.definirStatus(b.ids.Crase, 'concluido');
+    eq(A.desfazerSincronia([b.ids.Crase]), 0, 'aviso antigo');
+    A.definirStatus(a.ids.Crase, 'nao_iniciado');
+    eq([st(b.ids.Crase), st(c.ids.Crase)], ['concluido', 'concluido'], 'B sustenta o C');
+    A.definirStatus(b.ids.Crase, 'nao_iniciado');
+    eq(st(c.ids.Crase), 'nao_iniciado', 'ninguém mais sustenta');
+    A.definirStatus(a.ids.Crase, 'concluido');
+    A.iniciarSessao({ concursoId: b.id, disciplinaId: S.disciplinasDe(b.id)[0].id, duracaoMin: 30 });
+    A.finalizarSessao({ assuntoIds: [b.ids.Crase], concluirIds: [] });
+    A.definirStatus(a.ids.Crase, 'nao_iniciado');
+    eq([r.length, st(b.ids.Crase)], [2, 'concluido'], 'estudado em B: é de B');
+  });
+  caso('sincronia: nome repetido no mesmo edital pergunta', () => {
+    const a = criar('A', { Adm: ['Conceito', 'Atos', 'Conceito'] });
+    const b = criar('B', { Adm: ['Conceito', 'Poderes', 'Conceito'] });
+    const c = criar('C', { Adm: ['Conceito'] });
+    const ids = (x) => S.assuntosDe(S.disciplinasDe(x.id)[0].id).filter((y) => y.nome === 'Conceito');
+    eq(A.definirStatus(ids(a)[0].id, 'concluido'), []);
+    eq(A.definirStatus(ids(c)[0].id, 'concluido'), []);
+    A.definirStatus(ids(a)[0].id, 'nao_iniciado');
+    A.decidirVinculos([{ a: ids(a)[0].id, b: ids(b)[1].id, ligado: true }]);
+    A.definirStatus(ids(a)[0].id, 'concluido');
+    eq(ids(b).map((x) => x.status), ['nao_iniciado', 'concluido']);
+  });
+  caso('sincronia: numeração de item é ignorada; a que pode mudar o sentido pergunta', () => {
+    const sincroniza = (x, y) => {
+      store.data = emptyData();
+      const a = criar('A', { Info: [x] });
+      const b = criar('B', { Info: [y] });
+      A.definirStatus(a.ids[x], 'concluido');
+      const foi = isConcluido(st(b.ids[y]));
+      const r = assuntosEmComum(store.data, b.id);
+      eq([r.iguais.length, r.parecidos.filter((p) => !p.mesmoNome).length], foi ? [1, 0] : [0, 1], `${x} x ${y}: oferecido para confirmar`);
+      return foi;
+    };
+    for (const [x, y] of [['1.2 Crase', '3. Crase'], ['3.2 Crase', 'Crase'], ['1 Compreensão e interpretação de textos', '4 Compreensão e interpretação de textos'],
+      ['1. Segurança pública', '7) SEGURANÇA PÚBLICA'], ['Disposições gerais', '5. Disposições gerais'], ['Pós-moderno', 'Pós moderno']]) ok(sincroniza(x, y), `${x} x ${y}`);
+    for (const [x, y] of [['I - Guerra Mundial', 'II - Guerra Mundial'], ['1 Guerra Mundial', '2 Guerra Mundial'], ['10 Windows', '11 Windows'],
+      ['C - Linguagem de programação', 'R - Linguagem de programação'], ['x > 0', 'x < 0'], ['Fator Rh+', 'Fator Rh-'],
+      ['5. Disposições gerais', '1. Disposições gerais']]) ok(!sincroniza(x, y), `${x} x ${y}`);
+  });
   caso('sincronia: desmarcar desfaz só o que ela fez', () => {
     const a = criar('A', { Port: ['Crase', 'Pontuação'] });
     const b = criar('B', { Port: [['Crase', '', 'andamento'], ['Pontuação', '', 'concluido', 3]] });
@@ -233,6 +295,9 @@ export function testesCruzamento(t, eq, ok) {
     const x = criar('Exemplo', { Port: ['Crase'] });
     A.salvarConcurso(x.id, { infos: { observacoes: `${MARCA_EXEMPLO} Pode apagar. (1)` } });
     eq(A.definirStatus(x.ids.Crase, 'concluido'), []);
+    A.definirStatus(a.ids.Crase, 'concluido');
+    eq([concursosComProgresso(store.data, x.id), buscarCorrespondencias(store.data, x.id).total], [[], 0], 'nem recebe');
+    A.definirStatus(a.ids.Crase, 'nao_iniciado');
     eq([st(a.ids.Crase), equivalentes(store.data, a.ids.Crase), concursosComProgresso(store.data, a.id), assuntosEmComum(store.data, a.id).iguais], ['nao_iniciado', [], [], []]);
   });
   caso('sincronia: conta no ritmo; o importado continua fora', () => {
@@ -261,6 +326,32 @@ export function testesCruzamento(t, eq, ok) {
     A.definirStatus(b.ids.Crase, 'andamento');
     const r = mesclarDados(base, local, store.data);
     eq([r.assuntos.find((x) => x.id === b.ids.Crase).status, r.vinculos.length], ['concluido', 1]);
+    // Cada aparelho concluiu um: os dois são próprios, em qualquer ordem de mescla.
+    const em = (dados, fn) => {
+      store.data = structuredClone(dados);
+      fn();
+      return structuredClone(store.data);
+    };
+    const um = em(base, () => A.definirStatus(a.ids.Crase, 'concluido'));
+    for (const [s, esperado] of [['concluido', 'concluido'], ['andamento', 'andamento']]) {
+      const dois = em(base, () => A.definirStatus(b.ids.Crase, s));
+      for (const [x, y] of [[um, dois], [dois, um]]) {
+        store.data = mesclarDados(base, x, y);
+        eq([st(a.ids.Crase), st(b.ids.Crase)], ['concluido', 'concluido']);
+        A.definirStatus(a.ids.Crase, 'nao_iniciado');
+        eq(st(b.ids.Crase), esperado, 'o que foi feito no outro aparelho fica');
+      }
+    }
+    const par = { a: a.ids['Regência'], b: b.ids['Regência verbal'] };
+    const v = (ligado, quando) => em(base, () => {
+      A.decidirVinculos([{ ...par, ligado }]);
+      store.data.vinculos[0].em = quando;
+    });
+    eq([mesclarDados(base, v(true, 1), v(false, 2)), mesclarDados(base, v(false, 2), v(true, 1))].map((m) => m.vinculos[0].ligado), [false, false], 'vale a decisão mais nova');
+    const backup = em(base, () => {});
+    store.data = structuredClone(local);
+    importBackup(JSON.stringify(backup));
+    eq(store.data.vinculos, undefined, 'backup sem vínculos não herda os atuais');
     const antigo = structuredClone(base);
     delete antigo.vinculos;
     eq(mesclarDados(antigo, local, antigo).vinculos.length, 1, 'nuvem gravada por versão antiga');
