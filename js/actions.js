@@ -1,7 +1,7 @@
 // Ações que alteram os dados (CRUD, sessões de estudo, ciclos, questões).
 
 import { store, update } from './store.js';
-import { uid, tsToISO } from './utils.js';
+import { uid, tsToISO, STATUS_ORDEM, isConcluido } from './utils.js';
 import { cicloAtual } from './selectors.js';
 
 /* ----------------------------- Concursos ----------------------------- */
@@ -48,9 +48,16 @@ export const novoAssunto = (disciplinaId, campos, ordem) => ({
   legislacao: '', observacoes: '', ordem, concluidoEm: null, ...campos,
 });
 
+/** O registro pode ter sumido com a janela aberta: excluído em outro aparelho e sincronizado, ou em outra aba. */
+function exigir(lista, id, aviso) {
+  const x = lista.find((y) => y.id === id);
+  if (!x) throw new Error(`${aviso} em outro aparelho ou aba.`);
+  return x;
+}
+
 export function salvarDisciplina(concursoId, id, campos) {
   update((d) => {
-    if (id) Object.assign(d.disciplinas.find((x) => x.id === id), campos);
+    if (id) Object.assign(exigir(d.disciplinas, id, 'Esta disciplina foi excluída'), campos);
     else {
       const ordem = Math.max(0, ...d.disciplinas.filter((x) => x.concursoId === concursoId).map((x) => x.ordem + 1));
       d.disciplinas.push(novaDisciplina(concursoId, campos, ordem));
@@ -90,10 +97,10 @@ export function moverDisciplina(id, delta) {
 export function salvarAssunto(disciplinaId, id, campos, varios = null) {
   update((d) => {
     if (id) {
-      const a = d.assuntos.find((x) => x.id === id);
-      Object.assign(a, campos);
+      Object.assign(exigir(d.assuntos, id, 'Este assunto foi excluído'), campos);
       return;
     }
+    exigir(d.disciplinas, disciplinaId, 'Esta disciplina foi excluída');
     let ordem = Math.max(0, ...d.assuntos.filter((x) => x.disciplinaId === disciplinaId).map((x) => x.ordem + 1));
     const nomes = varios ?? [campos.nome];
     for (const nome of nomes) d.assuntos.push(novoAssunto(disciplinaId, { ...campos, nome }, ordem++));
@@ -117,6 +124,35 @@ export function definirStatus(id, status) {
     a.status = status;
     a.concluidoEm = status === 'concluido' || status === 'revisado' ? a.concluidoEm || Date.now() : null;
   });
+}
+
+/**
+ * Copia o status de assuntos de outros concursos (ver cruzamento.js). Nunca rebaixa; se o mesmo destino vier
+ * mais de uma vez, vale o mais avançado. Horas, sessões e questões não são copiadas.
+ * @param {{assuntoId: string, origemId: string}[]} pares
+ */
+export function importarProgresso(pares) {
+  const alterados = new Map();
+  update((d) => {
+    const agora = Date.now();
+    const porId = new Map(d.assuntos.map((a) => [a.id, a]));
+    for (const { assuntoId, origemId } of pares) {
+      const a = porId.get(assuntoId);
+      const o = porId.get(origemId);
+      if (!a || !o || STATUS_ORDEM.indexOf(o.status) <= STATUS_ORDEM.indexOf(a.status)) continue;
+      const concursoId = d.disciplinas.find((x) => x.id === o.disciplinaId)?.concursoId ?? '';
+      a.status = o.status;
+      // Data real da conclusão, lá na origem: com a de hoje, pareceria que tudo foi estudado de uma vez agora.
+      a.concluidoEm = isConcluido(o.status) ? a.concluidoEm || o.concluidoEm || agora : null;
+      a.progressoDe = {
+        concursoId, concursoNome: d.concursos.find((c) => c.id === concursoId)?.nome ?? '',
+        assuntoId: o.id, status: o.status, em: agora,
+      };
+      alterados.set(a.id, a.status);
+    }
+  });
+  const concluidos = [...alterados.values()].filter(isConcluido).length;
+  return { total: alterados.size, concluidos, andamento: alterados.size - concluidos };
 }
 
 /* ------------------------------- Ciclos ------------------------------- */

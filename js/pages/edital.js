@@ -8,6 +8,7 @@ import {
 } from '../selectors.js';
 import { baixarModelo, exportarEdital } from '../importer.js';
 import { ImportModal, PromptIAModal } from '../importModal.js';
+import { CruzamentoModal, AvisoCruzamento, OrigemProgresso, podeCruzar } from '../cruzamentoModal.js';
 import { Icon, Modal, Field, useForm, toast, Empty, Menu, ProgressBar } from '../ui.js';
 import { STATUS, STATUS_ORDEM, INCIDENCIA_LABEL, fmtHM, fmtPct, isConcluido, plural, norm } from '../utils.js';
 
@@ -24,7 +25,11 @@ function DisciplinaForm({ concursoId, disc, onClose }) {
     if (!nome) return setErro('Informe o nome da disciplina.');
     const dup = disciplinasDe(concursoId).some((d) => d.id !== disc?.id && norm(d.nome) === norm(nome));
     if (dup) return setErro('Já existe uma disciplina com esse nome.');
-    salvarDisciplina(concursoId, disc?.id, { ...f, nome });
+    try {
+      salvarDisciplina(concursoId, disc?.id, { ...f, nome });
+    } catch (err) {
+      return setErro(err.message);
+    }
     toast(disc ? 'Disciplina atualizada.' : 'Disciplina adicionada.');
     onClose();
   }
@@ -36,8 +41,8 @@ function DisciplinaForm({ concursoId, disc, onClose }) {
         <select value=${f.tipo} onChange=${set('tipo')}><option value="">—</option><option>Básica</option><option>Específica</option></select>
       <//>
       <${Field} label="Bloco / módulo"><input value=${f.bloco} onInput=${set('bloco')} placeholder="Ex.: Bloco I" /><//>
-      <${Field} label="Nº de questões na prova"><input type="number" min="0" value=${f.qtdQuestoes} onInput=${set('qtdQuestoes')} /><//>
-      <${Field} label="Peso"><input type="number" min="0" step="0.5" value=${f.peso} onInput=${set('peso')} /><//>
+      <${Field} label="Nº de questões na prova"><input type="number" inputmode="numeric" min="0" value=${f.qtdQuestoes} onInput=${set('qtdQuestoes')} /><//>
+      <${Field} label="Peso"><input type="number" inputmode="decimal" min="0" step="0.5" value=${f.peso} onInput=${set('peso')} /><//>
       <${Field} label="Nota mínima" hint="Número de acertos ou %"><input value=${f.notaMinima} onInput=${set('notaMinima')} placeholder="Ex.: 40%" /><//>
       <${Field} label="Nota de corte anterior"><input value=${f.notaCorteAnterior} onInput=${set('notaCorteAnterior')} /><//>
       <${Field} label="Professor / material" cls="span-2"><input value=${f.professorMaterial} onInput=${set('professorMaterial')} /><//>
@@ -58,6 +63,13 @@ function AssuntoForm({ disciplinaId, assunto, onClose }) {
   const [erro, setErro] = useState('');
   function salvar(e) {
     e?.preventDefault();
+    try {
+      gravar();
+    } catch (err) {
+      setErro(err.message);
+    }
+  }
+  function gravar() {
     if (varios) {
       const nomes = lista.split('\n').map((s) => s.replace(/^\s*[-•*\d.)]+\s*/, '').trim()).filter(Boolean);
       if (!nomes.length) return setErro('Escreva pelo menos um assunto.');
@@ -109,6 +121,7 @@ export function EditalPage({ concurso }) {
   const [assuntoForm, setAssuntoForm] = useState(null); // { disciplinaId, assunto? }
   const [importar, setImportar] = useState(false);
   const [prompt, setPrompt] = useState(false);
+  const [cruzar, setCruzar] = useState(false);
   const [soAltaMedia, setSoAltaMedia] = useState(false);
   const [busca, setBusca] = useState('');
   const [fechadas, setFechadas] = useState({});
@@ -127,6 +140,7 @@ export function EditalPage({ concurso }) {
 
   const barraAcoes = html`<div class="acoes">
     <button class="btn" onClick=${() => setImportar(true)}><${Icon} name="upload" /> Importar planilha</button>
+    ${podeCruzar(cid) && html`<button class="btn" onClick=${() => setCruzar(true)}><${Icon} name="copy" /> Importar progresso de outro concurso</button>`}
     <${Menu} trigger=${html`<button class="btn"><${Icon} name="download" /> Modelos <${Icon} name="chevronDown" size=${14} /></button>`}>
       <button onClick=${() => baixarModelo(false)}><${Icon} name="file" /> Baixar modelo vazio</button>
       <button onClick=${() => baixarModelo(true)}><${Icon} name="file" /> Baixar modelo de exemplo</button>
@@ -144,6 +158,8 @@ export function EditalPage({ concurso }) {
       </div>
       ${barraAcoes}
     </div>
+
+    <${AvisoCruzamento} concursoId=${cid} onAbrir=${() => setCruzar(true)} />
 
     ${discs.length === 0
       ? html`<div class="opcoes-cadastro">
@@ -202,7 +218,7 @@ export function EditalPage({ concurso }) {
                 ${lista.map((a) => {
                   const qa = qs.porAssunto[a.id];
                   return html`<div class="assunto ${isConcluido(a.status) ? 'concluido' : ''}" key=${a.id}>
-                    <button class="assunto-check" title=${isConcluido(a.status) ? 'Desmarcar' : 'Marcar como concluído'}
+                    <button class="assunto-check" aria-label=${isConcluido(a.status) ? 'Desmarcar assunto' : 'Marcar assunto como concluído'} title=${isConcluido(a.status) ? 'Desmarcar' : 'Marcar como concluído'}
                       onClick=${() => definirStatus(a.id, isConcluido(a.status) ? 'andamento' : 'concluido')}>
                       ${isConcluido(a.status) && html`<${Icon} name="check" size=${14} />`}
                     </button>
@@ -210,6 +226,7 @@ export function EditalPage({ concurso }) {
                       <span class="assunto-nome">${a.nome}</span>
                       ${a.subassunto && html`<span class="assunto-sub">${a.subassunto}</span>`}
                       ${a.legislacao && html`<span class="assunto-leg">${a.legislacao}</span>`}
+                      <${OrigemProgresso} assunto=${a} />
                     </div>
                     <div class="assunto-meta">
                       ${a.incidencia && html`<span class="inc inc-${a.incidencia}">${INCIDENCIA_LABEL[a.incidencia]}</span>`}
@@ -233,6 +250,7 @@ export function EditalPage({ concurso }) {
     ${discForm && html`<${DisciplinaForm} concursoId=${cid} disc=${discForm === 'nova' ? null : discForm} onClose=${() => setDiscForm(null)} />`}
     ${assuntoForm && html`<${AssuntoForm} ...${assuntoForm} onClose=${() => setAssuntoForm(null)} />`}
     ${importar && html`<${ImportModal} concursoId=${cid} onClose=${() => setImportar(false)} onDone=${() => setImportar(false)} />`}
+    ${cruzar && html`<${CruzamentoModal} concursoId=${cid} onClose=${() => setCruzar(false)} />`}
     ${prompt && html`<${PromptIAModal} onClose=${() => setPrompt(false)} />`}
   </main>`;
 }
