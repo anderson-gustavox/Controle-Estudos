@@ -2,16 +2,19 @@
 
 Aplicação web (responsiva e instalável como PWA) para quem estuda para concursos controlar **o que estudar, quanto estudar e se está no ritmo** para zerar o edital antes da prova. Tudo é organizado pelo **edital verticalizado**: disciplina → assunto.
 
-> Fase de teste: os dados ficam no navegador (localStorage). Dá para usar sem conta e fazer backup em arquivo.
+> Fase de teste. O app funciona sem conta, com os dados só no navegador. Com a nuvem (Supabase) ligada, a mesma conta serve no computador e no celular.
 
 ## Funcionalidades
 
 - **Concursos:** vários ao mesmo tempo, cada um com seu edital, ciclo, meta e estatísticas.
 - **Edital verticalizado:** disciplinas → assuntos (→ subassunto), com incidência (Alta/Média/Baixa), status, horas e % de acerto. Cadastro manual, por planilha (.xlsx/.csv) com pré-visualização e erros por linha, ou com IA (modelo + prompt pronto). Busca sem diferenciar acentos e maiúsculas.
+- **Importar progresso de outro concurso:** cruza as matérias e traz o status dos assuntos que você já estudou em outro edital.
 - **Ciclo de estudos:** pesos visuais por disciplina, blocos intercalados (sem repetir a mesma disciplina em sequência), rosca de progresso e acumulador de ciclos. Dá para seguir a ordem sugerida ou escolher a matéria livremente, sempre respeitando o tempo máximo de cada uma no ciclo.
 - **Temporizador** em anel com pausas (horas líquidas), aviso sonoro/notificação e modo foco. Ao finalizar, você confirma os assuntos estudados e pode lançar questões.
 - **Questões e estatísticas:** % de acerto por disciplina e assunto, evolução, assuntos mais fracos, nota mínima e nota líquida (bancas com penalidade).
 - **Meta de zerar o edital:** status começando / adiantado / no ritmo / atrasado, ritmo necessário por semana e projeção.
+- **Nuvem (opcional):** login com e-mail e senha e sincronização entre aparelhos.
+- **Celular:** telas próprias para toque, instalação na tela inicial e uso sem internet.
 
 ### Regras do ciclo
 
@@ -20,6 +23,15 @@ Aplicação web (responsiva e instalável como PWA) para quem estuda para concur
 - O tempo estudado enche os blocos da matéria; o que passar do máximo da matéria no ciclo fica só nas estatísticas. Estudo "fora do ciclo" também.
 - Uma sessão registrada manualmente com data **anterior ao início do ciclo** não entra no ciclo (só nas estatísticas).
 - Excluir uma disciplina tira ela (e seus blocos pendentes) do ciclo aberto; as horas já estudadas continuam no histórico. Excluir um assunto mantém as horas e questões na disciplina.
+
+### Importar progresso de outro concurso
+
+Na tela Edital, o botão **Importar progresso de outro concurso** aparece quando há algo estudado em outro concurso.
+
+- Assuntos de mesmo nome, em disciplinas de mesmo nome, vêm marcados. Os parecidos vêm desmarcados, para você conferir.
+- Só o **status** é copiado, e nunca rebaixa o que já está marcado. Horas, sessões e questões ficam no concurso de origem.
+- A cópia vale para aquele momento: repita para trazer o que há de novo.
+- Os assuntos importados contam no progresso, mas não na projeção de ritmo do novo concurso.
 
 ## Rodar
 
@@ -33,11 +45,29 @@ O app é estático (HTML + CSS + JavaScript em módulos, sem etapa de build), ma
 
 ### Instalar como aplicativo (PWA)
 
-No Chrome/Edge, use o ícone "Instalar" na barra de endereço. No celular, publique a pasta em um host estático com HTTPS (GitHub Pages, Netlify, Vercel…) e use "Adicionar à tela inicial".
+Abra https://anderson-gustavox.github.io/Controle-Estudos/ e:
+
+- **Android (Chrome):** toque em **Instalar** no convite do topo, ou em **menu da conta → Instalar app**.
+- **iPhone (Safari):** toque em **Compartilhar → Adicionar à Tela de Início**. O app instalado guarda os dados separado do Safari: quem usa sem conta deve exportar um backup no Safari e restaurar no app.
+- **Computador (Chrome/Edge):** use o ícone de instalar na barra de endereço.
+
+Depois de aberto uma vez, o app funciona sem internet.
 
 ### Onde ficam os dados
 
-Contas e dados ficam no **localStorage do navegador**, neste dispositivo. Para levar para outro aparelho ou guardar uma cópia, use **menu da conta → Exportar backup / Restaurar backup**.
+| Modo | Onde ficam |
+|---|---|
+| Sem conta, ou com `js/config.js` vazio (como está hoje) | Só no **localStorage** deste navegador |
+| Conta na nuvem | Neste navegador **e** no Supabase |
+
+Para ligar a nuvem e o login, siga [docs/SUPABASE.md](docs/SUPABASE.md). Como a sincronização funciona:
+
+- O app grava primeiro no aparelho e envia em seguida. Sem internet, ele guarda e envia quando a conexão voltar.
+- Mudanças feitas em aparelhos diferentes são juntadas. Uma **exclusão vale para todos**. Se o status de um assunto mudou nos dois, fica o mais avançado.
+- Ao sair da conta, a cópia deste aparelho é apagada. Se faltou enviar algo, ela fica guardada até o próximo login.
+- No primeiro login, o app oferece levar para a conta o que foi feito sem conta naquele navegador.
+
+Em qualquer modo, **menu da conta → Exportar backup / Restaurar backup** guarda uma cópia em arquivo. Restaurar substitui todos os dados da conta.
 
 ## Testes
 
@@ -48,6 +78,8 @@ Com o servidor rodando, abra http://localhost:5173/tests/test.html. O título da
 - importador de planilha (`importer.js`);
 - sessão de estudo, créditos no ciclo, questões e ritmo (`actions.js`, `selectors.js`);
 - integridade dos dados ao excluir disciplinas/assuntos;
+- cruzamento de matérias entre concursos (`cruzamento.js`);
+- mescla e sincronização entre aparelhos, com uma nuvem simulada (`merge.js`, `nuvem.js`);
 - renderização de todas as telas.
 
 `tests/test.html?demo` grava uma conta de demonstração com histórico (útil para ver o app com dados).
@@ -58,7 +90,12 @@ Com o servidor rodando, abra http://localhost:5173/tests/test.html. O título da
 |---|---|
 | `index.html`, `css/app.css` | Página e identidade visual (tema escuro/claro) |
 | `js/app.js` | Cabeçalho, navegação e rotas |
-| `js/store.js` | Estado, persistência, contas locais, backup |
+| `js/store.js` | Estado, persistência, contas, backup |
+| `js/config.js` | Endereço e chave pública do Supabase (vazio = só neste navegador) |
+| `js/auth-nuvem.js` | Login na nuvem: entrar, criar conta, trocar senha |
+| `js/nuvem.js`, `js/merge.js` | Sincronização e mescla dos dados de dois aparelhos |
+| `js/cruzamento.js`, `js/cruzamentoModal.js` | Importar progresso de outro concurso |
+| `js/instalar.js` | Convite e ajuda para instalar o app |
 | `js/actions.js` | Alterações nos dados: CRUD, sessões, créditos no ciclo, questões (com validação) |
 | `js/selectors.js` | Cálculos: progresso, ritmo, estatísticas |
 | `js/cycle.js` | Algoritmo do ciclo (pesos → horas → blocos intercalados) |
@@ -67,7 +104,8 @@ Com o servidor rodando, abra http://localhost:5173/tests/test.html. O título da
 | `js/ui.js`, `js/charts.js` | Componentes de interface e gráficos em SVG |
 | `js/utils.js` | Datas, números, textos e formatação pt-BR |
 | `js/pages/*` | Telas: login, concursos, início, edital, ciclo, questões, estatísticas, meta |
-| `vendor/` | Preact + htm e SheetJS (incluídos localmente) |
+| `supabase/esquema.sql`, `docs/SUPABASE.md` | Tabelas e regras de segurança; guia para ligar a nuvem |
+| `vendor/` | Preact + htm, SheetJS e supabase-js (incluídos localmente) |
 | `sw.js`, `manifest.webmanifest`, `icons/` | PWA / offline |
 | `servidor.py`, `iniciar.bat` | Servidor local |
 | `tests/` | Testes no navegador |
@@ -93,4 +131,7 @@ Regras do importador:
 
 1. Rode os testes (`tests/test.html`) e adicione um teste para cada bug corrigido ou regra nova.
 2. Se criar ou renomear arquivos do app, atualize a lista `ARQUIVOS` em `sw.js`. A cada mudança publicada, aumente a versão de `CACHE` (`zera-edital-vN`).
-3. Atualize este README quando mudar uma regra, uma tela, a estrutura de pastas ou o jeito de rodar/testar.
+3. `js/config.js` é público: só a chave *publishable* pode ficar nele, **nunca** a `secret` ou a `service_role`.
+4. A branch `main` publica direto no site. Trabalhe em outra branch e abra um pull request.
+5. Se mudar `supabase/esquema.sql`, rode o arquivo de novo no SQL Editor do Supabase.
+6. Atualize este README quando mudar uma regra, uma tela, a estrutura de pastas ou o jeito de rodar/testar.
