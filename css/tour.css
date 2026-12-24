@@ -1,0 +1,110 @@
+/* Tour guiado (js/tour.js). Usa as cores e fontes de app.css, então acompanha o tema claro/escuro. */
+
+#tour { --tour-veu: rgba(4, 4, 7, 0.74); }
+[data-theme='claro'] #tour { --tour-veu: rgba(22, 22, 32, 0.56); }
+#tour[hidden] { display: none; }
+
+/* Espaço para rolar um destaque do fim da página até onde o balão caiba. */
+body.tour-ativo .pagina { padding-bottom: 60vh; }
+/* Os avisos do app vão para o canto, para não cobrir os botões do balão. */
+body.tour-ativo .dica { display: none; }
+body.tour-ativo .toast { left: 1.25rem; transform: none; }
+
+/* ------------------------------- Holofote ------------------------------- */
+/* A sombra enorme escurece o resto da tela; posição e tamanho vêm do JavaScript, quadro a quadro. */
+.tour-luz {
+  position: fixed; top: 0; left: 0; z-index: 70; pointer-events: none; will-change: transform, width, height;
+  box-shadow: 0 0 0 2px var(--primaria), 0 0 0 200vmax var(--tour-veu); transition: opacity 0.2s; animation: tour-acender 0.25s ease-out;
+}
+.tour-luz.fechada { box-shadow: 0 0 0 0 transparent, 0 0 0 200vmax var(--tour-veu); }
+.tour-luz.apagada { opacity: 0; }
+@keyframes tour-acender { from { opacity: 0; } }
+/* Uma onda só, quando o holofote chega: mostra onde olhar sem ficar piscando. */
+.tour-onda {
+  position: absolute; inset: 0; border-radius: inherit; border: 2px solid var(--primaria); opacity: 0;
+  animation: tour-onda 0.7s ease-out 0.36s;
+}
+@keyframes tour-onda { from { opacity: 0.9; inset: 0; } to { opacity: 0; inset: -16px; } }
+
+/* --------------------------------- Balão --------------------------------- */
+.tour-balao { position: fixed; top: 0; left: 0; z-index: 72; width: 372px; max-width: calc(100vw - 24px); outline: none; will-change: transform; }
+.tour-balao.largo { width: 470px; }
+.tour-balao.estreito { width: 320px; }
+.estreito .tour-pips i { width: 6px; }
+.estreito footer .btn { padding-inline: 0.7rem; }
+.largo .tour-escolhas { flex-direction: row; }
+.largo .tour-escolhas .btn { flex: 1 1 auto; }
+/* Em janelas menores, as caixas do app vão para a esquerda e deixam lugar para o balão. */
+@media (max-width: 1250px) { body.tour-ativo .modal-fundo { justify-items: start; } }
+body.tour-janela .modal-fundo { justify-items: start; }
+body.tour-janela .modal-largo { max-width: min(860px, calc(100vw - 376px)); }
+.tour-miolo {
+  position: relative; background: var(--card); border: 1px solid var(--borda-forte); border-radius: var(--raio); box-shadow: var(--sombra);
+}
+.tour-balao .tour-miolo { padding: 0.85rem 1.1rem 0.9rem; animation: tour-entrar 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.tour-balao .tour-miolo::before {
+  content: ''; position: absolute; width: 12px; height: 12px; background: var(--card); border: solid var(--borda-forte); border-width: 1px 0 0 1px;
+}
+.tour-balao[data-lado='baixo'] .tour-miolo::before { left: var(--bico-x); top: -7px; transform: translateX(-50%) rotate(45deg); }
+.tour-balao[data-lado='cima'] .tour-miolo::before { left: var(--bico-x); bottom: -7px; transform: translateX(-50%) rotate(225deg); }
+.tour-balao[data-lado='direita'] .tour-miolo::before { top: var(--bico-y); left: -7px; transform: translateY(-50%) rotate(-45deg); }
+.tour-balao[data-lado='esquerda'] .tour-miolo::before { top: var(--bico-y); right: -7px; transform: translateY(-50%) rotate(135deg); }
+.tour-balao[data-lado='canto'] .tour-miolo::before { display: none; }
+@keyframes tour-entrar { from { opacity: 0; transform: scale(0.96); } }
+
+.tour-balao header, .tour-balao footer { display: flex; align-items: center; gap: 0.9rem; }
+.tour-balao header { justify-content: space-between; }
+.tour-progresso { display: flex; align-items: center; gap: 0.6rem; font-size: 0.78rem; font-weight: 600; color: var(--texto-suave); white-space: nowrap; }
+/* Os mesmos bloquinhos dos pesos do ciclo */
+.tour-pips { display: flex; gap: 3px; }
+.tour-pips i { width: 8px; height: 14px; border-radius: 3px; background: var(--trilho); transition: background 0.3s, transform 0.3s; }
+[data-theme='claro'] .tour-pips i { background: var(--borda-forte); }
+.tour-pips i.feito, .tour-pips i.atual { background: var(--primaria); }
+.tour-pips i.atual { transform: scaleY(1.3); }
+
+.tour-conteudo { padding: 0.75rem 0 0.8rem; animation: tour-texto 0.32s ease-out; }
+@keyframes tour-texto { from { opacity: 0; transform: translateY(6px); } }
+.tour-miolo h2 { font-family: var(--fonte-titulo); font-size: 1.55rem; font-weight: 700; line-height: 1.1; letter-spacing: 0.01em; margin-bottom: 0.4rem; }
+.tour-conteudo p { margin: 0; line-height: 1.5; font-size: 0.94rem; }
+.tour-conteudo .tour-dica { margin-top: 0.55rem; font-weight: 600; color: var(--primaria-texto); }
+.tour-escolhas { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.85rem; }
+.tour-link, .tour-encerrar {
+  background: none; border: none; padding: 0.35rem 0; font-size: 0.85rem; font-weight: 600; color: var(--texto-suave); border-radius: 4px; white-space: nowrap;
+}
+.tour-link:hover:not(:disabled), .tour-encerrar:hover { color: var(--texto); text-decoration: underline; }
+.tour-link:disabled { opacity: 0.45; cursor: default; }
+
+/* ------------------------- Convite, retomada e fim ------------------------- */
+.tour-palco { position: fixed; inset: 0; z-index: 72; display: grid; place-items: center; padding: 1rem; overflow-y: auto; }
+.tour-dialogo { width: 100%; max-width: 440px; outline: none; }
+.tour-dialogo .tour-miolo { padding: 2rem 2rem 1.6rem; text-align: center; animation: tour-entrar 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.tour-dialogo h2 { font-size: 2.1rem; margin-bottom: 0.6rem; }
+.tour-dialogo p { margin: 0; color: var(--texto-suave); line-height: 1.55; }
+.tour-botoes { display: flex; justify-content: center; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.4rem; }
+.tour-botoes .btn { padding: 0.65rem 1.15rem; }
+.tour-dialogo .tour-nota { margin-top: 1.1rem; font-size: 0.82rem; }
+
+.tour-anel { display: block; margin: 0 auto 1rem; overflow: visible; }
+.tour-anel * { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.tour-anel .trilho { stroke: var(--trilho); stroke-width: 4; }
+[data-theme='claro'] .tour-anel .trilho { stroke: var(--borda-forte); }
+.tour-anel .arco { stroke: var(--primaria); stroke-width: 4; stroke-dasharray: 75 100; animation: tour-arco 0.7s cubic-bezier(0.3, 0.7, 0.2, 1) 0.1s backwards; }
+.tour-anel.cheio .arco { stroke-dasharray: 100 100; }
+.tour-anel .letra { stroke: var(--texto); stroke-width: 2.6; }
+.tour-anel .visto { stroke: var(--texto); stroke-width: 3; stroke-dasharray: 100; animation: tour-visto 0.3s ease-out 0.7s backwards; }
+@keyframes tour-arco { from { stroke-dasharray: 0 100; } }
+@keyframes tour-visto { from { stroke-dashoffset: 100; opacity: 0; } to { stroke-dashoffset: 0; } }
+
+.tour-blocos { position: absolute; left: 50%; top: 74px; pointer-events: none; }
+.tour-blocos i { position: absolute; width: 9px; height: 15px; margin: -7px -4px; border-radius: 3px; opacity: 0; animation: tour-bloco 1.15s cubic-bezier(0.15, 0.75, 0.35, 1); }
+@keyframes tour-bloco {
+  0% { opacity: 0; transform: scale(0.4); }
+  12% { opacity: 1; }
+  65% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 26px)) rotate(var(--giro)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #tour *, #tour *::before { animation: none !important; transition: none !important; }
+  .tour-blocos { display: none; }
+}

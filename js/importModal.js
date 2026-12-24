@@ -78,7 +78,7 @@ export function ImportModal({ concursoId, onClose, onDone }) {
 
   const rodape = previa
     ? html`<button class="btn" onClick=${() => { setPrevia(null); setArquivo(null); }}>Escolher outro arquivo</button>
-        <button class="btn btn-primario" disabled=${!previa.assuntos.length} onClick=${confirmar}>
+        <button class="btn btn-primario" data-tour="confirmar-importacao" disabled=${!previa.assuntos.length} onClick=${confirmar}>
           <${Icon} name="check" /> ${previa.erros.length ? 'Importar ignorando linhas com erro' : 'Confirmar importação'}
         </button>`
     : html`<button class="btn" data-fechar>Cancelar</button>`;
@@ -96,7 +96,7 @@ export function ImportModal({ concursoId, onClose, onDone }) {
         <input ref=${input} type="file" accept=".xlsx,.xls,.csv" hidden onChange=${(e) => abrir(e.target.files[0])} />
       </div>
       ${erroLeitura && html`<p class="erro-msg">${erroLeitura}</p>`}
-      <div class="linha-acoes">
+      <div class="linha-acoes" data-tour="modelos">
         <button class="btn btn-link" onClick=${() => baixarModelo(false)}><${Icon} name="download" /> Baixar modelo vazio</button>
         <button class="btn btn-link" onClick=${() => baixarModelo(true)}><${Icon} name="download" /> Baixar modelo de exemplo preenchido</button>
         <button class="btn btn-link" onClick=${() => setPrompt(true)}><${Icon} name="sparkles" /> Preencher com IA</button>
