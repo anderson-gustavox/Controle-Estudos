@@ -69,6 +69,8 @@ function arrumar(d) {
   d.disciplinas = d.disciplinas.filter(doConcurso);
   const discs = new Set(d.disciplinas.map((x) => x.id));
   d.assuntos = d.assuntos.filter((a) => discs.has(a.disciplinaId));
+  const assuntos = new Set(d.assuntos.map((a) => a.id));
+  if (d.vinculos) d.vinculos = d.vinculos.filter((v) => assuntos.has(v.a) && assuntos.has(v.b));
   d.ciclos = d.ciclos.filter(doConcurso).map((c) => {
     if (c.concluidoEm) return c;
     const blocos = c.blocos.filter((b) => discs.has(b.disciplinaId)).map((b, i) => (b.posicao === i ? b : { ...b, posicao: i }));

@@ -1,9 +1,11 @@
 // Testes do cruzamento de matérias entre concursos. Chamado por tests/test.js: testesCruzamento(t, eq, ok).
 
-import { store, emptyData } from '../js/store.js';
+import { store, emptyData, migrate } from '../js/store.js';
+import { mesclarDados } from '../js/merge.js';
+import { todayISO, addDaysISO } from '../js/utils.js';
 import * as A from '../js/actions.js';
 import * as S from '../js/selectors.js';
-import { normalizarNome, compararDisciplinas, compararAssuntos, buscarCorrespondencias, concursosComProgresso } from '../js/cruzamento.js';
+import { normalizarNome, compararDisciplinas, compararAssuntos, buscarCorrespondencias, concursosComProgresso, assuntosEmComum, equivalentes, MARCA_EXEMPLO } from '../js/cruzamento.js';
 
 /** edital: { Disciplina: ['Assunto' | ['Assunto', 'Subassunto', 'status', concluidoEm]] } */
 function criar(nome, edital) {
@@ -115,7 +117,7 @@ export function testesCruzamento(t, eq, ok) {
     ok(Object.values(x.progressoDe).every((v) => v !== undefined), 'sem undefined');
     eq(buscarCorrespondencias(store.data, b.id).total, 0, 'nada novo depois de importar');
     A.definirStatus(a.ids['Pontuação'], 'concluido');
-    eq(nomes(buscarCorrespondencias(store.data, b.id).iguais), ['Pontuação'], 'repetir traz o novo');
+    eq(S.getAssunto(b.ids['Pontuação']).status, 'concluido', 'o que vier depois sincroniza sozinho');
     A.excluirConcurso(a.id);
     eq([S.getAssunto(b.ids.Crase).status, buscarCorrespondencias(store.data, b.id).total], ['concluido', 0], 'origem excluída');
   });
@@ -126,6 +128,131 @@ export function testesCruzamento(t, eq, ok) {
     eq(buscarCorrespondencias(store.data, b.id).total, 0);
     eq(A.importarProgresso([{ assuntoId: b.ids.Crase, origemId: a.ids.Crase }, { assuntoId: 'x', origemId: 'y' }]).total, 0);
     eq([S.getAssunto(b.ids.Crase).status, S.getAssunto(b.ids.Crase).progressoDe], ['revisado', undefined]);
+  });
+
+  const st = (id) => S.getAssunto(id).status;
+
+  caso('sincronia: concluir conclui o igual nos outros concursos', () => {
+    const a = criar('PMPE', { Port: ['Crase', 'Pontuação'] });
+    const b = criar('GCM', { PORT: ['1. CRASE', ['Pontuação', '', 'andamento']], Info: ['Crase'] });
+    const c = criar('TJPE', { Port: [['Crase', '', 'revisado', 7]] });
+    const r = A.definirStatus(a.ids.Crase, 'concluido');
+    eq(r.map((x) => [x.assuntoId, x.concursoNome]), [[b.ids['1. CRASE'], 'GCM']]);
+    const x = S.getAssunto(b.ids['1. CRASE']);
+    eq([x.status, x.concluidoEm, x.progressoDe.auto], ['concluido', S.getAssunto(a.ids.Crase).concluidoEm, true]);
+    eq([st(b.ids.Crase), st(c.ids.Crase), S.getAssunto(c.ids.Crase).concluidoEm], ['nao_iniciado', 'revisado', 7], 'outra disciplina e mais avançado');
+    eq(A.definirStatus(a.ids['Pontuação'], 'andamento'), [], 'andamento não sincroniza');
+    eq([S.totalSegundos(b.id), S.questoesDe(b.id).length], [0, 0]);
+    eq(migrate(store.data), store.data, 'sobrevive à validação');
+  });
+  caso('sincronia: desmarcar desfaz só o que ela fez', () => {
+    const a = criar('A', { Port: ['Crase', 'Pontuação'] });
+    const b = criar('B', { Port: [['Crase', '', 'andamento'], ['Pontuação', '', 'concluido', 3]] });
+    A.definirStatus(a.ids.Crase, 'concluido');
+    A.definirStatus(a.ids['Pontuação'], 'concluido');
+    A.definirStatus(a.ids.Crase, 'andamento');
+    A.definirStatus(a.ids['Pontuação'], 'andamento');
+    const x = S.getAssunto(b.ids.Crase);
+    eq([x.status, x.concluidoEm, x.progressoDe], ['andamento', null, undefined]);
+    eq(st(b.ids['Pontuação']), 'concluido', 'concluído por conta própria');
+    A.definirStatus(a.ids.Crase, 'revisado');
+    A.definirStatus(a.ids.Crase, 'concluido');
+    eq(st(b.ids.Crase), 'concluido', 'de revisado para concluído');
+    A.definirStatus(b.ids.Crase, 'revisado');
+    A.definirStatus(a.ids.Crase, 'nao_iniciado');
+    eq(st(b.ids.Crase), 'revisado', 'a pessoa avançou depois: não mexe');
+  });
+  caso('sincronia: revisar sobe o que já estava concluído, e voltar devolve', () => {
+    const a = criar('A', { Port: [['Crase', '', 'concluido', 1]] });
+    const b = criar('B', { Port: [['Crase', '', 'concluido', 2]] });
+    A.definirStatus(a.ids.Crase, 'revisado');
+    eq([st(b.ids.Crase), S.getAssunto(b.ids.Crase).concluidoEm], ['revisado', 2]);
+    A.definirStatus(a.ids.Crase, 'nao_iniciado');
+    eq([st(b.ids.Crase), S.getAssunto(b.ids.Crase).concluidoEm], ['concluido', 2]);
+  });
+  caso('sincronia: botão Desfazer devolve os outros e mantém este', () => {
+    const a = criar('A', { Port: ['Crase'] });
+    const b = criar('B', { Port: [['Crase', '', 'andamento']] });
+    const r = A.definirStatus(a.ids.Crase, 'concluido');
+    eq(A.desfazerSincronia(r.map((x) => x.assuntoId)), 1);
+    eq([st(a.ids.Crase), st(b.ids.Crase)], ['concluido', 'andamento']);
+    eq(A.desfazerSincronia(r.map((x) => x.assuntoId)), 0);
+  });
+  caso('sincronia: vale ao finalizar uma sessão', () => {
+    const a = criar('A', { Port: ['Crase'] });
+    const b = criar('B', { Port: ['Crase'] });
+    A.iniciarSessao({ concursoId: a.id, disciplinaId: S.disciplinasDe(a.id)[0].id, duracaoMin: 30 });
+    const r = A.finalizarSessao({ assuntoIds: [a.ids.Crase], concluirIds: [a.ids.Crase] });
+    eq([r.length, st(b.ids.Crase), S.sessoesDe(b.id).length], [1, 'concluido', 0]);
+  });
+  caso('sincronia: parecido só depois de confirmado; separar um igual desliga', () => {
+    const a = criar('PMPE', { 'Direito Constitucional': ['Direitos e garantias fundamentais', 'Segurança pública'] });
+    const b = criar('GCM', { 'Direito Constitucional': ['Garantias fundamentais', 'Segurança pública'] });
+    const [a1, b1] = [a.ids['Direitos e garantias fundamentais'], b.ids['Garantias fundamentais']];
+    let r = assuntosEmComum(store.data, a.id);
+    eq([r.iguais.length, r.parecidos.length, r.pendentes, r.parecidos[0].ligado], [1, 1, 1, null]);
+    A.definirStatus(a1, 'concluido');
+    eq(st(b1), 'nao_iniciado');
+    A.definirStatus(a1, 'nao_iniciado');
+    A.decidirVinculos([{ a: b1, b: a1, ligado: true }, { a: a.ids['Segurança pública'], b: b.ids['Segurança pública'], ligado: false }]);
+    r = assuntosEmComum(store.data, a.id);
+    eq([r.iguais[0].ligado, r.parecidos[0].ligado, r.pendentes], [false, true, 0]);
+    A.definirStatus(a1, 'concluido');
+    A.definirStatus(a.ids['Segurança pública'], 'concluido');
+    eq([st(b1), st(b.ids['Segurança pública'])], ['concluido', 'nao_iniciado']);
+    A.excluirAssunto(b1);
+    eq(store.data.vinculos.length, 1, 'decisão de assunto excluído sai');
+    A.excluirConcurso(a.id);
+    eq(store.data.vinculos, []);
+  });
+  caso('sincronia: dois assuntos ligados ao mesmo não concluem um ao outro', () => {
+    const a = criar('A', { Port: ['Concordância verbal', 'Concordância nominal'] });
+    const b = criar('B', { Port: ['Concordância verbal e nominal'] });
+    const c = criar('C', { Port: ['Concordância nominal'] });
+    const alvo = b.ids['Concordância verbal e nominal'];
+    A.decidirVinculos(Object.values(a.ids).map((id) => ({ a: id, b: alvo, ligado: true })));
+    A.definirStatus(a.ids['Concordância verbal'], 'concluido');
+    eq([st(alvo), st(a.ids['Concordância nominal']), st(c.ids['Concordância nominal'])], ['concluido', 'nao_iniciado', 'nao_iniciado']);
+  });
+  caso('sincronia: o exemplo do tour não troca nada com os concursos de verdade', () => {
+    const a = criar('PMPE', { Port: ['Crase'] });
+    const x = criar('Exemplo', { Port: ['Crase'] });
+    A.salvarConcurso(x.id, { infos: { observacoes: `${MARCA_EXEMPLO} Pode apagar. (1)` } });
+    eq(A.definirStatus(x.ids.Crase, 'concluido'), []);
+    eq([st(a.ids.Crase), equivalentes(store.data, a.ids.Crase), concursosComProgresso(store.data, a.id), assuntosEmComum(store.data, a.id).iguais], ['nao_iniciado', [], [], []]);
+  });
+  caso('sincronia: conta no ritmo; o importado continua fora', () => {
+    const a = criar('A', { Port: ['Crase', 'Pontuação', 'Sintaxe'] });
+    const b = criar('B', { Port: ['Crase', 'Pontuação', 'Sintaxe'] });
+    const meta = { dataInicio: addDaysISO(todayISO(), -10), dataMetaZerar: addDaysISO(todayISO(), 30) };
+    A.salvarConcurso(b.id, meta);
+    const projecao = () => S.ritmo(store.data.concursos.find((c) => c.id === b.id)).projecao;
+    A.definirStatus(a.ids.Crase, 'concluido');
+    ok(projecao(), 'auto conta');
+    A.desfazerSincronia([b.ids.Crase]);
+    A.importarProgresso([{ assuntoId: b.ids.Crase, origemId: a.ids.Crase }]);
+    eq(projecao(), null);
+    A.definirStatus(a.ids.Crase, 'revisado');
+    eq([st(b.ids.Crase), projecao()], ['revisado', null], 'importado e depois revisado');
+  });
+  caso('sincronia: dois aparelhos', () => {
+    const a = criar('A', { Port: ['Crase', 'Regência'] });
+    const b = criar('B', { Port: ['Crase', 'Regência verbal'] });
+    const base = structuredClone(store.data);
+    A.definirStatus(a.ids.Crase, 'concluido');
+    A.decidirVinculos([{ a: a.ids['Regência'], b: b.ids['Regência verbal'], ligado: true }]);
+    const local = structuredClone(store.data);
+    store.data = structuredClone(base);
+    A.decidirVinculos([{ a: b.ids['Regência verbal'], b: a.ids['Regência'], ligado: true }]);
+    A.definirStatus(b.ids.Crase, 'andamento');
+    const r = mesclarDados(base, local, store.data);
+    eq([r.assuntos.find((x) => x.id === b.ids.Crase).status, r.vinculos.length], ['concluido', 1]);
+    const antigo = structuredClone(base);
+    delete antigo.vinculos;
+    eq(mesclarDados(antigo, local, antigo).vinculos.length, 1, 'nuvem gravada por versão antiga');
+    store.data = structuredClone(local);
+    A.excluirAssunto(a.ids['Regência']);
+    eq(mesclarDados(base, local, store.data).vinculos.length, 0);
   });
 
   store.data = anterior;

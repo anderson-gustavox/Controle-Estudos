@@ -12,6 +12,7 @@ import { nuvem } from './nuvem.js';
 import { excluirConcurso, descartarSessao, retomarSessao } from './actions.js';
 import { getConcurso, disciplinasDe, assuntosDe, cicloAtual, ultimoCiclo } from './selectors.js';
 import { workbookExemplo } from './importer.js';
+import { MARCA_EXEMPLO } from './cruzamento.js';
 import { Icon, navigate, parseRoute, toast } from './ui.js';
 import { addDaysISO, clamp, isoToDate, todayISO, uid, PALETA } from './utils.js';
 
@@ -107,7 +108,7 @@ export function planilhaExemplo(marca) {
   wb.Sheets.Concurso = X.utils.aoa_to_sheet(linhas.map(([k, v]) => [k, k in trocas ? trocas[k] : v]));
   return new File([X.write(wb, { type: 'array', bookType: 'xlsx' })], 'edital-de-exemplo.xlsx');
 }
-export const novaMarca = () => `Concurso de exemplo, criado pelo tour. Pode apagar. (${uid()})`;
+export const novaMarca = () => `${MARCA_EXEMPLO} Pode apagar. (${uid()})`;
 export const acharExemplo = (marca) => (marca && store.data.concursos.find((c) => c.infos?.observacoes === marca)?.id) || null;
 
 /** Alguns dias de estudo fictícios, para as estatísticas do exemplo não aparecerem vazias. Só mexe no concurso recebido. */

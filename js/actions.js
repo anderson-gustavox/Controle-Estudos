@@ -3,6 +3,7 @@
 import { store, update } from './store.js';
 import { uid, tsToISO, STATUS_ORDEM, isConcluido } from './utils.js';
 import { cicloAtual } from './selectors.js';
+import { nivelStatus, idVinculo, propagarConclusao, recolherConclusao, devolverConclusao, limparVinculos } from './cruzamento.js';
 
 /* ----------------------------- Concursos ----------------------------- */
 
@@ -33,6 +34,7 @@ export function excluirConcurso(id) {
     d.sessoes = d.sessoes.filter((x) => x.concursoId !== id);
     d.questoes = d.questoes.filter((x) => x.concursoId !== id);
     if (d.sessaoAtiva?.concursoId === id) d.sessaoAtiva = null;
+    limparVinculos(d);
   });
 }
 
@@ -78,6 +80,7 @@ export function excluirDisciplina(id) {
       c.disciplinas = c.disciplinas.filter((x) => x.disciplinaId !== id);
       verificarFimCiclo(c);
     }
+    limparVinculos(d);
   });
 }
 
@@ -114,15 +117,53 @@ export function excluirAssunto(id) {
     for (const s of d.sessoes) if (s.assuntoIds?.includes(id)) s.assuntoIds = s.assuntoIds.filter((x) => x !== id);
     for (const q of d.questoes) if (q.assuntoId === id) q.assuntoId = null;
     if (d.sessaoAtiva?.assuntoId === id) d.sessaoAtiva.assuntoId = null;
+    limparVinculos(d);
   });
 }
 
+/**
+ * Muda o status e mantém os outros concursos em dia: concluir conclui também os assuntos equivalentes; voltar atrás
+ * desfaz neles só o que tinha sido concluído por causa deste.
+ * @returns {{assuntoId, concursoId, concursoNome}[]} o que foi concluído nos outros concursos
+ */
 export function definirStatus(id, status) {
+  let sincronizados = [];
   update((d) => {
     const a = d.assuntos.find((x) => x.id === id);
     if (!a) return;
+    const antes = nivelStatus(a.status);
     a.status = status;
-    a.concluidoEm = status === 'concluido' || status === 'revisado' ? a.concluidoEm || Date.now() : null;
+    a.concluidoEm = isConcluido(status) ? a.concluidoEm || Date.now() : null;
+    if (nivelStatus(status) > antes) sincronizados = propagarConclusao(d, [id]);
+    else if (nivelStatus(status) < antes) recolherConclusao(d, id, status);
+  });
+  return sincronizados;
+}
+
+/** Desfaz a última sincronia (o "Desfazer" do aviso), sem mexer no assunto que a pessoa concluiu. */
+export function desfazerSincronia(assuntoIds) {
+  let n = 0;
+  update((d) => {
+    n = devolverConclusao(d, assuntoIds);
+  });
+  return n;
+}
+
+/**
+ * Guarda se dois assuntos de concursos diferentes são o mesmo (ligado: true) ou não (false).
+ * Só decide; para trazer o progresso que já existe, use importarProgresso.
+ * @param {{a: string, b: string, ligado: boolean}[]} decisoes
+ */
+export function decidirVinculos(decisoes) {
+  update((d) => {
+    const ids = new Set(d.assuntos.map((x) => x.id));
+    const mapa = new Map((d.vinculos || []).map((v) => [v.id, v]));
+    for (const { a, b, ligado } of decisoes) {
+      if (a === b || !ids.has(a) || !ids.has(b)) continue;
+      const id = idVinculo(a, b);
+      mapa.set(id, { id, a, b, ligado: !!ligado, em: Date.now() });
+    }
+    d.vinculos = [...mapa.values()];
   });
 }
 
@@ -306,12 +347,14 @@ export function descartarSessao() {
 /**
  * Finaliza a sessão ativa.
  * @param {object} r { assuntoIds, concluirIds, marcarBlocoFeito, questoes: {feitas, acertos, fonte} | null, segundosAjustados? }
+ * @returns o que foi concluído também nos outros concursos (como em definirStatus)
  */
 export function finalizarSessao(r) {
   if (r.questoes && r.questoes.feitas > 0) {
     const erro = erroQuestoes(r.questoes.feitas, r.questoes.acertos);
     if (erro) throw new Error(erro);
   }
+  let sincronizados = [];
   update((d) => {
     const s = d.sessaoAtiva;
     if (!s) return;
@@ -331,12 +374,15 @@ export function finalizarSessao(r) {
         segundos: seg, marcarFeito: r.marcarBlocoFeito,
       });
     }
+    const novos = [];
     for (const a of d.assuntos) {
       if (r.concluirIds?.includes(a.id)) {
+        if (!isConcluido(a.status)) novos.push(a.id);
         if (a.status !== 'revisado') a.status = 'concluido';
         a.concluidoEm ??= agora;
       } else if (r.assuntoIds?.includes(a.id) && a.status === 'nao_iniciado') a.status = 'andamento';
     }
+    sincronizados = propagarConclusao(d, novos, agora);
     if (r.questoes && r.questoes.feitas > 0) {
       d.questoes.push({
         id: uid(), concursoId: s.concursoId, disciplinaId: s.disciplinaId,
@@ -347,6 +393,7 @@ export function finalizarSessao(r) {
     }
     d.sessaoAtiva = null;
   });
+  return sincronizados;
 }
 
 /** Registro manual de sessão (estudo feito fora do app). */

@@ -1,7 +1,7 @@
 // Cruzamento de matérias entre concursos: encontra os assuntos em comum para importar o progresso.
-// Lógica pura: recebe os dados por parâmetro, não altera nada e não depende da tela.
+// Também leva a conclusão de um assunto para os equivalentes (sincronia). Recebe os dados por parâmetro e não depende da tela.
 
-import { norm, STATUS_ORDEM } from './utils.js';
+import { norm, isConcluido, STATUS_ORDEM } from './utils.js';
 
 export const nivelStatus = (s) => Math.max(0, STATUS_ORDEM.indexOf(s));
 
@@ -135,11 +135,15 @@ export function compararAssuntos(a, b) {
 
 /* --------------------------- Busca nos dados --------------------------- */
 
+/** Começo da observação do concurso criado pelo tour. Ele é de mentira: nunca troca progresso com os outros. */
+export const MARCA_EXEMPLO = 'Concurso de exemplo, criado pelo tour.';
+export const ehExemplo = (concurso) => String(concurso?.infos?.observacoes ?? '').startsWith(MARCA_EXEMPLO);
+
 /** Outros concursos que têm algum assunto já iniciado (os únicos de onde há o que importar). */
 export function concursosComProgresso(dados, destinoId) {
   const concursoDaDisc = new Map(dados.disciplinas.map((d) => [d.id, d.concursoId]));
   const com = new Set(dados.assuntos.filter((a) => nivelStatus(a.status) > 0).map((a) => concursoDaDisc.get(a.disciplinaId)));
-  return dados.concursos.filter((c) => c.id !== destinoId && com.has(c.id));
+  return dados.concursos.filter((c) => c.id !== destinoId && com.has(c.id) && !ehExemplo(c));
 }
 
 /**
@@ -198,4 +202,167 @@ export function buscarCorrespondencias(dados, destinoId, origemId = null) {
     if (parecidos.length) res.parecidos.push({ disciplina, itens: parecidos });
   }
   return res;
+}
+
+/* ------------------------------ Sincronia ------------------------------ */
+// Assuntos equivalentes são concluídos juntos. Equivalente = mesmo nome de disciplina e assunto, ou um par que a
+// pessoa confirmou. As decisões ficam em dados.vinculos: { id, a, b, ligado, em } (ligado: false = "não são o mesmo").
+
+/** Id igual nos dois sentidos e em qualquer aparelho: a mesma decisão tomada em dois lugares vira uma só. */
+export const idVinculo = (a, b) => [a, b].sort().join('~');
+
+function indexar(dados) {
+  const discs = new Map(dados.disciplinas.map((d) => [d.id, d]));
+  const concursos = new Map(dados.concursos.filter((c) => !ehExemplo(c)).map((c) => [c.id, c]));
+  const itens = new Map(); // assuntoId -> { assunto, disciplina, concurso, chave }
+  const porChave = new Map();
+  for (const assunto of dados.assuntos) {
+    const disciplina = discs.get(assunto.disciplinaId);
+    const concurso = concursos.get(disciplina?.concursoId);
+    if (!concurso) continue;
+    const nome = completo(assunto);
+    const item = { assunto, disciplina, concurso, chave: nome && `${normalizarNome(disciplina.nome)}|${nome}` };
+    itens.set(assunto.id, item);
+    if (!nome) continue;
+    if (!porChave.has(item.chave)) porChave.set(item.chave, []);
+    porChave.get(item.chave).push(item);
+  }
+  const decisoes = new Map((dados.vinculos || []).map((v) => [idVinculo(v.a, v.b), !!v.ligado]));
+  const ligados = new Map();
+  for (const v of dados.vinculos || []) {
+    if (!v.ligado) continue;
+    for (const [de, para] of [[v.a, v.b], [v.b, v.a]]) ligados.set(de, [...(ligados.get(de) || []), para]);
+  }
+  return { itens, porChave, decisoes, ligados };
+}
+
+/**
+ * Assuntos de outros concursos que são o mesmo que este: os iguais, os ligados a qualquer um dos iguais e os iguais aos
+ * ligados. Não encadeia mais que isso: quem liga dois assuntos a um só não quer que um conclua o outro.
+ * @returns {{assunto, disciplina, concurso}[]}
+ */
+export function equivalentes(dados, assuntoId, indice = indexar(dados)) {
+  const { itens, porChave, decisoes, ligados } = indice;
+  const eu = itens.get(assuntoId);
+  if (!eu) return [];
+  const iguais = (x) => (porChave.get(x.chave) || []).filter((y) =>
+    y.concurso.id !== x.concurso.id && decisoes.get(idVinculo(x.assunto.id, y.assunto.id)) !== false);
+  const achados = new Map();
+  const juntar = (x) => achados.set(x.assunto.id, x);
+  const base = [eu, ...iguais(eu)];
+  base.forEach(juntar);
+  for (const x of base) {
+    for (const id of ligados.get(x.assunto.id) || []) {
+      const y = itens.get(id);
+      if (y) [y, ...iguais(y)].forEach(juntar);
+    }
+  }
+  return [...achados.values()].filter((x) =>
+    x.concurso.id !== eu.concurso.id && decisoes.get(idVinculo(assuntoId, x.assunto.id)) !== false);
+}
+
+/**
+ * Assuntos em comum entre este concurso e os outros, com ou sem progresso, para ligar os parecidos uma vez só.
+ * @returns {{iguais: Par[], parecidos: Par[], pendentes: number}} Par = { assunto, disciplina, outro: { assunto, disciplina, concurso },
+ *   mesmoNome, ligado }. ligado: true | false | null (parecido ainda não decidido). mesmoNome: só a disciplina difere.
+ */
+export function assuntosEmComum(dados, concursoId) {
+  const { itens, decisoes } = indexar(dados);
+  const todos = [...itens.values()];
+  const meus = todos.filter((x) => x.concurso.id === concursoId)
+    .sort((a, b) => a.disciplina.ordem - b.disciplina.ordem || a.assunto.ordem - b.assunto.ordem);
+  const outros = new Map(); // concurso -> disciplina -> itens
+  for (const x of todos) {
+    if (x.concurso.id === concursoId) continue;
+    if (!outros.has(x.concurso.id)) outros.set(x.concurso.id, new Map());
+    const discs = outros.get(x.concurso.id);
+    if (!discs.has(x.disciplina.id)) discs.set(x.disciplina.id, []);
+    discs.get(x.disciplina.id).push(x);
+  }
+  const res = { iguais: [], parecidos: [], pendentes: 0 };
+  for (const x of meus) {
+    for (const discs of outros.values()) {
+      const parecidos = [];
+      let temIgual = false;
+      for (const lista of discs.values()) {
+        const tipo = compararDisciplinas(x.disciplina.nome, lista[0].disciplina.nome);
+        for (const y of lista) {
+          const decisao = decisoes.get(idVinculo(x.assunto.id, y.assunto.id)) ?? null;
+          const nota = tipo ? compararAssuntos(x.assunto, y.assunto) : 0;
+          if (!nota && decisao === null) continue;
+          const par = { assunto: x.assunto, disciplina: x.disciplina, outro: { assunto: y.assunto, disciplina: y.disciplina, concurso: y.concurso }, mesmoNome: nota === 2 };
+          if (x.chave && x.chave === y.chave) {
+            temIgual = true;
+            res.iguais.push({ ...par, ligado: decisao !== false });
+          } else parecidos.push({ ...par, ligado: decisao, nota });
+        }
+      }
+      // Dos parecidos ainda sem decisão, só os mais próximos (e nenhum se já há um igual), para a lista não virar ruído.
+      const melhor = Math.max(0, ...parecidos.map((p) => p.nota));
+      for (const { nota, ...p } of parecidos) {
+        if (p.ligado === null && (temIgual || nota < melhor)) continue;
+        res.parecidos.push(p);
+        if (p.ligado === null) res.pendentes++;
+      }
+    }
+  }
+  return res;
+}
+
+/**
+ * Leva a conclusão dos assuntos para os equivalentes nos outros concursos. Altera `d`; nunca rebaixa nada.
+ * @returns {{assuntoId, concursoId, concursoNome}[]} o que foi concluído
+ */
+export function propagarConclusao(d, assuntoIds, agora = Date.now()) {
+  const feitos = [];
+  if (!assuntoIds.length) return feitos;
+  const indice = indexar(d);
+  for (const id of assuntoIds) {
+    const origem = indice.itens.get(id);
+    if (!origem || !isConcluido(origem.assunto.status)) continue;
+    for (const { assunto: a, concurso } of equivalentes(d, id, indice)) {
+      if (nivelStatus(a.status) >= nivelStatus(origem.assunto.status)) continue;
+      const importado = isConcluido(a.status) && a.progressoDe && !a.progressoDe.auto; // já era de antes: segue fora do ritmo
+      a.progressoDe = {
+        concursoId: origem.concurso.id, concursoNome: origem.concurso.nome, assuntoId: id,
+        status: origem.assunto.status, em: agora, auto: !importado, antes: a.status,
+      };
+      a.status = origem.assunto.status;
+      a.concluidoEm ||= origem.assunto.concluidoEm || agora;
+      feitos.push({ assuntoId: a.id, concursoId: concurso.id, concursoNome: concurso.nome });
+    }
+  }
+  return feitos;
+}
+
+/** Volta um assunto concluído pela sincronia ao que era antes (ou a `minimo`, se for mais avançado). */
+function devolver(a, minimo = 'nao_iniciado') {
+  const antes = a.progressoDe.antes || 'nao_iniciado';
+  a.status = nivelStatus(minimo) > nivelStatus(antes) ? minimo : antes;
+  if (!isConcluido(a.status)) a.concluidoEm = null;
+  if (isConcluido(minimo) && a.status === minimo && minimo !== antes) a.progressoDe = { ...a.progressoDe, status: minimo };
+  else delete a.progressoDe;
+}
+
+const daSincronia = (a) => !!a.progressoDe?.auto && a.status === a.progressoDe.status;
+
+/** O assunto foi rebaixado: desfaz nos outros só o que tinha sido concluído por causa dele. @returns quantos */
+export function recolherConclusao(d, assuntoId, status) {
+  const alvos = d.assuntos.filter((a) => a.progressoDe?.assuntoId === assuntoId && daSincronia(a) && nivelStatus(a.status) > nivelStatus(status));
+  alvos.forEach((a) => devolver(a, isConcluido(status) ? status : undefined));
+  return alvos.length;
+}
+
+/** "Desfazer" do aviso: devolve estes assuntos ao que eram antes da sincronia. */
+export function devolverConclusao(d, ids) {
+  const alvos = d.assuntos.filter((a) => ids.includes(a.id) && daSincronia(a));
+  alvos.forEach((a) => devolver(a));
+  return alvos.length;
+}
+
+/** Tira as decisões sobre assuntos que não existem mais. */
+export function limparVinculos(d) {
+  if (!d.vinculos) return;
+  const ids = new Set(d.assuntos.map((a) => a.id));
+  d.vinculos = d.vinculos.filter((v) => ids.has(v.a) && ids.has(v.b));
 }
