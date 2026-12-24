@@ -260,6 +260,25 @@ export function Menu({ trigger, children, align = 'right', cls = '' }) {
   </div>`;
 }
 
+/** Área para escolher ou arrastar um arquivo. `children`: a linha que diz quais arquivos servem. */
+export function Dropzone({ onArquivo, accept = '.xlsx,.xls,.csv', children }) {
+  const [arrastando, setArrastando] = useState(false);
+  const input = useRef();
+  return html`<div class="dropzone ${arrastando ? 'arrastando' : ''}" onClick=${() => input.current.click()}
+    onDragOver=${(e) => { e.preventDefault(); setArrastando(true); }}
+    onDragLeave=${() => setArrastando(false)}
+    onDrop=${(e) => { e.preventDefault(); setArrastando(false); onArquivo(e.dataTransfer.files[0]); }}>
+    <${Icon} name="upload" size=${30} />
+    <p class="so-mouse"><b>Clique para escolher</b> ou arraste o arquivo aqui</p>
+    <p class="so-toque"><b>Toque para escolher o arquivo</b></p>
+    <p class="texto-suave pequeno">${children}</p>
+    <input ref=${input} type="file" accept=${accept} hidden onChange=${(e) => {
+      onArquivo(e.target.files[0]);
+      e.target.value = ''; // permite escolher de novo o mesmo arquivo, depois de corrigido
+    }} />
+  </div>`;
+}
+
 export function Badge({ tipo = '', children }) {
   return html`<span class="badge ${tipo ? 'badge-' + tipo : ''}">${children}</span>`;
 }

@@ -3,6 +3,8 @@
 
 import { update } from './store.js';
 import { novaDisciplina, novoAssunto } from './actions.js';
+import { disciplinasDe, assuntosDe } from './selectors.js';
+import { normalizarNome } from './cruzamento.js';
 import { normKey, norm, isBlank, parseDate, parseIncidencia, parseNumberBR } from './utils.js';
 
 const X = () => {
@@ -70,17 +72,17 @@ function acharAba(wb, nome) {
  * { concurso: {campos}, disciplinas: [...], assuntos: [...], erros: [{aba, linha, msg}], avisos: [...] }
  */
 export async function lerArquivo(file) {
+  return validarWorkbook(await abrirWorkbook(file), { csv: ehCSV(file) });
+}
+
+const ehCSV = (file) => /\.csv$/i.test(file.name);
+
+async function abrirWorkbook(file) {
   const buf = await file.arrayBuffer();
-  const ehCSV = /\.csv$/i.test(file.name);
-  let wb;
-  if (ehCSV) {
-    let texto = new TextDecoder('utf-8').decode(buf);
-    if (texto.includes('\uFFFD')) texto = new TextDecoder('windows-1252').decode(buf);
-    wb = X().read(texto, { type: 'string', raw: false, FS: detectarSeparador(texto) });
-  } else {
-    wb = X().read(buf, { type: 'array' });
-  }
-  return validarWorkbook(wb, { csv: ehCSV });
+  if (!ehCSV(file)) return X().read(buf, { type: 'array' });
+  let texto = new TextDecoder('utf-8').decode(buf);
+  if (texto.includes('\uFFFD')) texto = new TextDecoder('windows-1252').decode(buf);
+  return X().read(texto, { type: 'string', raw: false, FS: detectarSeparador(texto) });
 }
 
 function detectarSeparador(texto) {
@@ -172,7 +174,7 @@ export function validarWorkbook(wb, { csv = false } = {}) {
         if (!disc) problemas.push('disciplina vazia');
         if (!nome) problemas.push('assunto vazio');
         const inc = parseIncidencia(l.incidencia);
-        if (inc === null) problemas.push(`incidência "${str(l.incidencia)}" inválida (use Alta, Media ou Baixa)`);
+        if (inc === null) problemas.push(`incidência "${str(l.incidencia)}" inválida (use Alta, Média ou Baixa)`);
         const ordemRaw = str(l.ordem);
         const ordem = ordemRaw ? parseNumberBR(ordemRaw) : null;
         if (ordemRaw && ordem === null) problemas.push(`ordem "${ordemRaw}" inválida`);
@@ -281,6 +283,116 @@ export function aplicarImportacao(concursoId, previa, modo = 'adicionar') {
     }
   });
   return res;
+}
+
+/* ----------------------------- Incidência ----------------------------- */
+// Planilha só com a incidência, para preencher ou atualizar depois. Nada além da incidência é alterado.
+
+const COLS_INCIDENCIA = ['disciplina', 'assunto', 'subassunto', 'incidencia'];
+const LABEL_PLANILHA = { alta: 'Alta', media: 'Media', baixa: 'Baixa', '': '' };
+
+/** Planilha com os assuntos do edital e a incidência atual, pronta para preencher. */
+export function workbookIncidencia(concursoId) {
+  const XL = X();
+  const wb = XL.utils.book_new();
+  const ws = XL.utils.aoa_to_sheet([
+    COLS_INCIDENCIA,
+    ...disciplinasDe(concursoId).flatMap((d) => assuntosDe(d.id).map((a) => [d.nome, a.nome, a.subassunto, LABEL_PLANILHA[a.incidencia || '']])),
+  ]);
+  ws['!cols'] = [{ wch: 34 }, { wch: 44 }, { wch: 40 }, { wch: 11 }];
+  XL.utils.book_append_sheet(wb, ws, 'Incidencia');
+  return wb;
+}
+
+export function baixarPlanilhaIncidencia(concurso) {
+  X().writeFile(workbookIncidencia(concurso.id), `${nomeDeArquivo(concurso.nome)} - incidencia.xlsx`);
+}
+
+/** Lê a planilha de incidência. Aceita também o modelo completo (aba Assuntos) ou um .csv. */
+export async function lerIncidencias(file) {
+  return validarIncidencias(await abrirWorkbook(file));
+}
+
+/** @returns {{linhas: object[], vazias: number, erros: {aba, linha, msg}[]}} vazias = linhas sem incidência, ignoradas */
+export function validarIncidencias(wb) {
+  const aba = ['Incidencia', 'Assuntos'].map((n) => wb.SheetNames.find((s) => normKey(s) === normKey(n))).find(Boolean) ?? wb.SheetNames[0];
+  const res = { linhas: [], vazias: 0, erros: [] };
+  const err = (linha, msg) => res.erros.push({ aba, linha, msg });
+  const { headers, linhas } = linhasDaAba(wb.Sheets[aba]);
+  const faltando = ['disciplina', 'assunto', 'incidencia'].filter((c) => !headers.includes(c));
+  if (faltando.length) {
+    err(1, `Coluna(s) obrigatória(s) não encontrada(s): ${faltando.join(', ')}.`);
+    return res;
+  }
+  for (const l of linhas) {
+    const incidencia = parseIncidencia(l.incidencia);
+    const x = { linha: l._linha, disciplina: str(l.disciplina), assunto: str(l.assunto), subassunto: str(l.subassunto), incidencia };
+    if (incidencia === '') res.vazias++;
+    else if (incidencia === null) err(l._linha, `incidência "${str(l.incidencia)}" inválida (use Alta, Média ou Baixa).`);
+    else if (!x.disciplina || !x.assunto) err(l._linha, `${x.disciplina ? 'assunto' : 'disciplina'} em branco.`);
+    else res.linhas.push(x);
+  }
+  return res;
+}
+
+/**
+ * Cruza a leitura com o edital, sem alterar nada. Nomes comparados sem acento, caixa, pontuação nem numeração.
+ * Linha sem subassunto vale para o assunto inteiro, mas a linha que cita o subassunto tem preferência.
+ */
+export function compararIncidencias(concursoId, leitura) {
+  const chave = (...partes) => partes.map(normalizarNome).join('|');
+  const exatos = new Map();
+  const porNome = new Map();
+  const guardar = (mapa, k, x) => (mapa.has(k) ? mapa.get(k).push(x) : mapa.set(k, [x]));
+  const todos = disciplinasDe(concursoId).flatMap((d) => assuntosDe(d.id).map((assunto) => ({ d, assunto })));
+  for (const x of todos) {
+    guardar(exatos, chave(x.d.nome, x.assunto.nome, x.assunto.subassunto), x);
+    guardar(porNome, chave(x.d.nome, x.assunto.nome), x);
+  }
+  const escolha = new Map(); // assuntoId -> { linha, exata }
+  const naoEncontrados = [];
+  const avisos = [];
+  for (const l of leitura.linhas) {
+    const doExato = exatos.get(chave(l.disciplina, l.assunto, l.subassunto));
+    const achados = doExato ?? (l.subassunto ? null : porNome.get(chave(l.disciplina, l.assunto)));
+    if (!achados) {
+      naoEncontrados.push({ linha: l.linha, disciplina: l.disciplina, assunto: l.assunto, subassunto: l.subassunto });
+      continue;
+    }
+    for (const { assunto } of achados) {
+      const antes = escolha.get(assunto.id);
+      if (antes?.exata && !doExato) continue;
+      if (antes && antes.exata === !!doExato && antes.l.incidencia !== l.incidencia) {
+        avisos.push(`"${assunto.nome}" aparece nas linhas ${antes.l.linha} e ${l.linha} com incidências diferentes: vale a linha ${l.linha}.`);
+      }
+      escolha.set(assunto.id, { l, exata: !!doExato });
+    }
+  }
+  const mudancas = [];
+  let iguais = 0;
+  for (const { d, assunto } of todos) {
+    const para = escolha.get(assunto.id)?.l.incidencia;
+    if (!para) continue;
+    const de = assunto.incidencia || '';
+    if (de === para) iguais++;
+    else mudancas.push({ assuntoId: assunto.id, disciplina: d.nome, nome: assunto.nome, subassunto: assunto.subassunto, de, para });
+  }
+  return { mudancas, iguais, naoEncontrados, avisos };
+}
+
+/** Grava as mudanças confirmadas na prévia. @returns quantos assuntos mudaram */
+export function aplicarIncidencias(mudancas) {
+  let n = 0;
+  update((d) => {
+    const porId = new Map(d.assuntos.map((a) => [a.id, a]));
+    for (const { assuntoId, para } of mudancas) {
+      const a = porId.get(assuntoId);
+      if (!a || a.incidencia === para) continue;
+      a.incidencia = para;
+      n++;
+    }
+  });
+  return n;
 }
 
 /* ------------------------------ Modelos ------------------------------ */
@@ -396,14 +508,14 @@ export function exportarEdital(concurso, disciplinas, assuntosDe) {
     COLS_DISC,
     ...disciplinas.map((d) => [d.nome, d.tipo, d.bloco, d.qtdQuestoes, d.peso, d.notaMinima, d.notaCorteAnterior, d.professorMaterial, d.observacoes]),
   ]), 'Disciplinas');
-  const label = { alta: 'Alta', media: 'Media', baixa: 'Baixa', '': '' };
   XL.utils.book_append_sheet(wb, XL.utils.aoa_to_sheet([
     COLS_ASSUNTO,
-    ...disciplinas.flatMap((d) => assuntosDe(d.id).map((a, i) => [d.nome, a.nome, a.subassunto, i + 1, label[a.incidencia || ''], a.legislacao, a.observacoes])),
+    ...disciplinas.flatMap((d) => assuntosDe(d.id).map((a, i) => [d.nome, a.nome, a.subassunto, i + 1, LABEL_PLANILHA[a.incidencia || ''], a.legislacao, a.observacoes])),
   ]), 'Assuntos');
-  const nome = (concurso.nome || 'edital').replace(/[^\w\- ]+/g, '').trim() || 'edital';
-  XL.writeFile(wb, `${nome}.xlsx`);
+  XL.writeFile(wb, `${nomeDeArquivo(concurso.nome)}.xlsx`);
 }
+
+const nomeDeArquivo = (nome) => (nome || 'edital').replace(/[^\w\- ]+/g, '').replace(/ +/g, ' ').trim() || 'edital';
 
 export const PROMPT_IA = `Vou te enviar o edital de um concurso (PDF/texto) e um modelo de planilha com 3 abas:
 "Concurso", "Disciplinas" e "Assuntos".
