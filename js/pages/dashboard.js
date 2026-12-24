@@ -10,11 +10,11 @@ import { Icon, navigate, ProgressBar, Badge } from '../ui.js';
 import { Termo } from '../dicas.js';
 import { fmtHM, fmtPct, fmtDate, fmtDateLong, fmtNum, plural } from '../utils.js';
 
-export function StatusRitmo({ r, compacto = false }) {
+export function StatusRitmo({ r, compacto = false, naMeta = false }) {
   if (!r.meta) {
     return html`<div class="ritmo ritmo-vazio">
       <p>Defina a data em que quer zerar o edital para acompanhar seu ritmo.</p>
-      <button class="btn btn-pequeno" onClick=${() => navigate(`/c/${r.concursoId}/meta`)}><${Icon} name="target" /> Definir meta</button>
+      ${!naMeta && html`<button class="btn btn-pequeno" onClick=${() => navigate(`/c/${r.concursoId}/meta`)}><${Icon} name="target" /> Definir meta</button>`}
     </div>`;
   }
   if (!r.total) return html`<p class="texto-suave">Cadastre os assuntos do edital para calcular o ritmo.</p>`;

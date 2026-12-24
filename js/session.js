@@ -11,10 +11,22 @@ import {
   corDisciplina, labelAssunto, nomeDisciplina, getConcurso, materiasDoCiclo, saldoDisciplina, modoCiclo,
 } from './selectors.js';
 import { Ring } from './charts.js';
-import { Modal, Icon, Field, toast, ProgressBar } from './ui.js';
+import { Modal, Icon, Field, toast, ProgressBar, useVoltar, ehToque } from './ui.js';
 import { fmtClock, fmtHM, STATUS, isConcluido, norm } from './utils.js';
 
 /* ------------------------- Escolher o que estudar ------------------------- */
+
+/** Leva a tela do modal até `el`, com o foco junto. Não mexe em nada se ele já está inteiro à vista. */
+function rolarAte(el) {
+  const corpo = el?.closest('.modal-corpo');
+  if (!corpo) return;
+  el.focus({ preventScroll: true }); // tira o foco da busca (fecha o teclado) e leva o leitor de tela junto
+  const a = el.getBoundingClientRect();
+  const c = corpo.getBoundingClientRect();
+  if (a.top >= c.top && a.bottom <= c.bottom) return;
+  const suave = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  corpo.scrollBy({ top: a.top - c.top - 12, behavior: suave ? 'smooth' : 'auto' });
+}
 
 export function IniciarModal({ concursoId, preset, onClose }) {
   const ciclo = cicloAtual(concursoId);
@@ -47,6 +59,16 @@ export function IniciarModal({ concursoId, preset, onClose }) {
   const [assuntoId, setAssuntoId] = useState(preset?.assuntoId || '');
   const [duracao, setDuracao] = useState(() => duracaoPadrao(modo0, disc0));
 
+  // No celular o tópico fica abaixo das matérias: quem toca numa matéria (aqui ou no Início) é levado até ele.
+  const etapaMateria = useRef();
+  const etapaTopico = useRef();
+  const [irAoTopico, setIrAoTopico] = useState(preset?.disciplinaId ? 1 : 0);
+  useEffect(() => {
+    if (!irAoTopico || !ehToque()) return;
+    const h = setTimeout(() => rolarAte(etapaTopico.current), irAoTopico === 1 ? 300 : 80); // na 1ª vez, espera o modal subir
+    return () => clearTimeout(h);
+  }, [irAoTopico]);
+
   const did = modo === 'bloco' && bloco ? bloco.disciplinaId : discId;
   const comLimite = modo === 'bloco' || modo === 'materia';
   const limiteSeg = comLimite ? saldoDe(did) : null;
@@ -55,8 +77,12 @@ export function IniciarModal({ concursoId, preset, onClose }) {
   function escolher(m, id) {
     setModo(m);
     setDiscId(id);
-    setAssuntoId(preset?.assuntoId && id === preset.disciplinaId ? preset.assuntoId : '');
+    if (id !== discId) setAssuntoId(preset?.assuntoId && id === preset.disciplinaId ? preset.assuntoId : ''); // trocar só a aba mantém o tópico
     setDuracao(duracaoPadrao(m, id));
+  }
+  function tocarMateria(m, id) {
+    if (id !== discId) escolher(m, id); // tocar de novo na mesma matéria não apaga o tópico nem a duração
+    setIrAoTopico((n) => n + 2);
   }
   function trocarModo(m) {
     if (m === 'bloco') return escolher(m, bloco.disciplinaId);
@@ -97,7 +123,8 @@ export function IniciarModal({ concursoId, preset, onClose }) {
   const opcoesMin = [25, 30, 50, 60, 90].filter((m) => limiteMin === null || m < limiteMin);
 
   return html`<${Modal} title="Iniciar estudo" onClose=${onClose}
-    footer=${html`<button class="btn" onClick=${onClose}>Cancelar</button>
+    footer=${html`${did && html`<p class="resumo-inicio" aria-live="polite">${Number(duracao) > 0 ? `${duracao} min · ` : ''}${nomeDisciplina(did)} · <b>${assuntoId ? labelAssunto(getAssunto(assuntoId)) : 'Tópico livre'}</b></p>`}
+      <button class="btn" onClick=${onClose}>Cancelar</button>
       <button class="btn btn-primario" onClick=${iniciar} disabled=${!did || (comLimite && limiteSeg < 60)}><${Icon} name="play" /> Começar</button>`}>
     ${ciclo && html`<div class="abas-mini">
       ${bloco && html`<button class=${modo === 'bloco' ? 'ativo' : ''} onClick=${() => trocarModo('bloco')}>Próximo bloco</button>`}
@@ -105,6 +132,7 @@ export function IniciarModal({ concursoId, preset, onClose }) {
       <button class=${modo === 'extra' ? 'ativo' : ''} onClick=${() => trocarModo('extra')}>Fora do ciclo</button>
     </div>`}
 
+    <h3 class="etapa" ref=${etapaMateria} tabindex="-1">1. Matéria</h3>
     ${modo === 'bloco' && bloco && html`<div class="bloco-destaque" style=${{ '--cor': corDisciplina(bloco.disciplinaId) }}>
       <span class="sobretitulo">Ciclo ${ciclo.numero} · bloco ${bloco.posicao + 1} de ${ciclo.blocos.length} · ordem sugerida</span>
       <strong>${nomeDisciplina(bloco.disciplinaId)}</strong>
@@ -114,7 +142,7 @@ export function IniciarModal({ concursoId, preset, onClose }) {
     ${modo === 'materia' && html`<div class="escolha-materias">
       ${materias.map((m) => html`<button type="button" key=${m.disciplinaId} disabled=${m.saldo < 60}
         class="materia-opcao ${discId === m.disciplinaId ? 'sel' : ''}" style=${{ '--cor': corDisciplina(m.disciplinaId) }}
-        onClick=${() => escolher('materia', m.disciplinaId)}>
+        onClick=${() => tocarMateria('materia', m.disciplinaId)}>
         <span class="materia-nome"><span class="ponto-cor"></span>${nomeDisciplina(m.disciplinaId)}</span>
         <span class="materia-saldo">${m.saldo >= 60 ? html`restam <b>${fmtHM(m.saldo)}</b> de ${fmtHM(m.total)}` : html`<b class="txt-ok">limite atingido</b>`}</span>
         <${ProgressBar} value=${m.total ? m.feito / m.total : 0} cor="var(--cor)" />
@@ -122,17 +150,23 @@ export function IniciarModal({ concursoId, preset, onClose }) {
     </div>`}
 
     ${(modo === 'extra' || modo === 'livre') && html`<${Field} label="Disciplina">
-      <select value=${discId} onChange=${(e) => escolher(modo, e.target.value)}>
+      <select value=${discId} onChange=${(e) => tocarMateria(modo, e.target.value)}>
         ${disciplinas.map((d) => html`<option value=${d.id}>${d.nome}</option>`)}
       </select>
     <//>
     ${modo === 'extra' && html`<p class="texto-suave pequeno">Estudo extra: as horas entram nas estatísticas, mas <b>não contam no ciclo</b>.</p>`}`}
 
-    ${did && html`<div class="campo">
+    ${did && html`<div class="campo etapa-topico" ref=${etapaTopico} tabindex="-1" role="group" aria-label=${`Tópico de ${nomeDisciplina(did)}`}>
+      <h3 class="etapa">2. Tópico <small>opcional</small></h3>
+      ${modo === 'materia' && html`<div class="etapa-materia" style=${{ '--cor': corDisciplina(did) }}>
+        <span class="materia-nome"><span class="ponto-cor"></span>${nomeDisciplina(did)}</span>
+        <button type="button" class="btn-link" onClick=${() => rolarAte(etapaMateria.current)}>Trocar matéria</button>
+      </div>`}
       <span class="campo-label">Qual tópico você pretende estudar?</span>
-      <${EscolhaTopico} assuntos=${assuntos} valor=${assuntoId} onChange=${setAssuntoId} sugeridoId=${sugestao(did)} />
+      <${EscolhaTopico} key=${did} assuntos=${assuntos} valor=${assuntoId} onChange=${setAssuntoId} sugeridoId=${sugestao(did)} />
       <span class="campo-dica">No fim da sessão você confirma o que estudou e pode marcar outros assuntos do edital.</span>
     </div>
+    <h3 class="etapa">3. Duração</h3>
     <${Field} label="Duração (minutos)" hint=${comLimite ? `Máximo desta matéria no ciclo: ${fmtHM(limiteSeg)}. O temporizador não passa disso.` : ''}>
       <div class="chips">
         ${opcoesMin.map((m) => html`<button type="button" class="chip ${Number(duracao) === m ? 'ativo' : ''}" onClick=${() => setDuracao(m)}>${m}</button>`)}
@@ -146,13 +180,19 @@ export function IniciarModal({ concursoId, preset, onClose }) {
 /** Lista de tópicos (escolha única) com opção "tópico livre" e busca quando a lista é longa. */
 function EscolhaTopico({ assuntos, valor, onChange, sugeridoId }) {
   const [busca, setBusca] = useState('');
+  const lista = useRef();
+  // Quem vem do edital já traz o tópico escolhido: numa lista longa, ele precisa aparecer
+  useEffect(() => {
+    const sel = valor && lista.current?.querySelector('.sel');
+    if (sel) lista.current.scrollTop = sel.getBoundingClientRect().top - lista.current.getBoundingClientRect().top - 8;
+  }, []);
   if (!assuntos.length) return html`<p class="texto-suave pequeno">Esta disciplina ainda não tem assuntos cadastrados — a sessão fica como tópico livre.</p>`;
   const termo = norm(busca);
   const visiveis = assuntos.filter((a) => !termo || norm(labelAssunto(a)).includes(termo) || a.id === valor);
   return html`<div class="escolha-topico">
     ${assuntos.length > 8 && html`<input class="busca-topico" placeholder="Buscar tópico…" value=${busca} onInput=${(e) => setBusca(e.target.value)} />`}
-    <div class="lista-topicos" role="radiogroup">
-      <button type="button" role="radio" aria-checked=${!valor} class="topico-opcao ${!valor ? 'sel' : ''}" onClick=${() => onChange('')}>
+    <div class="lista-topicos ${termo ? 'buscando' : ''}" role="radiogroup" aria-label="Tópico" ref=${lista}>
+      <button type="button" role="radio" aria-checked=${!valor} class="topico-opcao topico-livre ${!valor ? 'sel' : ''}" onClick=${() => onChange('')}>
         <span class="radio-marca"></span>
         <span class="topico-texto"><b>Tópico livre</b> <small class="texto-suave">· decido durante o estudo</small></span>
       </button>
@@ -163,6 +203,7 @@ function EscolhaTopico({ assuntos, valor, onChange, sugeridoId }) {
         ${a.id === sugeridoId && html`<span class="badge badge-primaria">sugerido</span>`}
         ${isConcluido(a.status) && html`<span class="badge">✓ ${STATUS[a.status]}</span>`}
       </button>`)}
+      ${termo && !visiveis.some((a) => a.id !== valor) && html`<p class="texto-suave pequeno sem-topico">Nenhum tópico encontrado com “${busca.trim()}”.</p>`}
     </div>
   </div>`;
 }
@@ -287,6 +328,7 @@ export function SessaoOverlay() {
   const s = store.data.sessaoAtiva;
   const [foco, setFoco] = useState(false);
   const ref = useRef();
+  useVoltar(!!s && !ui.sessaoMinimizada, () => setUi({ sessaoMinimizada: true })); // Voltar minimiza; o tempo continua
   if (!s) return null;
   const seg = segundosLiquidos(s);
   const resta = s.alvoSeg - seg;
