@@ -1,10 +1,10 @@
 // Service worker: deixa o app funcionando offline (PWA).
 // Estratégia: rede primeiro para arquivos do app (pega atualizações), com cache como reserva.
-const CACHE = 'zera-edital-v10';
+const CACHE = 'zera-edital-v12';
 const ARQUIVOS = [
-  './', 'index.html', 'manifest.webmanifest', 'css/app.css',
+  './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/tour.css',
   'js/app.js', 'js/store.js', 'js/utils.js', 'js/selectors.js', 'js/actions.js', 'js/cycle.js',
-  'js/config.js', 'js/merge.js', 'js/nuvem.js', 'js/auth-nuvem.js', 'js/instalar.js',
+  'js/config.js', 'js/merge.js', 'js/nuvem.js', 'js/auth-nuvem.js', 'js/instalar.js', 'js/tour.js',
   'js/cruzamento.js', 'js/cruzamentoModal.js',
   'js/importer.js', 'js/importModal.js', 'js/session.js', 'js/ui.js', 'js/charts.js',
   'js/pages/auth.js', 'js/pages/concursos.js', 'js/pages/dashboard.js', 'js/pages/edital.js',

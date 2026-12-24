@@ -4,6 +4,7 @@ import { nuvem, sincronizar } from './nuvem.js';
 import { getConcurso } from './selectors.js';
 import { Icon, Logo, Menu, Toaster, toast, parseRoute, navigate } from './ui.js';
 import { ConviteInstalar, ItemInstalar } from './instalar.js';
+import { ItemTour, ligarTour } from './tour.js';
 import { sairDosOutros } from './auth-nuvem.js';
 import { downloadBlob, todayISO } from './utils.js';
 import { AuthPage, TrocarSenhaModal } from './pages/auth.js';
@@ -83,6 +84,7 @@ function MenuUsuario() {
     <button onClick=${() => navigate('/concursos')}><${Icon} name="trophy" /> Meus concursos</button>
     <button onClick=${() => setPrefs({ tema: claro ? 'escuro' : 'claro' })}><${Icon} name=${claro ? 'moon' : 'sun'} /> Tema ${claro ? 'escuro' : 'claro'}</button>
     <${ItemInstalar} />
+    <${ItemTour} />
     <button onClick=${baixarBackup}><${Icon} name="download" /> Exportar backup</button>
     <button onClick=${() => inputBackup.current.click()}><${Icon} name="upload" /> Restaurar backup</button>
     <button class="perigo" onClick=${async () => {
@@ -117,7 +119,7 @@ function Cabecalho({ concurso, aba }) {
         if (store.data.sessaoAtiva) setUi({ sessaoMinimizada: false });
         else setUi({ iniciar: {} });
       }}><${Icon} name="play" /> <span>${store.data.sessaoAtiva ? 'Ver sessão' : 'Iniciar estudo'}</span></button>`}
-      ${concurso && html`<button class="btn-icone ${aba === 'meta' ? 'ativo' : ''}" title="Meta e dados do concurso" aria-label="Meta e dados do concurso" onClick=${() => navigate(`/c/${concurso.id}/meta`)}><${Icon} name="target" /></button>`}
+      ${concurso && html`<button class="btn-icone ${aba === 'meta' ? 'ativo' : ''}" data-tour="meta" title="Meta e dados do concurso" aria-label="Meta e dados do concurso" onClick=${() => navigate(`/c/${concurso.id}/meta`)}><${Icon} name="target" /></button>`}
       <${MenuUsuario} />
     </div>
     ${concurso && html`<nav class="abas" aria-label="Seções">
@@ -196,6 +198,7 @@ restoreSession();
 const raiz = document.getElementById('app');
 raiz.textContent = ''; // remove o "Carregando…" do index.html (o Preact não o apaga quando o 1º render é vazio)
 render(html`<${App} />`, raiz);
+ligarTour();
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

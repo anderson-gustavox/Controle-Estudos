@@ -20,6 +20,7 @@ import { IniciarModal, SessaoOverlay } from '../js/session.js';
 import { testesNuvem } from './nuvem.test.js';
 import { testesCruzamento } from './cruzamento.test.js';
 import { testesSeguranca } from './seguranca.test.js';
+import { testesTour } from './tour.test.js';
 
 const out = [];
 let falhas = 0;
@@ -451,6 +452,7 @@ t('projeção ignora assuntos importados de outro concurso', () => {
 });
 await testesNuvem(t, ta, eq, ok);
 await testesSeguranca(t, ta, eq, ok);
+await testesTour(t, ta, eq, ok);
 
 /* ------------------------- dados de demonstração ------------------------- */
 // Grava uma conta "demo" com histórico para screenshots do app real (abra test.html?demo e depois o app).
