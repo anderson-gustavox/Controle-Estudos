@@ -1,6 +1,6 @@
 // Service worker: deixa o app funcionando offline (PWA).
 // Estratégia: rede primeiro para arquivos do app (pega atualizações), com cache como reserva.
-const CACHE = 'zera-edital-v9';
+const CACHE = 'zera-edital-v10';
 const ARQUIVOS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/store.js', 'js/utils.js', 'js/selectors.js', 'js/actions.js', 'js/cycle.js',
@@ -20,9 +20,10 @@ self.addEventListener('install', (e) => {
 });
 
 self.addEventListener('activate', (e) => {
+  // Só os caches deste app: outros sites do mesmo endereço (github.io) guardam os deles no mesmo lugar.
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('zera-edital-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });

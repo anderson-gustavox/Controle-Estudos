@@ -15,10 +15,14 @@ class SemCache(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
 
+class Servidor(http.server.ThreadingHTTPServer):
+    request_queue_size = 128  # o padrão (5) recusa conexões quando várias abas carregam juntas
+
+
 if __name__ == '__main__':
     porta = int(sys.argv[1]) if len(sys.argv) > 1 else 5173
     pasta = Path(__file__).resolve().parent
-    servidor = http.server.ThreadingHTTPServer(('127.0.0.1', porta), partial(SemCache, directory=str(pasta)))
+    servidor = Servidor(('127.0.0.1', porta), partial(SemCache, directory=str(pasta)))
     print(f'Zera Edital em http://localhost:{porta}  (Ctrl+C para encerrar)')
     try:
         servidor.serve_forever()

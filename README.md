@@ -57,15 +57,16 @@ Depois de aberto uma vez, o app funciona sem internet.
 
 | Modo | Onde ficam |
 |---|---|
-| Sem conta, ou com `js/config.js` vazio (como está hoje) | Só no **localStorage** deste navegador |
+| Sem conta, ou com `js/config.js` vazio | Só no **localStorage** deste navegador |
 | Conta na nuvem | Neste navegador **e** no Supabase |
 
 Para ligar a nuvem e o login, siga [docs/SUPABASE.md](docs/SUPABASE.md). Como a sincronização funciona:
 
 - O app grava primeiro no aparelho e envia em seguida. Sem internet, ele guarda e envia quando a conexão voltar.
 - Mudanças feitas em aparelhos diferentes são juntadas. Uma **exclusão vale para todos**. Se o status de um assunto mudou nos dois, fica o mais avançado.
-- Ao sair da conta, a cópia deste aparelho é apagada. Se faltou enviar algo, ela fica guardada até o próximo login.
-- No primeiro login, o app oferece levar para a conta o que foi feito sem conta naquele navegador.
+- Ao sair da conta, a cópia deste aparelho é apagada. Se faltou enviar algo, ou se a sessão expirou, ela fica guardada até o próximo login.
+- **Menu da conta → Sair dos outros aparelhos** desconecta todos, menos este (pode levar até 1 hora). **Trocar senha** também desconecta os outros.
+- No primeiro login, o app oferece levar para a conta o que foi feito sem conta naquele navegador. A cópia local não é apagada, mas deixa de ser oferecida a outras contas.
 
 Em qualquer modo, **menu da conta → Exportar backup / Restaurar backup** guarda uma cópia em arquivo. Restaurar substitui todos os dados da conta.
 
@@ -92,7 +93,7 @@ Com o servidor rodando, abra http://localhost:5173/tests/test.html. O título da
 | `js/app.js` | Cabeçalho, navegação e rotas |
 | `js/store.js` | Estado, persistência, contas, backup |
 | `js/config.js` | Endereço e chave pública do Supabase (vazio = só neste navegador) |
-| `js/auth-nuvem.js` | Login na nuvem: entrar, criar conta, trocar senha |
+| `js/auth-nuvem.js` | Login na nuvem: entrar, criar conta, trocar senha, sair dos outros aparelhos |
 | `js/nuvem.js`, `js/merge.js` | Sincronização e mescla dos dados de dois aparelhos |
 | `js/cruzamento.js`, `js/cruzamentoModal.js` | Importar progresso de outro concurso |
 | `js/instalar.js` | Convite e ajuda para instalar o app |
@@ -130,7 +131,7 @@ Regras do importador:
 ## Ao mudar o código
 
 1. Rode os testes (`tests/test.html`) e adicione um teste para cada bug corrigido ou regra nova.
-2. Se criar ou renomear arquivos do app, atualize a lista `ARQUIVOS` em `sw.js`. A cada mudança publicada, aumente a versão de `CACHE` (`zera-edital-vN`).
+2. Se criar ou renomear arquivos do app, atualize a lista `ARQUIVOS` em `sw.js`. A cada mudança publicada, aumente a versão de `CACHE`. Mantenha o prefixo `zera-edital-`: o app só limpa caches com esse nome, porque outros sites do mesmo endereço `github.io` guardam os deles no mesmo lugar.
 3. `js/config.js` é público: só a chave *publishable* pode ficar nele, **nunca** a `secret` ou a `service_role`.
 4. A branch `main` publica direto no site. Trabalhe em outra branch e abra um pull request.
 5. Se mudar `supabase/esquema.sql`, rode o arquivo de novo no SQL Editor do Supabase.

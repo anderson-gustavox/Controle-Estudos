@@ -101,11 +101,94 @@ export function applyTheme() {
   if (meta) meta.content = store.prefs.tema === 'claro' ? '#F6F6F8' : '#0F0F12';
 }
 
-function migrate(data) {
-  const d = { ...emptyData(), ...data };
-  for (const k of ['concursos', 'disciplinas', 'assuntos', 'ciclos', 'sessoes', 'questoes']) {
-    if (!Array.isArray(d[k])) d[k] = [];
+/* ----------------------- Validação dos dados ----------------------- */
+// Backup, nuvem e localStorage podem trazer qualquer JSON. Onde o app espera um valor simples não pode ficar um
+// objeto (na tela, ele poderia virar HTML). Valores simples e campos desconhecidos passam sem mudança.
+// A limpeza precisa ser estável: limpar(limpar(x)) = limpar(x), senão a sincronização regravaria sem parar.
+
+const ehObjeto = (v) => v !== null && typeof v === 'object';
+const semProto = (x) => {
+  const r = { ...x };
+  delete r.__proto__; // o JSON pode trazer uma chave com este nome, que trocaria o protótipo de quem a copiasse
+  return r;
+};
+
+// Regras: recebem o valor e devolvem o valor limpo (undefined = ausente ou, em listas, item descartado).
+const texto = (v) => (ehObjeto(v) ? JSON.stringify(v) : v); // o conteúdo continua lá, como texto
+const simples = (padrao) => (v) => (ehObjeto(v) ? padrao : v);
+const numero = simples(null); // também para sim/não
+const opcao = simples('');
+const data = (v) => (v == null ? v : ehObjeto(v) ? '' : String(v));
+const ref = (v) => (v === '__proto__' ? '' : typeof v === 'number' ? String(v) : texto(v));
+const objeto = (regras) => (v) => {
+  if (v == null) return v;
+  if (!ehObjeto(v) || Array.isArray(v)) return null;
+  const r = semProto(v);
+  for (const [k, regra] of Object.entries(regras)) {
+    const novo = regra(r[k]);
+    if (novo !== r[k]) r[k] = novo;
   }
+  return r;
+};
+const lista = (item) => (v) => (Array.isArray(v) ? v.map((x) => item(x)).filter((x) => x != null) : []);
+const listaOpcional = (item) => (v) => (v == null ? v : lista(item)(v));
+/** Objeto que só vale com a chave (id) em texto. */
+const registro = (regras, chave = 'id') => {
+  const limpar = objeto({ [chave]: ref, ...regras });
+  return (v) => {
+    if (!ehObjeto(v) || ehObjeto(v[chave])) return null;
+    const r = limpar(v);
+    return r && typeof r[chave] === 'string' && r[chave] ? r : null;
+  };
+};
+const itemRef = (v) => (ehObjeto(v) ? null : ref(v) || null);
+const infos = (v) => {
+  if (v == null) return v;
+  if (!ehObjeto(v) || Array.isArray(v)) return {};
+  return Object.fromEntries(Object.entries(semProto(v)).map(([k, x]) => [k, texto(x)]));
+};
+
+const pausas = objeto({ inicio: numero, fim: numero });
+const TABELAS = {
+  concursos: registro({
+    nome: texto, orgao: texto, banca: texto, cargo: texto, metodo: opcao, dataProva: data, dataMetaZerar: data,
+    dataInicio: data, criadoEm: numero, ponderarIncidencia: numero, infos,
+  }),
+  disciplinas: registro({
+    concursoId: ref, nome: texto, tipo: texto, bloco: texto, qtdQuestoes: texto, peso: texto, notaMinima: texto,
+    notaCorteAnterior: texto, professorMaterial: texto, observacoes: texto, ordem: numero,
+  }),
+  assuntos: registro({
+    disciplinaId: ref, nome: texto, subassunto: texto, incidencia: opcao, status: simples('nao_iniciado'),
+    legislacao: texto, observacoes: texto, ordem: numero, concluidoEm: numero,
+    progressoDe: objeto({ concursoId: ref, concursoNome: texto, assuntoId: ref, status: opcao, em: numero }),
+  }),
+  ciclos: registro({
+    concursoId: ref, numero, horasDia: numero, diasSemana: numero, horasTotal: numero, duracaoBlocoMin: numero,
+    priorizaIncidencia: numero, modo: opcao, iniciadoEm: numero, concluidoEm: numero,
+    disciplinas: lista(registro({ peso: numero, horasPlanejadas: numero }, 'disciplinaId')),
+    blocos: lista(registro({
+      disciplinaId: ref, posicao: numero, duracaoMin: numero, segundosFeitos: numero, status: simples('pendente'),
+    })),
+  }),
+  sessoes: registro({
+    concursoId: ref, cicloId: ref, cicloBlocoId: ref, disciplinaId: ref, assuntoIds: listaOpcional(itemRef),
+    inicio: numero, fim: numero, segundosLiquidos: numero, pausas: listaOpcional(pausas), manual: numero, foraDoCiclo: numero,
+  }),
+  questoes: registro({
+    concursoId: ref, disciplinaId: ref, assuntoId: ref, data, feitas: numero, acertos: numero, fonte: texto,
+  }),
+};
+const sessaoAtiva = registro({
+  concursoId: ref, disciplinaId: ref, assuntoId: ref, blocoId: ref, cicloId: ref, foraDoCiclo: numero, limiteSeg: numero,
+  alvoSeg: numero, inicio: numero, pausas: lista(pausas), pausadoEm: numero, avisado: numero, avisadoLimite: numero,
+});
+
+/** Completa e limpa dados vindos de fora (backup, nuvem, outra aba, versão antiga). Não altera o argumento. */
+export function migrate(dados) {
+  const d = { ...emptyData(), ...(ehObjeto(dados) && !Array.isArray(dados) ? semProto(dados) : {}) };
+  for (const [k, limpar] of Object.entries(TABELAS)) d[k] = lista(limpar)(d[k]);
+  d.sessaoAtiva = sessaoAtiva(d.sessaoAtiva);
   d.version = SCHEMA_VERSION;
   return d;
 }
@@ -138,7 +221,7 @@ export async function register(nome, email, senha) {
   email = email.trim().toLowerCase();
   if (!nome.trim()) throw new Error('Informe seu nome.');
   if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('E-mail inválido.');
-  if (senha.length < 6) throw new Error('A senha precisa ter pelo menos 6 caracteres.');
+  if (senha.length < 8) throw new Error('A senha precisa ter pelo menos 8 caracteres.');
   if (nuvemConfigurada) return startSession(await criarContaNuvem(nome.trim(), email, senha));
   const list = users();
   if (list.some((u) => u.email === email)) throw new Error('Já existe uma conta com esse e-mail neste dispositivo.');
@@ -253,11 +336,17 @@ if (typeof window !== 'undefined') {
 
 const migradoKey = (userId) => `ze:migrado:${userId}`;
 
+// Quem levou os dados de cada perfil local: num computador compartilhado, não são oferecidos à próxima conta que entrar.
+const LS_LEVADOS = 'ze:levados';
+const perfisLocais = () => {
+  const levados = readJSON(LS_LEVADOS, {});
+  return users().filter((u) => (u.convidado || u.email === store.user.email) && (levados[u.id] ?? store.user.id) === store.user.id);
+};
+
 /** Dados guardados só neste navegador (visitante ou conta local de mesmo e-mail) que ainda não foram oferecidos a esta conta. */
 export function dadosParaMigrar() {
   if (!store.user?.nuvem || localStorage.getItem(migradoKey(store.user.id))) return null;
-  const achados = users()
-    .filter((u) => u.convidado || u.email === store.user.email)
+  const achados = perfisLocais()
     .map((u) => readJSON(dataKey(u.id), null))
     .filter((d) => d?.concursos?.length)
     .map(migrate);
@@ -267,6 +356,10 @@ export function dadosParaMigrar() {
 
 export function concluirMigracao(dados) {
   localStorage.setItem(migradoKey(store.user.id), '1');
+  if (dados) {
+    const levados = Object.fromEntries(perfisLocais().map((u) => [u.id, store.user.id]));
+    localStorage.setItem(LS_LEVADOS, JSON.stringify({ ...readJSON(LS_LEVADOS, {}), ...levados }));
+  }
   // O que já está na conta tem prioridade sobre a cópia antiga do navegador.
   if (dados) update(() => { store.data = migrate(mesclarDados(null, store.data, dados)); });
 }
@@ -281,7 +374,10 @@ export function importBackup(text) {
   const parsed = JSON.parse(text);
   const data = parsed?.data ?? parsed;
   if (!data || !Array.isArray(data.concursos)) throw new Error('Arquivo de backup inválido.');
-  update((d) => Object.assign(d, migrate(data)));
+  const limpo = migrate(data);
+  // Nada se aproveita: melhor recusar do que trocar os dados atuais por uma conta vazia.
+  if (data.concursos.length && !limpo.concursos.length) throw new Error('Arquivo de backup inválido.');
+  update((d) => Object.assign(d, limpo));
 }
 
 /* ------------------------- Estado de interface ------------------------- */

@@ -8,7 +8,7 @@ const ESQUECI = nuvemConfigurada
   : 'Esta conta existe só neste navegador e a senha não pode ser recuperada. Você pode criar outra conta ou usar sem conta e, se tiver um arquivo de backup, restaurar seus dados pelo menu da conta.';
 
 const NOTA = nuvemConfigurada
-  ? 'Com conta, seus dados ficam na nuvem e aparecem em qualquer aparelho em que você entrar. Sem conta, ficam só neste navegador.'
+  ? 'Com conta, seus dados ficam na nuvem e aparecem em qualquer aparelho em que você entrar. Sem conta, ficam só neste navegador, e quem usar este navegador consegue ver. Em computador compartilhado, saia da conta ao terminar.'
   : 'Sua conta e seus dados ficam salvos só neste navegador. Use "Exportar backup" no menu da conta para levar para outro aparelho.';
 
 function MostrarSenha({ ver, setVer }) {
@@ -67,7 +67,7 @@ export function AuthPage() {
         </div>
         ${modo === 'criar' && html`<${Field} label="Nome"><input value=${f.nome} onInput=${set('nome')} autocomplete="name" required /><//>`}
         <${Field} label="E-mail"><input type="email" value=${f.email} onInput=${set('email')} autocomplete="username" required /><//>
-        <${Field} label="Senha" hint=${modo === 'criar' ? 'Mínimo de 6 caracteres. Não use a mesma senha de outros sites.' : ''}>
+        <${Field} label="Senha" hint=${modo === 'criar' ? 'Mínimo de 8 caracteres. Não use a mesma senha de outros sites.' : ''}>
           <input type=${ver ? 'text' : 'password'} value=${f.senha} onInput=${set('senha')} autocapitalize="none" spellcheck=${false}
             autocomplete=${modo === 'criar' ? 'new-password' : 'current-password'} required />
         <//>
@@ -120,7 +120,7 @@ export function TrocarSenhaModal({ onClose }) {
     <button class="btn btn-primario" form="form-trocar-senha" disabled=${salvando}>${salvando ? 'Salvando…' : 'Salvar senha'}</button>`}>
     <form id="form-trocar-senha" onSubmit=${enviar}>
       <input type="text" value=${store.user?.email || ''} autocomplete="username" readonly hidden />
-      <${Field} label="Nova senha" hint="Mínimo de 6 caracteres. Não use a mesma senha de outros sites.">
+      <${Field} label="Nova senha" hint="Mínimo de 8 caracteres. Não use a mesma senha de outros sites.">
         <input type=${tipo} value=${nova} onInput=${(e) => setNova(e.target.value)} autocomplete="new-password" autocapitalize="none" spellcheck=${false} required />
       <//>
       <${Field} label="Repita a nova senha">
