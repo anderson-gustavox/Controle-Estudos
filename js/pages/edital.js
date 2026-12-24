@@ -8,6 +8,7 @@ import {
 } from '../selectors.js';
 import { baixarModelo, exportarEdital } from '../importer.js';
 import { ImportModal, PromptIAModal } from '../importModal.js';
+import { IncidenciaModal } from '../incidenciaModal.js';
 import { CruzamentoModal, AvisoCruzamento, OrigemProgresso, podeCruzar } from '../cruzamentoModal.js';
 import { Icon, Modal, Field, useForm, toast, Empty, Menu, ProgressBar } from '../ui.js';
 import { STATUS, STATUS_ORDEM, INCIDENCIA_LABEL, fmtHM, fmtPct, isConcluido, plural, norm } from '../utils.js';
@@ -122,6 +123,7 @@ export function EditalPage({ concurso }) {
   const [importar, setImportar] = useState(false);
   const [prompt, setPrompt] = useState(false);
   const [cruzar, setCruzar] = useState(false);
+  const [incidencia, setIncidencia] = useState(false);
   const [soAltaMedia, setSoAltaMedia] = useState(false);
   const [busca, setBusca] = useState('');
   const [fechadas, setFechadas] = useState({});
@@ -140,7 +142,8 @@ export function EditalPage({ concurso }) {
 
   const importarPlanilha = html`<${Icon} name="upload" /> Importar planilha`;
   const importarProgresso = podeCruzar(cid) && html`<${Icon} name="copy" /> Importar progresso de outro concurso`;
-  const modelos = html`
+  const planilhas = html`
+      ${prog.total > 0 && html`<button onClick=${() => setIncidencia(true)}><${Icon} name="flame" /> Atualizar incidência</button>`}
       <button onClick=${() => baixarModelo(false)}><${Icon} name="file" /> Baixar modelo vazio</button>
       <button onClick=${() => baixarModelo(true)}><${Icon} name="file" /> Baixar modelo de exemplo</button>
       <button onClick=${() => setPrompt(true)}><${Icon} name="sparkles" /> Prompt para preencher com IA</button>
@@ -149,11 +152,11 @@ export function EditalPage({ concurso }) {
   const barraAcoes = html`<div class="acoes">
     <button class="btn so-computador" onClick=${() => setImportar(true)}>${importarPlanilha}</button>
     ${importarProgresso && html`<button class="btn so-computador" onClick=${() => setCruzar(true)}>${importarProgresso}</button>`}
-    <${Menu} cls="so-computador" trigger=${html`<button class="btn"><${Icon} name="download" /> Modelos <${Icon} name="chevronDown" size=${14} /></button>`}>${modelos}<//>
+    <${Menu} cls="so-computador" trigger=${html`<button class="btn" data-tour="incidencia"><${Icon} name="file" /> Planilhas <${Icon} name="chevronDown" size=${14} /></button>`}>${planilhas}<//>
     <${Menu} cls="so-celular" trigger=${html`<button class="btn"><${Icon} name="menu" /> Mais <${Icon} name="chevronDown" size=${14} /></button>`}>
       <button onClick=${() => setImportar(true)}>${importarPlanilha}</button>
       ${importarProgresso && html`<button onClick=${() => setCruzar(true)}>${importarProgresso}</button>`}
-      ${modelos}
+      ${planilhas}
     <//>
     <button class="btn btn-primario" onClick=${() => setDiscForm('nova')}><${Icon} name="plus" /> Disciplina</button>
   </div>`;
@@ -259,6 +262,7 @@ export function EditalPage({ concurso }) {
     ${assuntoForm && html`<${AssuntoForm} ...${assuntoForm} onClose=${() => setAssuntoForm(null)} />`}
     ${importar && html`<${ImportModal} concursoId=${cid} onClose=${() => setImportar(false)} onDone=${() => setImportar(false)} />`}
     ${cruzar && html`<${CruzamentoModal} concursoId=${cid} onClose=${() => setCruzar(false)} />`}
+    ${incidencia && html`<${IncidenciaModal} concursoId=${cid} onClose=${() => setIncidencia(false)} />`}
     ${prompt && html`<${PromptIAModal} onClose=${() => setPrompt(false)} />`}
   </main>`;
 }

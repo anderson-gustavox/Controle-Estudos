@@ -65,6 +65,13 @@ export async function testesTour(t, ta, eq, ok) {
     descartarTeste({ sessaoId: store.data.sessaoAtiva.id });
     eq(store.data.sessaoAtiva, null, 'a do tour sai');
   });
+  t('tour: a incidência vem depois do status, no passo 5, e só com assuntos no edital', () => {
+    store.data = real();
+    eq(vizinha('status', 1, { cid: 'r1' }).id, 'incidencia');
+    eq(CENAS.find((c) => c.id === 'incidencia').passo, 5);
+    store.data.assuntos = [];
+    eq(vizinha('status', 1, { cid: 'r1' }).id, 'aba-ciclo');
+  });
   t('tour: com o ciclo pronto, pula a montagem', () => {
     store.data = real();
     store.data.ciclos = [gerarCiclo({ concursoId: 'r1', numero: 1, horasDia: 1, diasSemana: 1, horasTotal: 1, duracaoBlocoMin: 30, pesos: { rd: 1 }, ordem: ['rd'] })];

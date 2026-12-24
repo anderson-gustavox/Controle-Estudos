@@ -390,6 +390,11 @@ textarea { resize: vertical; }
 .alerta-perigo { background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.35); }
 .alerta-aviso { background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.3); }
 .alerta-aviso ul { margin: 0; }
+.incidencia-baixar { margin: 0 0 1rem; }
+.previa .incidencia-nota { margin: 0; }
+.dropzone ~ .incidencia-nota { margin: 0.75rem 0 0; }
+.alerta-aviso b + ul { margin-top: 0.4rem; }
+.incidencia-troca { display: inline-flex; align-items: center; gap: 0.45rem; white-space: nowrap; }
 .opcoes-modo { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
 .opcoes-modo .radio { margin: 0; }
 .passos { padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.35rem; margin: 0 0 1rem; }
@@ -942,6 +947,7 @@ textarea { resize: vertical; }
   .passos-check li > span:nth-child(2) { flex: 1 1 0; min-width: 60%; }
 
   /* Tabelas viram cartões: título em cima, valores com rótulo embaixo, ação à direita */
+  .previa-resumo { gap: 0.75rem 1.1rem; }
   .tabela-cartao, .tabela-cartao tbody { display: block; }
   .tabela-cartao thead { display: none; }
   .tabela-cartao tr { position: relative; display: flex; flex-wrap: wrap; gap: 0.35rem 1.25rem; padding: 0.75rem 0; border-bottom: 1px solid var(--borda); }

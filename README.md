@@ -8,6 +8,7 @@ Aplicação web (responsiva e instalável como PWA) para quem estuda para concur
 
 - **Concursos:** vários ao mesmo tempo, cada um com seu edital, ciclo, meta e estatísticas.
 - **Edital verticalizado:** disciplinas → assuntos (→ subassunto), com incidência (Alta/Média/Baixa), status, horas e % de acerto. Cadastro manual, por planilha (.xlsx/.csv) com pré-visualização e erros por linha, ou com IA (modelo + prompt pronto). Busca sem diferenciar acentos e maiúsculas.
+- **Atualizar incidência:** preencha ou mude Alta/Média/Baixa depois, com uma planilha que já vem com os seus assuntos. Só a incidência muda.
 - **Importar progresso de outro concurso:** cruza as matérias e traz o status dos assuntos que você já estudou em outro edital.
 - **Ciclo de estudos:** pesos visuais por disciplina, blocos intercalados (sem repetir a mesma disciplina em sequência), rosca de progresso e acumulador de ciclos. Dá para seguir a ordem sugerida ou escolher a matéria livremente, sempre respeitando o tempo máximo de cada uma no ciclo.
 - **Temporizador** em anel com pausas (horas líquidas), aviso sonoro/notificação e modo foco. Ao finalizar, você confirma os assuntos estudados e pode lançar questões.
@@ -107,6 +108,7 @@ Com o servidor rodando, abra http://localhost:5173/tests/test.html. O título da
 | `js/selectors.js` | Cálculos: progresso, ritmo, estatísticas |
 | `js/cycle.js` | Algoritmo do ciclo (pesos → horas → blocos intercalados) |
 | `js/importer.js`, `js/importModal.js` | Planilha: validação, pré-visualização, modelos, prompt de IA |
+| `js/incidenciaModal.js` | Atualizar só a incidência por planilha |
 | `js/session.js` | Temporizador (anel), pausas, finalização |
 | `js/ui.js`, `js/charts.js` | Componentes de interface e gráficos em SVG |
 | `js/utils.js` | Datas, números, textos e formatação pt-BR |
@@ -119,7 +121,7 @@ Com o servidor rodando, abra http://localhost:5173/tests/test.html. O título da
 
 ## Modelo da planilha (edital verticalizado)
 
-Um arquivo `.xlsx` com **3 abas** (baixe os modelos vazio e de exemplo na tela Edital → Modelos; no celular, Edital → Mais). Também é aceito um `.csv` só com as colunas da aba **Assuntos** (separador `;`, `,` ou tab). Só as colunas marcadas como obrigatórias precisam ser preenchidas.
+Um arquivo `.xlsx` com **3 abas** (baixe os modelos vazio e de exemplo na tela Edital → Planilhas; no celular, Edital → Mais). Também é aceito um `.csv` só com as colunas da aba **Assuntos** (separador `;`, `,` ou tab). Só as colunas marcadas como obrigatórias precisam ser preenchidas.
 
 **Aba `Concurso`** (coluna A = campo, coluna B = valor): `nome_concurso` (obrigatório), `orgao`, `banca`, `cargo`, `escolaridade`, `data_publicacao_edital`, `data_prova`, `data_inscricao_fim`, `vagas`, `cadastro_reserva`, `remuneracao`, `total_questoes`, `duracao_prova_horas`, `tipo_questao`, `penalidade_erro`, `nota_minima_geral`, `nota_corte_anterior`, `etapas` (separadas por `;`), `prova_discursiva`, `criterios_desempate`, `link_edital`, `observacoes`.
 
@@ -133,6 +135,17 @@ Regras do importador:
 - Disciplinas que aparecem só em `Assuntos` são criadas automaticamente.
 - Datas em `AAAA-MM-DD` ou `DD/MM/AAAA`. Números no padrão brasileiro: `4.500,00`, `2.400` (milhar) e `1,5` ou `1.5` (decimal).
 - A pré-visualização mostra erros por linha antes de confirmar. No modo "adicionar", assuntos que já existem não são duplicados.
+
+### Planilha de incidência
+
+Em Edital → **Planilhas → Atualizar incidência** (no celular, Edital → Mais), baixe a planilha com os assuntos do edital, preencha e envie de volta. Colunas: `disciplina`, `assunto`, `subassunto` e `incidencia`.
+
+- **Só a incidência muda.** Status, horas, questões e o resto do edital ficam como estão, e nenhum assunto é criado.
+- Célula vazia é ignorada: não apaga a incidência que já existe. Para tirar a de um assunto, edite o assunto.
+- Os nomes são comparados sem diferenciar maiúsculas e acentos; se não achar, o app ignora também pontuação e numeração. Se o nome servir a mais de um assunto, a linha não é usada e a prévia avisa.
+- Linha sem `subassunto` vale para o assunto sem subassunto. Se ele não existe no edital, vale para todos os subassuntos daquele assunto, mas a linha que cita o subassunto tem preferência.
+- Também servem o modelo completo (aba `Assuntos`) e um `.csv` com as mesmas colunas.
+- Antes de salvar, a prévia mostra o que muda, o que já está igual, os assuntos não encontrados e os erros, com o número da linha.
 
 ## Ao mudar o código
 

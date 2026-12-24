@@ -15,7 +15,7 @@ import { workbookExemplo } from './importer.js';
 import { Icon, navigate, parseRoute, toast } from './ui.js';
 import { addDaysISO, clamp, isoToDate, todayISO, uid, PALETA } from './utils.js';
 
-/** Medido: 730 palavras a 200 por minuto + 28 ações de 2,5 s. Refaça a conta se mudar os textos. */
+/** Medido: 780 palavras a 200 por minuto + 29 ações de 2,5 s. Refaça a conta se mudar os textos. */
 export const MINUTOS = 5;
 const LARGURA_MINIMA = 1024;
 const DURACAO = 460; // ms do deslize do holofote e do balão
@@ -268,6 +268,15 @@ export const CENAS = [
     titulo: 'Diga em que ponto está',
     texto: 'Cada assunto começa como “Não iniciado” e termina como “Revisado”. É daqui que o app tira quanto do edital você já venceu.',
     dica: (c) => ehExemplo(c) && 'Experimente mudar este.',
+  },
+  {
+    id: 'incidencia', passo: 5,
+    disponivel: (c) => temCurso(c) && disciplinasDe(c.cid).some((d) => assuntosDe(d.id).length > 0),
+    preparar: (c) => abrirTela(`/c/${c.cid}/edital`),
+    alvo: () => $('[data-tour="incidencia"]'),
+    passivo: true,
+    titulo: 'O que cai mais? Marque depois',
+    texto: 'Cada assunto pode ter incidência Alta, Média ou Baixa: o quanto ele costuma cair. Não precisa ser agora. Quando pesquisar, abra “Planilhas” e use “Atualizar incidência”: você baixa seus assuntos, preenche e envia. O resto não muda.',
   },
   {
     id: 'aba-ciclo', passo: 6,

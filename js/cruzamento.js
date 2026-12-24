@@ -33,6 +33,7 @@ export const normalizarNome = comMemoria((s) => {
       .replace(/(\d)\/(?:19|20)(\d\d)(?!\d)/g, '$1/$2') // 8112/1990 -> 8112/90
       .replace(/(\d)[ºª°]/g, '$1')
       .replace(/\bn\s*[º°o.]+\s*(?=\d)/g, '')
+      .replace(/([a-z])\+\+/g, '$1plusplus').replace(/([a-z])#/g, '$1sharp') // C, C++ e C# são assuntos diferentes
       .replace(/[^a-z0-9]+/g, ' ')
       .trim();
   return limpar(n.replace(NUMERACAO, '')) || limpar(n);

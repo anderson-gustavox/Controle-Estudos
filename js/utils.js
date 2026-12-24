@@ -145,9 +145,9 @@ export function parseNumberBR(v) {
 export function parseIncidencia(v) {
   if (isBlank(v)) return '';
   const n = norm(v);
-  if (n === 'alta') return 'alta';
-  if (n === 'media') return 'media';
-  if (n === 'baixa') return 'baixa';
+  if (n === 'alta' || n === 'alto') return 'alta';
+  if (n === 'media' || n === 'medio') return 'media';
+  if (n === 'baixa' || n === 'baixo') return 'baixa';
   return null;
 }
 

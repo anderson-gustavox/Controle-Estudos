@@ -1,10 +1,10 @@
 // Modal de importação de planilha com validação e pré-visualização.
 
-import { html, useState, useRef } from '../vendor/preact-htm.js';
+import { html, useState } from '../vendor/preact-htm.js';
 import { lerArquivo, aplicarImportacao, baixarModelo, camposConcurso, CAMPOS_CONCURSO, PROMPT_IA } from './importer.js';
 import { criarConcurso, excluirConcurso } from './actions.js';
 import { disciplinasDe, getConcurso } from './selectors.js';
-import { Modal, Icon, toast, Badge } from './ui.js';
+import { Modal, Icon, toast, Badge, Dropzone } from './ui.js';
 import { INCIDENCIA_LABEL, copyText, fmtDate, plural } from './utils.js';
 
 export function PromptIAModal({ onClose }) {
@@ -33,9 +33,7 @@ export function ImportModal({ concursoId, onClose, onDone }) {
   const [arquivo, setArquivo] = useState(null);
   const [erroLeitura, setErroLeitura] = useState('');
   const [modo, setModo] = useState('adicionar');
-  const [arrastando, setArrastando] = useState(false);
   const [prompt, setPrompt] = useState(false);
-  const input = useRef();
   const temEdital = concursoId && disciplinasDe(concursoId).length > 0;
 
   async function abrir(file) {
@@ -76,25 +74,17 @@ export function ImportModal({ concursoId, onClose, onDone }) {
   const conc = previa ? camposConcurso(previa.concurso) : null;
   const nomeCampo = Object.fromEntries(CAMPOS_CONCURSO.map(([k, l]) => [k, l]));
 
+  // As chaves evitam que "Escolher outro arquivo" vire o botão "Cancelar" no meio do clique e feche a janela.
   const rodape = previa
-    ? html`<button class="btn" onClick=${() => { setPrevia(null); setArquivo(null); }}>Escolher outro arquivo</button>
+    ? html`<button class="btn" key="outro" onClick=${() => { setPrevia(null); setArquivo(null); }}>Escolher outro arquivo</button>
         <button class="btn btn-primario" data-tour="confirmar-importacao" disabled=${!previa.assuntos.length} onClick=${confirmar}>
           <${Icon} name="check" /> ${previa.erros.length ? 'Importar ignorando linhas com erro' : 'Confirmar importação'}
         </button>`
-    : html`<button class="btn" data-fechar>Cancelar</button>`;
+    : html`<button class="btn" key="cancelar" data-fechar>Cancelar</button>`;
 
   return html`<${Modal} title="Importar edital (planilha)" onClose=${onClose} wide perguntar=${!!previa} footer=${rodape}>
     ${!previa && html`<div>
-      <div class="dropzone ${arrastando ? 'arrastando' : ''}" onClick=${() => input.current.click()}
-        onDragOver=${(e) => { e.preventDefault(); setArrastando(true); }}
-        onDragLeave=${() => setArrastando(false)}
-        onDrop=${(e) => { e.preventDefault(); setArrastando(false); abrir(e.dataTransfer.files[0]); }}>
-        <${Icon} name="upload" size=${30} />
-        <p class="so-mouse"><b>Clique para escolher</b> ou arraste o arquivo aqui</p>
-        <p class="so-toque"><b>Toque para escolher o arquivo</b></p>
-        <p class="texto-suave pequeno">.xlsx com as abas Concurso, Disciplinas e Assuntos — ou .csv só com os assuntos</p>
-        <input ref=${input} type="file" accept=".xlsx,.xls,.csv" hidden onChange=${(e) => abrir(e.target.files[0])} />
-      </div>
+      <${Dropzone} onArquivo=${abrir}>.xlsx com as abas Concurso, Disciplinas e Assuntos — ou .csv só com os assuntos<//>
       ${erroLeitura && html`<p class="erro-msg">${erroLeitura}</p>`}
       <div class="linha-acoes" data-tour="modelos">
         <button class="btn btn-link" onClick=${() => baixarModelo(false)}><${Icon} name="download" /> Baixar modelo vazio</button>
