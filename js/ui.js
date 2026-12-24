@@ -200,19 +200,59 @@ export function Modal({ title, onClose, children, footer, wide = false, size = '
 /* ------------------------------- Toast ------------------------------- */
 
 let toastSet = null;
-export function toast(msg, tipo = 'ok') {
-  toastSet?.({ msg, tipo, id: Date.now() });
+/** `acao` (opcional): { rotulo, fazer, descricao? } vira um botão no aviso, que então fica mais tempo na tela. */
+export function toast(msg, tipo = 'ok', acao = null) {
+  toastSet?.({ msg, tipo, acao, id: Date.now() });
 }
+
+const TEMPO_TOAST = 3200;
+const TEMPO_TOAST_ACAO = 9000;
 
 export function Toaster() {
   const [t, setT] = useState(null);
-  toastSet = setT;
+  const [parado, setParado] = useState(false); // com o mouse ou o foco no aviso, ele espera
+  const veioDe = useRef(null);
+  const usado = useRef(null);
+  toastSet = (novo) => {
+    setParado(false);
+    setT(novo);
+  };
   useEffect(() => {
-    if (!t) return;
-    const h = setTimeout(() => setT(null), 3200);
+    if (!t || parado) return;
+    const h = setTimeout(() => setT(null), t.acao ? TEMPO_TOAST_ACAO : TEMPO_TOAST);
     return () => clearTimeout(h);
+  }, [t, parado]);
+  const agir = () => {
+    if (usado.current === t) return; // tecla repetida antes de o aviso sair da tela
+    usado.current = t;
+    const { fazer } = t.acao;
+    setT(null);
+    if (veioDe.current?.isConnected) veioDe.current.focus({ preventScroll: true }); // quem chegou pelo teclado volta para onde estava
+    veioDe.current = null;
+    fazer();
+  };
+  const atual = useRef();
+  atual.current = agir;
+  // O aviso é o último da página: pelo teclado, Ctrl+Z chega antes do Tab
+  useEffect(() => {
+    if (!t?.acao) return;
+    const onKey = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return;
+      if (e.target.closest?.('input:not([type="checkbox"]):not([type="radio"]), textarea')) return; // ali ele desfaz o texto
+      e.preventDefault();
+      atual.current();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
   }, [t]);
-  return t ? html`<div class="toast toast-${t.tipo}" key=${t.id} role="status">${t.msg}</div>` : null;
+  if (!t) return null;
+  if (!t.acao) return html`<div class="toast toast-${t.tipo}" key=${t.id} role="status">${t.msg}</div>`;
+  return html`<div class="toast toast-${t.tipo} toast-acao" key=${t.id} role="status"
+    onPointerEnter=${(e) => e.pointerType === 'mouse' && setParado(true)} onPointerLeave=${() => setParado(false)}>
+    <span>${t.msg}</span>
+    <button type="button" class="btn btn-link" title=${`${t.acao.descricao || t.acao.rotulo} (Ctrl+Z)`} aria-label=${t.acao.descricao || t.acao.rotulo} aria-keyshortcuts="Control+Z"
+      onFocus=${(e) => { veioDe.current = e.relatedTarget; setParado(true); }} onBlur=${() => setParado(false)} onClick=${agir}>${t.acao.rotulo}</button>
+  </div>`;
 }
 
 /* ------------------------------- Campos ------------------------------- */

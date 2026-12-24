@@ -65,10 +65,11 @@ export async function testesTour(t, ta, eq, ok) {
     descartarTeste({ sessaoId: store.data.sessaoAtiva.id });
     eq(store.data.sessaoAtiva, null, 'a do tour sai');
   });
-  t('tour: a incidência vem depois do status, no passo 5, e só com assuntos no edital', () => {
+  t('tour: sincronia e incidência vêm depois do status, no passo 5, e só com assuntos no edital', () => {
     store.data = real();
-    eq(vizinha('status', 1, { cid: 'r1' }).id, 'incidencia');
-    eq(CENAS.find((c) => c.id === 'incidencia').passo, 5);
+    eq(vizinha('status', 1, { cid: 'r1' }).id, 'sincronia');
+    eq(vizinha('sincronia', 1, { cid: 'r1' }).id, 'incidencia');
+    eq(CENAS.filter((c) => ['sincronia', 'incidencia'].includes(c.id)).map((c) => [c.passo, c.passivo]), [[5, true], [5, true]]);
     store.data.assuntos = [];
     eq(vizinha('status', 1, { cid: 'r1' }).id, 'aba-ciclo');
   });

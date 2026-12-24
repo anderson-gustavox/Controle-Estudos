@@ -9,6 +9,7 @@ Aplicação web (responsiva e instalável como PWA) para quem estuda para concur
 - **Concursos:** vários ao mesmo tempo, cada um com seu edital, ciclo, meta e estatísticas.
 - **Edital verticalizado:** disciplinas → assuntos (→ subassunto), com incidência (Alta/Média/Baixa), status, horas e % de acerto. Cadastro manual, por planilha (.xlsx/.csv) com pré-visualização e erros por linha, ou com IA (modelo + prompt pronto). Busca sem diferenciar acentos e maiúsculas.
 - **Atualizar incidência:** preencha ou mude Alta/Média/Baixa depois, com uma planilha que já vem com os seus assuntos. Só a incidência muda.
+- **Sincronia entre concursos:** concluir um assunto conclui também o mesmo assunto nos outros concursos, com **Desfazer**. Os de nome parecido são confirmados uma vez, em **Assuntos em comum**.
 - **Importar progresso de outro concurso:** cruza as matérias e traz o status dos assuntos que você já estudou em outro edital.
 - **Ciclo de estudos:** pesos visuais por disciplina, blocos intercalados (sem repetir a mesma disciplina em sequência), rosca de progresso e acumulador de ciclos. Dá para seguir a ordem sugerida ou escolher a matéria livremente, sempre respeitando o tempo máximo de cada uma no ciclo.
 - **Temporizador** em anel com pausas (horas líquidas), aviso sonoro/notificação e modo foco. Ao finalizar, você confirma os assuntos estudados e pode lançar questões.
@@ -27,13 +28,23 @@ Aplicação web (responsiva e instalável como PWA) para quem estuda para concur
 - Uma sessão registrada manualmente com data **anterior ao início do ciclo** não entra no ciclo (só nas estatísticas).
 - Excluir uma disciplina tira ela (e seus blocos pendentes) do ciclo aberto; as horas já estudadas continuam no histórico. Excluir um assunto mantém as horas e questões na disciplina.
 
+### Sincronia entre concursos
+
+Na tela Edital, em **Outros concursos → Assuntos em comum** (no celular, em **Mais**), ficam os assuntos que se repetem entre concursos.
+
+- **Mesmo nome** de disciplina e de assunto (sem contar maiúsculas, acentos e numeração): concluir ou revisar em um conclui nos outros, sozinho. Dá para desligar um par.
+- **Parecidos** ("Garantias fundamentais" e "Direitos e garantias fundamentais"): só sincronizam depois que você confirma. O app avisa no edital e pergunta uma vez; a resposta pode ser mudada na mesma janela. Ao ligar um par, o lado atrasado alcança o status do outro.
+- Voltar atrás em um assunto desfaz nos outros só o que a sincronia fez. O que você concluiu por conta própria não muda. **Desfazer**, no aviso (ou Ctrl+Z), desfaz só nos outros concursos.
+- Só "Concluído" e "Revisado" passam de um para o outro. Horas, sessões e questões não são copiadas.
+- O concurso de exemplo do tour nunca sincroniza.
+
 ### Importar progresso de outro concurso
 
-Na tela Edital, o botão **Importar progresso de outro concurso** aparece quando há algo estudado em outro concurso.
+Serve para trazer o que você estudou **antes** de criar o concurso novo. Na tela Edital, **Outros concursos → Importar progresso de outro concurso** (no celular, em **Mais**) aparece quando há algo estudado em outro concurso.
 
 - Assuntos de mesmo nome, em disciplinas de mesmo nome, vêm marcados. Os parecidos vêm desmarcados, para você conferir.
 - Só o **status** é copiado, e nunca rebaixa o que já está marcado. Horas, sessões e questões ficam no concurso de origem.
-- A cópia vale para aquele momento: repita para trazer o que há de novo.
+- Marcar um parecido confirma que são o mesmo assunto: dali em diante eles também sincronizam.
 - Os assuntos importados contam no progresso, mas não na projeção de ritmo do novo concurso.
 
 ## Rodar
@@ -82,7 +93,7 @@ Com o servidor rodando, abra http://localhost:5173/tests/test.html. O título da
 - importador de planilha (`importer.js`);
 - sessão de estudo, créditos no ciclo, questões e ritmo (`actions.js`, `selectors.js`);
 - integridade dos dados ao excluir disciplinas/assuntos;
-- cruzamento de matérias entre concursos (`cruzamento.js`);
+- cruzamento e sincronia entre concursos (`cruzamento.js`) e a janela "Assuntos em comum" (`vinculosModal.js`);
 - mescla e sincronização entre aparelhos, com uma nuvem simulada (`merge.js`, `nuvem.js`);
 - janela "Iniciar estudo": resumo, busca e tópicos de nome comprido no celular;
 - tour guiado: quando convida, ordem das cenas, posição do balão e o que ele apaga (`tour.js`);
@@ -101,7 +112,8 @@ Com o servidor rodando, abra http://localhost:5173/tests/test.html. O título da
 | `js/dicas.js` | Dicas ao passar o mouse e glossário dos termos |
 | `js/auth-nuvem.js` | Login na nuvem: entrar, criar conta, trocar senha, sair dos outros aparelhos |
 | `js/nuvem.js`, `js/merge.js` | Sincronização e mescla dos dados de dois aparelhos |
-| `js/cruzamento.js`, `js/cruzamentoModal.js` | Importar progresso de outro concurso |
+| `js/cruzamento.js` | Compara assuntos entre concursos: importação de progresso e sincronia |
+| `js/cruzamentoModal.js`, `js/vinculosModal.js` | Janelas "Importar progresso" e "Assuntos em comum", com seus avisos |
 | `js/tour.js`, `css/tour.css` | Tour guiado: roteiro (`CENAS`), holofote, balão, convite e retomada. Encontra os elementos por `data-tour`, classes e endereço das abas: se mudar uma tela que ele mostra, confira a cena |
 | `js/instalar.js` | Convite e ajuda para instalar o app |
 | `js/actions.js` | Alterações nos dados: CRUD, sessões, créditos no ciclo, questões (com validação) |

@@ -390,6 +390,20 @@ textarea { resize: vertical; }
 .alerta-perigo { background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.35); }
 .alerta-aviso { background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.3); }
 .alerta-aviso ul { margin: 0; }
+/* Avisos discretos no topo do edital e janela "Assuntos em comum" */
+.aviso-edital { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; padding: 0.6rem 1rem; }
+.aviso-edital > span { flex: 1 1 220px; }
+.aviso-edital .btn { min-height: 44px; }
+.aviso-edital .agora-nao { color: var(--texto-suave); }
+.vinculos p { margin: 0; }
+.vinculos .subtitulo { margin-top: 0; }
+.vinculos .previa-disc { margin-top: 0.4rem; }
+.vinculo-disc { display: flex; align-items: center; gap: 0.75rem; min-height: 44px; }
+.vinculo-disc h4 { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.vinculo.check { align-items: flex-start; padding: 0.55rem 0; min-height: 44px; }
+.vinculo input { width: 20px; height: 20px; flex: none; margin: 1px 0 0; }
+.vinculo > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.1rem; overflow-wrap: anywhere; }
+.vinculo-status { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-top: 0.2rem; }
 .incidencia-baixar { margin: 0 0 1rem; }
 .previa .incidencia-nota { margin: 0; }
 .dropzone ~ .incidencia-nota { margin: 0.75rem 0 0; }
@@ -591,6 +605,10 @@ textarea { resize: vertical; }
 .termo { cursor: help; text-decoration: underline dotted; text-decoration-thickness: 1px; text-underline-offset: 0.25em; }
 .termo:focus-visible { outline: 2px solid var(--primaria); outline-offset: 3px; border-radius: 3px; }
 
+/* Aviso com botão ("Desfazer") */
+.toast-acao { display: flex; align-items: center; gap: 0.35rem 1rem; width: max-content; padding: 0.25rem 0.5rem 0.25rem 1.1rem; }
+.toast-acao > span { min-width: 0; overflow-wrap: anywhere; }
+.toast-acao .btn { flex: none; min-height: 44px; padding: 0 0.6rem; }
 .toast-ok { border-left: 4px solid var(--ok); }
 .toast-erro { border-left: 4px solid var(--perigo); }
 

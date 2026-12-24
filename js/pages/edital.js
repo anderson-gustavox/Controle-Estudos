@@ -10,6 +10,7 @@ import { baixarModelo, exportarEdital } from '../importer.js';
 import { ImportModal, PromptIAModal } from '../importModal.js';
 import { IncidenciaModal } from '../incidenciaModal.js';
 import { CruzamentoModal, AvisoCruzamento, OrigemProgresso, podeCruzar } from '../cruzamentoModal.js';
+import { VinculosModal, AvisoVinculos, useAssuntosEmComum, avisarSincronia } from '../vinculosModal.js';
 import { Icon, Modal, Field, useForm, toast, Empty, Menu, ProgressBar } from '../ui.js';
 import { STATUS, STATUS_ORDEM, INCIDENCIA_LABEL, fmtHM, fmtPct, isConcluido, plural, norm } from '../utils.js';
 
@@ -109,9 +110,12 @@ function AssuntoForm({ disciplinaId, assunto, onClose }) {
   <//>`;
 }
 
+/** Muda o status e conta o que mudou junto nos outros concursos. */
+const mudarStatus = (id, status) => avisarSincronia(definirStatus(id, status));
+
 function StatusSelect({ assunto }) {
   return html`<select class="status-select status-${assunto.status}" value=${assunto.status}
-    onChange=${(e) => definirStatus(assunto.id, e.target.value)} aria-label="Status do assunto">
+    onChange=${(e) => mudarStatus(assunto.id, e.target.value)} aria-label="Status do assunto">
     ${STATUS_ORDEM.map((s) => html`<option value=${s}>${STATUS[s]}</option>`)}
   </select>`;
 }
@@ -124,6 +128,7 @@ export function EditalPage({ concurso }) {
   const [prompt, setPrompt] = useState(false);
   const [cruzar, setCruzar] = useState(false);
   const [incidencia, setIncidencia] = useState(false);
+  const [vinculos, setVinculos] = useState(false);
   const [soAltaMedia, setSoAltaMedia] = useState(false);
   const [busca, setBusca] = useState('');
   const [fechadas, setFechadas] = useState({});
@@ -133,6 +138,7 @@ export function EditalPage({ concurso }) {
   const hD = horasPorDisciplina(cid);
   const qs = questoesStats(cid);
   const prog = editalProgresso(cid);
+  const emComum = useAssuntosEmComum(cid);
   const termo = norm(busca);
 
   const filtrar = (lista) =>
@@ -141,7 +147,10 @@ export function EditalPage({ concurso }) {
       (!termo || norm(`${a.nome} ${a.subassunto} ${a.legislacao}`).includes(termo)));
 
   const importarPlanilha = html`<${Icon} name="upload" /> Importar planilha`;
-  const importarProgresso = podeCruzar(cid) && html`<${Icon} name="copy" /> Importar progresso de outro concurso`;
+  const temEmComum = emComum.iguais.length + emComum.parecidos.length > 0;
+  const outrosConcursos = (podeCruzar(cid) || temEmComum) && html`
+      ${temEmComum && html`<button onClick=${() => setVinculos(true)}><${Icon} name="refresh" /> Assuntos em comum</button>`}
+      ${podeCruzar(cid) && html`<button onClick=${() => setCruzar(true)}><${Icon} name="copy" /> Importar progresso de outro concurso</button>`}`;
   const planilhas = html`
       ${prog.total > 0 && html`<button onClick=${() => setIncidencia(true)}><${Icon} name="flame" /> Atualizar incidência</button>`}
       <button onClick=${() => baixarModelo(false)}><${Icon} name="file" /> Baixar modelo vazio</button>
@@ -151,11 +160,11 @@ export function EditalPage({ concurso }) {
   // No computador, cada ação tem seu botão; no celular elas ficam juntas em "Mais", para o edital aparecer logo.
   const barraAcoes = html`<div class="acoes">
     <button class="btn so-computador" onClick=${() => setImportar(true)}>${importarPlanilha}</button>
-    ${importarProgresso && html`<button class="btn so-computador" onClick=${() => setCruzar(true)}>${importarProgresso}</button>`}
+    ${outrosConcursos && html`<${Menu} cls="so-computador" trigger=${html`<button class="btn"><${Icon} name="refresh" /> Outros concursos <${Icon} name="chevronDown" size=${14} /></button>`}>${outrosConcursos}<//>`}
     <${Menu} cls="so-computador" trigger=${html`<button class="btn" data-tour="incidencia"><${Icon} name="file" /> Planilhas <${Icon} name="chevronDown" size=${14} /></button>`}>${planilhas}<//>
     <${Menu} cls="so-celular" trigger=${html`<button class="btn"><${Icon} name="menu" /> Mais <${Icon} name="chevronDown" size=${14} /></button>`}>
       <button onClick=${() => setImportar(true)}>${importarPlanilha}</button>
-      ${importarProgresso && html`<button onClick=${() => setCruzar(true)}>${importarProgresso}</button>`}
+      ${outrosConcursos}
       ${planilhas}
     <//>
     <button class="btn btn-primario" onClick=${() => setDiscForm('nova')}><${Icon} name="plus" /> Disciplina</button>
@@ -170,7 +179,9 @@ export function EditalPage({ concurso }) {
       ${barraAcoes}
     </div>
 
-    <${AvisoCruzamento} concursoId=${cid} onAbrir=${() => setCruzar(true)} />
+    <${AvisoCruzamento} concursoId=${cid} onAbrir=${() => setCruzar(true)}>
+      <${AvisoVinculos} concursoId=${cid} pendentes=${emComum.pendentes} onAbrir=${() => setVinculos(true)} />
+    <//>
 
     ${discs.length === 0
       ? html`<div class="opcoes-cadastro">
@@ -230,7 +241,7 @@ export function EditalPage({ concurso }) {
                   const qa = qs.porAssunto[a.id];
                   return html`<div class="assunto ${isConcluido(a.status) ? 'concluido' : ''}" key=${a.id}>
                     <button class="assunto-check" aria-label=${isConcluido(a.status) ? 'Desmarcar assunto' : 'Marcar assunto como concluído'} title=${isConcluido(a.status) ? 'Desmarcar' : 'Marcar como concluído'}
-                      onClick=${() => definirStatus(a.id, isConcluido(a.status) ? 'andamento' : 'concluido')}>
+                      onClick=${() => mudarStatus(a.id, isConcluido(a.status) ? 'andamento' : 'concluido')}>
                       ${isConcluido(a.status) && html`<${Icon} name="check" size=${14} />`}
                     </button>
                     <div class="assunto-texto">
@@ -262,6 +273,7 @@ export function EditalPage({ concurso }) {
     ${assuntoForm && html`<${AssuntoForm} ...${assuntoForm} onClose=${() => setAssuntoForm(null)} />`}
     ${importar && html`<${ImportModal} concursoId=${cid} onClose=${() => setImportar(false)} onDone=${() => setImportar(false)} />`}
     ${cruzar && html`<${CruzamentoModal} concursoId=${cid} onClose=${() => setCruzar(false)} />`}
+    ${vinculos && html`<${VinculosModal} concursoId=${cid} onClose=${() => setVinculos(false)} />`}
     ${incidencia && html`<${IncidenciaModal} concursoId=${cid} onClose=${() => setIncidencia(false)} />`}
     ${prompt && html`<${PromptIAModal} onClose=${() => setPrompt(false)} />`}
   </main>`;

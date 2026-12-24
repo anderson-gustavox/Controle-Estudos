@@ -2,7 +2,7 @@
 
 import { html, useState, useMemo } from '../vendor/preact-htm.js';
 import { store, setPrefs } from './store.js';
-import { importarProgresso } from './actions.js';
+import { importarProgresso, decidirVinculos } from './actions.js';
 import { getConcurso, labelAssunto } from './selectors.js';
 import { buscarCorrespondencias, concursosComProgresso, nivelStatus } from './cruzamento.js';
 import { Modal, Field, Badge, Icon, Empty, toast } from './ui.js';
@@ -21,7 +21,8 @@ export function podeCruzar(concursoId) {
 
 const marcarVisto = (cid, total) => setPrefs({ cruzamentoVisto: { ...(store.prefs.cruzamentoVisto || {}), [cid]: total } });
 
-export function AvisoCruzamento({ concursoId, onAbrir }) {
+/** `children`: o que mostrar quando não há progresso a importar (um aviso por vez). */
+export function AvisoCruzamento({ concursoId, onAbrir, children = null }) {
   // A tela redesenha a cada segundo com o cronômetro ligado: só recalcula quando nomes ou status mudam.
   const d = store.data;
   const chave = [
@@ -30,22 +31,23 @@ export function AvisoCruzamento({ concursoId, onAbrir }) {
     ...d.assuntos.map((a) => a.id + a.status + a.nome + a.subassunto),
   ].join('|');
   const total = useMemo(() => buscarCorrespondencias(d, concursoId).total, [chave, concursoId]);
-  if (total <= (store.prefs.cruzamentoVisto?.[concursoId] || 0)) return null;
-  return html`<div class="card" role="note" style=${{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.25rem 1rem', padding: '0.6rem 1rem' }}>
-    <span class="pequeno" style=${{ flex: '1 1 220px' }}><${Icon} name="copy" size=${15} /> Você já estudou em outro concurso ${plural(total, 'assunto igual ou parecido', 'assuntos iguais ou parecidos')} com os deste edital.</span>
-    <button class="btn btn-link" style=${TOQUE} onClick=${onAbrir}>Ver e importar</button>
-    <button class="btn btn-link texto-suave" style=${{ ...TOQUE, color: 'var(--texto-suave)' }} onClick=${() => marcarVisto(concursoId, total)}>Agora não</button>
+  if (total <= (store.prefs.cruzamentoVisto?.[concursoId] || 0)) return children;
+  return html`<div class="card aviso-edital" role="note">
+    <span class="pequeno"><${Icon} name="copy" size=${15} /> Você já estudou em outro concurso ${plural(total, 'assunto igual ou parecido', 'assuntos iguais ou parecidos')} com os deste edital.</span>
+    <button class="btn btn-link" onClick=${onAbrir}>Ver e importar</button>
+    <button class="btn btn-link agora-nao" onClick=${() => marcarVisto(concursoId, total)}>Agora não</button>
   </div>`;
 }
 
 /* --------------------------- Origem no edital --------------------------- */
 
-/** Linha discreta "Importado de…". Some se o status for rebaixado depois; sobrevive à exclusão do concurso de origem. */
+/** Linha discreta "Importado de…" ou "Concluído junto com…". Some se o status for rebaixado depois; sobrevive à exclusão do concurso de origem. */
 export function OrigemProgresso({ assunto }) {
   const p = assunto.progressoDe;
   if (!p || nivelStatus(assunto.status) < nivelStatus(p.status)) return null;
   const nome = getConcurso(p.concursoId)?.nome || p.concursoNome || 'outro concurso';
-  return html`<span class="assunto-leg">Progresso importado de ${nome} em ${fmtDate(tsToISO(p.em))}</span>`;
+  const quando = fmtDate(tsToISO(p.em));
+  return html`<span class="assunto-leg">${p.auto ? `${STATUS[p.status]} junto com ${nome} em ${quando}` : `Progresso importado de ${nome} em ${quando}`}</span>`;
 }
 
 /* -------------------------------- Modal -------------------------------- */
@@ -88,8 +90,9 @@ export function CruzamentoModal({ concursoId, onClose }) {
   const alternar = (k) => setMudou((m) => ({ ...m, [k]: !(m[k] ?? k.startsWith('igual:')) }));
   const marcarTodos = (ks, v) => setMudou((m) => ({ ...m, ...Object.fromEntries(ks.map((k) => [k, v])) }));
 
-  const escolhidos = [['igual', r.iguais], ['parecido', r.parecidos]].flatMap(([tipo, grupos]) =>
-    grupos.flatMap((g) => g.itens).filter((i) => marcado(chaveItem(tipo, i))));
+  const escolhidosDe = (tipo, grupos) => grupos.flatMap((g) => g.itens).filter((i) => marcado(chaveItem(tipo, i)));
+  const parecidosMarcados = escolhidosDe('parecido', r.parecidos);
+  const escolhidos = [...escolhidosDe('igual', r.iguais), ...parecidosMarcados];
   const n = new Set(escolhidos.map((i) => i.assunto.id)).size;
   const qtdIguais = r.iguais.reduce((t, g) => t + g.itens.length, 0);
   const qtdParecidos = r.parecidos.reduce((t, g) => t + g.itens.length, 0);
@@ -97,6 +100,8 @@ export function CruzamentoModal({ concursoId, onClose }) {
   function confirmar() {
     if (!n) return;
     const res = importarProgresso(escolhidos.map((i) => ({ assuntoId: i.assunto.id, origemId: i.origem.assunto.id })));
+    // Marcar um parecido é dizer que são o mesmo assunto: daqui em diante eles sincronizam.
+    if (parecidosMarcados.length) decidirVinculos(parecidosMarcados.map((i) => ({ a: i.assunto.id, b: i.origem.assunto.id, ligado: true })));
     // O que sobrou foi visto e deixado de fora de propósito: o aviso não precisa insistir.
     marcarVisto(concursoId, buscarCorrespondencias(store.data, concursoId).total);
     const partes = [
@@ -117,7 +122,7 @@ export function CruzamentoModal({ concursoId, onClose }) {
           ${origens.map((c) => html`<option value=${origens.length === 1 ? '' : c.id}>${c.nome}</option>`)}
         </select>
       <//>
-      <p class="texto-suave pequeno" style=${{ margin: 0 }}>Copia só o status do assunto e nunca rebaixa o que você já marcou aqui. Horas, sessões e questões ficam no concurso de origem, para não inflar suas estatísticas nem o ciclo. A cópia vale para agora: repita quando quiser trazer o que há de novo.</p>
+      <p class="texto-suave pequeno" style=${{ margin: 0 }}>Traz o que você já estudou: só o status do assunto, sem nunca rebaixar o que você marcou aqui. Horas, sessões e questões ficam no concurso de origem, para não inflar suas estatísticas nem o ciclo. O que você concluir daqui em diante passa sozinho de um concurso para o outro quando o assunto é o mesmo.</p>
 
       ${r.total === 0 && html`<${Empty} icon="check" title="Nada novo para importar">
         <p>Nenhum assunto deste edital está mais adiantado ${origemId || origens.length === 1 ? 'nesse concurso' : 'em outro concurso'}.</p>
@@ -130,7 +135,7 @@ export function CruzamentoModal({ concursoId, onClose }) {
 
       ${qtdParecidos > 0 && html`<div>
         <h3 class="subtitulo" style=${{ marginTop: 0 }}>Parecidos: confira <span class="texto-suave">(${qtdParecidos})</span></h3>
-        <p class="texto-suave pequeno">O nome do assunto ou da disciplina não é idêntico. Marque só os que forem mesmo o mesmo conteúdo.</p>
+        <p class="texto-suave pequeno">O nome do assunto ou da disciplina não é idêntico. Marque só os que forem o mesmo conteúdo: os marcados também passam a ser concluídos juntos.</p>
         ${r.parecidos.map((g) => html`<${Grupo} key=${g.disciplina.id} tipo="parecido" grupo=${g} ...${{ marcado, alternar, marcarTodos }} />`)}
       </div>`}
     </div>

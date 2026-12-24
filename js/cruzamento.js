@@ -162,6 +162,7 @@ export function buscarCorrespondencias(dados, destinoId, origemId = null) {
   const ordenados = (l) => [...l].sort((a, b) => a.ordem - b.ordem);
   const res = { iguais: [], parecidos: [], total: 0 };
   if (!origens.length) return res;
+  const separados = new Set((dados.vinculos || []).filter((v) => !v.ligado).map((v) => idVinculo(v.a, v.b)));
 
   const discsOrigem = origens.flatMap((concurso) =>
     dados.disciplinas.filter((d) => d.concursoId === concurso.id).map((disciplina) => ({
@@ -182,7 +183,7 @@ export function buscarCorrespondencias(dados, destinoId, origemId = null) {
       for (const o of candidatas) {
         for (const a of o.assuntos) {
           const nivel = nivelStatus(a.status);
-          if (nivel <= atual) continue;
+          if (nivel <= atual || separados.has(idVinculo(assunto.id, a.id))) continue; // a pessoa já disse que não são o mesmo
           const nota = compararAssuntos(assunto, a);
           if (!nota) continue;
           const origem = { concurso: o.concurso, disciplina: o.disciplina, assunto: a };

@@ -200,6 +200,7 @@ export function testesCruzamento(t, eq, ok) {
     A.definirStatus(a1, 'concluido');
     A.definirStatus(a.ids['Segurança pública'], 'concluido');
     eq([st(b1), st(b.ids['Segurança pública'])], ['concluido', 'nao_iniciado']);
+    eq(buscarCorrespondencias(store.data, b.id).total, 0, 'separado não é oferecido na importação');
     A.excluirAssunto(b1);
     eq(store.data.vinculos.length, 1, 'decisão de assunto excluído sai');
     A.excluirConcurso(a.id);
