@@ -81,9 +81,9 @@ export function ImportModal({ concursoId, onClose, onDone }) {
         <button class="btn btn-primario" disabled=${!previa.assuntos.length} onClick=${confirmar}>
           <${Icon} name="check" /> ${previa.erros.length ? 'Importar ignorando linhas com erro' : 'Confirmar importação'}
         </button>`
-    : html`<button class="btn" onClick=${onClose}>Cancelar</button>`;
+    : html`<button class="btn" data-fechar>Cancelar</button>`;
 
-  return html`<${Modal} title="Importar edital (planilha)" onClose=${onClose} wide footer=${rodape}>
+  return html`<${Modal} title="Importar edital (planilha)" onClose=${onClose} wide perguntar=${!!previa} footer=${rodape}>
     ${!previa && html`<div>
       <div class="dropzone ${arrastando ? 'arrastando' : ''}" onClick=${() => input.current.click()}
         onDragOver=${(e) => { e.preventDefault(); setArrastando(true); }}

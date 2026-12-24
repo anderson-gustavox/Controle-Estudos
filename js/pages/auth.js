@@ -116,7 +116,7 @@ export function TrocarSenhaModal({ onClose }) {
   }
 
   return html`<${Modal} title="Trocar senha" onClose=${onClose} footer=${html`
-    <button type="button" class="btn" onClick=${onClose}>Cancelar</button>
+    <button type="button" class="btn" data-fechar>Cancelar</button>
     <button class="btn btn-primario" form="form-trocar-senha" disabled=${salvando}>${salvando ? 'Salvando…' : 'Salvar senha'}</button>`}>
     <form id="form-trocar-senha" onSubmit=${enviar}>
       <input type="text" value=${store.user?.email || ''} autocomplete="username" readonly hidden />

@@ -25,7 +25,7 @@ export function ConcursoForm({ concurso, onClose, onSaved }) {
     }
   }
   return html`<${Modal} title=${concurso ? 'Editar concurso' : 'Novo concurso'} onClose=${onClose}
-    footer=${html`<button class="btn" onClick=${onClose}>Cancelar</button><button class="btn btn-primario" onClick=${salvar}>Salvar</button>`}>
+    footer=${html`<button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" onClick=${salvar}>Salvar</button>`}>
     <form class="grade-form" onSubmit=${salvar}>
       <${Field} label="Nome do concurso / objetivo *" cls="span-2"><input value=${f.nome} onInput=${set('nome')} placeholder="Ex.: PMPE 2026 — Soldado, OAB 41º exame, ENEM…" autofocus /><//>
       <${Field} label="Órgão"><input value=${f.orgao} onInput=${set('orgao')} /><//>

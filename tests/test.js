@@ -17,6 +17,7 @@ import { QuestoesPage } from '../js/pages/questoes.js';
 import { EstatisticasPage } from '../js/pages/estatisticas.js';
 import { MetaPage } from '../js/pages/meta.js';
 import { IniciarModal, SessaoOverlay } from '../js/session.js';
+import { Modal } from '../js/ui.js';
 import { testesNuvem } from './nuvem.test.js';
 import { testesCruzamento } from './cruzamento.test.js';
 import { testesSeguranca } from './seguranca.test.js';
@@ -487,6 +488,42 @@ await ta('celular: tópico de nome comprido não fica em cima do outro', async (
   } finally {
     tela.remove();
   }
+});
+/** Abre uma janela com um campo e devolve o que é preciso para mexer nela; `resposta` é o que a pessoa diz ao aviso. */
+async function janelaTeste(props = {}) {
+  let fechou = 0;
+  render(null, palco);
+  render(html`<${Modal} title="Teste" onClose=${() => { fechou++; }} footer=${html`<button data-fechar>Cancelar</button>`} ...${props}><input /><//>`, palco);
+  await espera();
+  const campo = palco.querySelector('.modal-corpo input');
+  return {
+    digitar(v) { campo.focus(); campo.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); campo.value = v; campo.dispatchEvent(new Event('input', { bubbles: true })); },
+    fechar(seletor, resposta) {
+      const original = window.confirm;
+      let perguntas = 0;
+      fechou = 0;
+      window.confirm = () => { perguntas++; return resposta; };
+      try { palco.querySelector(seletor).click(); } finally { window.confirm = original; }
+      return `${perguntas}/${fechou}`;
+    },
+  };
+}
+await ta('janela: só pergunta antes de fechar se algo foi preenchido', async () => {
+  const j = await janelaTeste();
+  for (const s of ['[aria-label="Fechar"]', '[data-fechar]']) {
+    j.digitar('');
+    eq(j.fechar(s, false), '0/1', `${s} vazio`);
+    j.digitar('texto');
+    eq(j.fechar(s, false), '1/0', `${s} recusado`);
+    eq(j.fechar(s, true), '1/1', `${s} aceito`);
+  }
+});
+await ta('janela: "perguntar" decide no lugar da detecção', async () => {
+  const nunca = await janelaTeste({ perguntar: false });
+  nunca.digitar('texto');
+  eq(nunca.fechar('[data-fechar]', false), '0/1');
+  const sempre = await janelaTeste({ perguntar: true });
+  eq(sempre.fechar('[data-fechar]', false), '1/0');
 });
 render(null, palco);
 store.data = dadosDoFluxo;

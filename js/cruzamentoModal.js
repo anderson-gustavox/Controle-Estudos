@@ -107,8 +107,8 @@ export function CruzamentoModal({ concursoId, onClose }) {
     onClose();
   }
 
-  return html`<${Modal} title="Importar progresso de outro concurso" onClose=${onClose} wide
-    footer=${html`<button class="btn" style=${TOQUE} onClick=${onClose}>Cancelar</button>
+  return html`<${Modal} title="Importar progresso de outro concurso" onClose=${onClose} wide perguntar=${Object.keys(mudou).length > 0}
+    footer=${html`<button class="btn" style=${TOQUE} data-fechar>Cancelar</button>
       <button class="btn btn-primario" style=${TOQUE} disabled=${!n} onClick=${confirmar}><${Icon} name="check" /> ${n ? `Importar ${plural(n, 'assunto', 'assuntos')}` : 'Nada marcado'}</button>`}>
     <div class="previa">
       <${Field} label="Trazer de">
