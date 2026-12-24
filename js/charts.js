@@ -1,7 +1,26 @@
 // Gráficos em SVG puro: rosca do ciclo, anel do temporizador, linha, barras e heatmap.
 
-import { html } from '../vendor/preact-htm.js';
+import { html, useEffect, useRef, useState } from '../vendor/preact-htm.js';
 import { todayISO, addDaysISO, weekStartISO, isoToDate, monthShort, fmtHM, fmtDate } from './utils.js';
+
+/** Largura do desenho: 640 no computador; no celular, a largura real, para o texto não encolher junto. */
+function useLargura() {
+  const ref = useRef();
+  const [w, setW] = useState(640);
+  useEffect(() => {
+    const medir = () => {
+      const real = ref.current?.clientWidth || 640;
+      setW(real < 440 && window.matchMedia('(max-width: 760px), (pointer: coarse)').matches ? Math.max(240, real) : 640);
+    };
+    medir();
+    window.addEventListener('resize', medir);
+    return () => window.removeEventListener('resize', medir);
+  }, []);
+  return [ref, w];
+}
+
+/** No toque não existe "passar o mouse": tocar no gráfico escreve o valor embaixo dele (o CSS só mostra no celular/tablet). */
+const DicaToque = ({ texto }) => html`<p class="grafico-dica" aria-live="polite">${texto || 'Toque no gráfico para ver os valores.'}</p>`;
 
 const TAU = Math.PI * 2;
 const pt = (cx, cy, r, a) => [cx + r * Math.cos(a - Math.PI / 2), cy + r * Math.sin(a - Math.PI / 2)];
@@ -84,7 +103,8 @@ export function Ring({ progress, size = 300, thickness = 14, cor = 'var(--primar
  * points: [{ x: label, y: number, tip?: string }]
  */
 export function LineChart({ points, height = 220, yMax = 1, yFmt = (v) => `${Math.round(v * 100)}%`, refLine = null, refLabel = '' }) {
-  const W = 640;
+  const [ref, W] = useLargura();
+  const [sel, setSel] = useState(null);
   const H = height;
   const m = { t: 16, r: 16, b: 30, l: 44 };
   const iw = W - m.l - m.r;
@@ -95,8 +115,9 @@ export function LineChart({ points, height = 220, yMax = 1, yFmt = (v) => `${Mat
   const grid = [0, 0.25, 0.5, 0.75, 1].map((f) => f * yMax);
   const d = points.map((p, i) => `${i ? 'L' : 'M'}${x(i)} ${y(p.y)}`).join(' ');
   const area = n > 1 ? `${d} L${x(n - 1)} ${m.t + ih} L${x(0)} ${m.t + ih} Z` : '';
-  const passo = Math.max(1, Math.ceil(n / 8));
-  return html`<svg class="grafico" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de linha">
+  const passo = Math.max(1, Math.ceil(n / (W < 440 ? 5 : 8)));
+  const dica = (p) => p.tip || `${p.x}: ${yFmt(p.y)}`;
+  return html`<div ref=${ref}><svg class="grafico" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de linha">
     ${grid.map((g) => html`<g>
       <line x1=${m.l} x2=${W - m.r} y1=${y(g)} y2=${y(g)} class="grade" />
       <text x=${m.l - 8} y=${y(g) + 4} text-anchor="end" class="eixo">${yFmt(g)}</text>
@@ -108,15 +129,18 @@ export function LineChart({ points, height = 220, yMax = 1, yFmt = (v) => `${Mat
     ${area && html`<path d=${area} class="linha-area" />`}
     <path d=${d} class="linha" fill="none" />
     ${points.map((p, i) => html`<g>
-      <circle cx=${x(i)} cy=${y(p.y)} r="4" class="linha-ponto"><title>${p.tip || `${p.x}: ${yFmt(p.y)}`}</title></circle>
+      <circle cx=${x(i)} cy=${y(p.y)} r="4" class="linha-ponto"><title>${dica(p)}</title></circle>
       ${i % passo === 0 && html`<text x=${x(i)} y=${H - 8} text-anchor="middle" class="eixo">${p.x}</text>`}
+      <rect class="area-toque" x=${x(i) - iw / n / 2} y="0" width=${iw / n} height=${H} onClick=${() => setSel(i)}><title>${dica(p)}</title></rect>
     </g>`)}
-  </svg>`;
+  </svg><${DicaToque} texto=${points[sel] && dica(points[sel])} /></div>`;
 }
 
 /** Barras verticais. data: [{ label, value, color?, tip? }] */
 export function BarChart({ data, height = 200, yFmt = (v) => v, labelEvery = 1 }) {
-  const W = 640;
+  const [ref, W] = useLargura();
+  const [sel, setSel] = useState(null);
+  const dica = (d) => d.tip || `${d.label}: ${yFmt(d.value)}`;
   const H = height;
   const m = { t: 12, r: 8, b: 26, l: 40 };
   const iw = W - m.l - m.r;
@@ -124,7 +148,7 @@ export function BarChart({ data, height = 200, yFmt = (v) => v, labelEvery = 1 }
   const max = Math.max(...data.map((d) => d.value), 0) || 1;
   const bw = iw / Math.max(1, data.length);
   const grid = [0, 0.5, 1].map((f) => f * max);
-  return html`<svg class="grafico" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de barras">
+  return html`<div ref=${ref}><svg class="grafico" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de barras">
     ${grid.map((g) => html`<g>
       <line x1=${m.l} x2=${W - m.r} y1=${m.t + ih - (g / max) * ih} y2=${m.t + ih - (g / max) * ih} class="grade" />
       <text x=${m.l - 6} y=${m.t + ih - (g / max) * ih + 4} text-anchor="end" class="eixo">${yFmt(g)}</text>
@@ -133,15 +157,23 @@ export function BarChart({ data, height = 200, yFmt = (v) => v, labelEvery = 1 }
       const h = (d.value / max) * ih;
       return html`<g>
         <rect x=${m.l + i * bw + bw * 0.18} y=${m.t + ih - h} width=${bw * 0.64} height=${Math.max(h, d.value > 0 ? 2 : 0)}
-          rx="3" fill=${d.color || 'var(--primaria)'} class="barra-vert"><title>${d.tip || `${d.label}: ${yFmt(d.value)}`}</title></rect>
+          rx="3" fill=${d.color || 'var(--primaria)'} class="barra-vert"><title>${dica(d)}</title></rect>
         ${i % labelEvery === 0 && html`<text x=${m.l + i * bw + bw / 2} y=${H - 8} text-anchor="middle" class="eixo">${d.label}</text>`}
+        <rect class="area-toque" x=${m.l + i * bw} y="0" width=${bw} height=${H} onClick=${() => setSel(i)} />
       </g>`;
     })}
-  </svg>`;
+  </svg><${DicaToque} texto=${data[sel] && dica(data[sel])} /></div>`;
 }
 
 /** Heatmap de constância (estilo calendário de contribuições). porDia: { 'AAAA-MM-DD': segundos } */
 export function Heatmap({ porDia, semanas = 26 }) {
+  const rolagem = useRef();
+  const [sel, setSel] = useState(null);
+  // No celular o calendário não cabe inteiro: começa mostrando as semanas mais recentes.
+  useEffect(() => {
+    const el = rolagem.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, []);
   const hoje = todayISO();
   const inicio = addDaysISO(weekStartISO(hoje), -7 * (semanas - 1));
   const cel = 13;
@@ -157,20 +189,23 @@ export function Heatmap({ porDia, semanas = 26 }) {
       const dia = addDaysISO(inicio, w * 7 + d);
       if (dia > hoje) continue;
       const s = porDia[dia] || 0;
+      const dica = `${fmtDate(dia)}: ${s ? fmtHM(s) : 'sem estudo'}`;
       cells.push(html`<rect x=${28 + w * (cel + gap)} y=${18 + d * (cel + gap)} width=${cel} height=${cel} rx="3"
-        class="heat heat-${nivel(s)}"><title>${fmtDate(dia)}: ${s ? fmtHM(s) : 'sem estudo'}</title></rect>`);
+        class="heat heat-${nivel(s)}" onClick=${() => setSel(dica)}><title>${dica}</title></rect>`);
       if (d === 0) {
         const mes = isoToDate(dia).getMonth();
         if (mes !== ultimoMes) {
+          // mês que só aparece na 1ª coluna: o nome ficaria em cima do seguinte
+          if (w === 1) meses.pop();
           meses.push(html`<text x=${28 + w * (cel + gap)} y="11" class="eixo">${monthShort(mes)}</text>`);
           ultimoMes = mes;
         }
       }
     }
   }
-  return html`<svg class="grafico heatmap" viewBox="0 0 ${W} ${H}" width=${W * 1.25} height=${H * 1.25} role="img" aria-label="Constância de estudo">
+  return html`<div class="heatmap-wrap" ref=${rolagem}><svg class="grafico heatmap" viewBox="0 0 ${W} ${H}" width=${W * 1.25} height=${H * 1.25} role="img" aria-label="Constância de estudo">
     ${meses}
     ${['seg', '', 'qua', '', 'sex', '', 'dom'].map((t, i) => t && html`<text x="0" y=${18 + i * (cel + gap) + 10} class="eixo">${t}</text>`)}
     ${cells}
-  </svg>`;
+  </svg></div><${DicaToque} texto=${sel} />`;
 }

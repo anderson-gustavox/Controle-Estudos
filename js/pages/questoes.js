@@ -86,7 +86,7 @@ export function QuestoesPage({ concurso }) {
 
     <section class="card">
       <h2 class="card-titulo">Por disciplina e assunto</h2>
-      <table class="tabela tabela-questoes">
+      <table class="tabela tabela-questoes tabela-cartao">
         <thead><tr>
           <th>Disciplina</th><th class="num">Feitas</th><th class="num">Acertos</th><th class="num">%</th>
           ${penal && html`<th class="num">Líquida</th>`}<th class="num">Mínimo</th><th></th>
@@ -99,13 +99,13 @@ export function QuestoesPage({ concurso }) {
             const abre = aberta === d.id;
             return html`
               <tr class="linha-disc ${assuntos.length ? 'clicavel' : ''}" onClick=${() => assuntos.length && setAberta(abre ? null : d.id)}>
-                <td>${assuntos.length ? html`<${Icon} name=${abre ? 'chevronDown' : 'chevronRight'} size=${14} />` : html`<span class="icone-espaco"></span>`}
+                <td class="celula-titulo">${assuntos.length ? html`<${Icon} name=${abre ? 'chevronDown' : 'chevronRight'} size=${14} />` : html`<span class="icone-espaco"></span>`}
                   <span class="ponto-cor" style=${{ background: corDisciplina(d.id) }}></span> ${d.nome}</td>
-                <td class="num">${s ? fmtNum(s.feitas) : '—'}</td>
-                <td class="num">${s ? fmtNum(s.acertos) : '—'}</td>
-                <td class="num"><b class=${s ? corPct(s.pct) : ''}>${s ? fmtPct(s.pct) : '—'}</b></td>
-                ${penal && html`<td class="num">${s ? fmtPct(s.liquida) : '—'}</td>`}
-                <td class="num">${min !== null
+                <td class="num" data-rotulo="Feitas">${s ? fmtNum(s.feitas) : '—'}</td>
+                <td class="num" data-rotulo="Acertos">${s ? fmtNum(s.acertos) : '—'}</td>
+                <td class="num" data-rotulo="%"><b class=${s ? corPct(s.pct) : ''}>${s ? fmtPct(s.pct) : '—'}</b></td>
+                ${penal && html`<td class="num" data-rotulo="Líquida">${s ? fmtPct(s.liquida) : '—'}</td>`}
+                <td class="num" data-rotulo="Mínimo">${min !== null
                   ? html`<span class=${s ? (s.pct >= min ? 'txt-ok' : 'txt-perigo') : 'texto-suave'} title=${s ? (s.pct >= min ? 'Acima do mínimo' : 'Abaixo do mínimo') : ''}>${fmtPct(min)}</span>`
                   : html`<span class="texto-suave">—</span>`}</td>
                 <td class="col-barra">${s && html`<div class="barra-com-marca"><${ProgressBar} value=${s.pct} cor=${corDisciplina(d.id)} />
@@ -114,10 +114,10 @@ export function QuestoesPage({ concurso }) {
               ${abre && assuntos.map((a) => {
                 const sa = stats.porAssunto[a.id];
                 return html`<tr class="linha-assunto">
-                  <td>${labelAssunto(a)}</td>
-                  <td class="num">${fmtNum(sa.feitas)}</td><td class="num">${fmtNum(sa.acertos)}</td>
-                  <td class="num"><b class=${corPct(sa.pct)}>${fmtPct(sa.pct)}</b></td>
-                  ${penal && html`<td class="num">${fmtPct(sa.liquida)}</td>`}
+                  <td class="celula-titulo">${labelAssunto(a)}</td>
+                  <td class="num" data-rotulo="Feitas">${fmtNum(sa.feitas)}</td><td class="num" data-rotulo="Acertos">${fmtNum(sa.acertos)}</td>
+                  <td class="num" data-rotulo="%"><b class=${corPct(sa.pct)}>${fmtPct(sa.pct)}</b></td>
+                  ${penal && html`<td class="num" data-rotulo="Líquida">${fmtPct(sa.liquida)}</td>`}
                   <td></td><td class="col-barra"><${ProgressBar} value=${sa.pct} cor=${corDisciplina(d.id)} /></td>
                 </tr>`;
               })}`;
@@ -130,16 +130,16 @@ export function QuestoesPage({ concurso }) {
       <h2 class="card-titulo">Registros</h2>
       ${registros.length === 0
         ? html`<p class="texto-suave">Nenhum registro ainda.</p>`
-        : html`<table class="tabela">
+        : html`<table class="tabela tabela-cartao tabela-registros">
             <thead><tr><th>Data</th><th>Disciplina / assunto</th><th class="num">Feitas</th><th class="num">Acertos</th><th class="num">%</th><th>Fonte</th><th></th></tr></thead>
             <tbody>${registros.slice(0, limite).map((q) => html`<tr>
-              <td>${fmtDate(q.data)}</td>
-              <td><span class="ponto-cor" style=${{ background: corDisciplina(q.disciplinaId) }}></span> ${nomeDisciplina(q.disciplinaId)}
+              <td data-rotulo="Data">${fmtDate(q.data)}</td>
+              <td class="celula-titulo"><span class="ponto-cor" style=${{ background: corDisciplina(q.disciplinaId) }}></span> ${nomeDisciplina(q.disciplinaId)}
                 ${q.assuntoId && getAssunto(q.assuntoId) && html`<br /><small class="texto-suave">${labelAssunto(getAssunto(q.assuntoId))}</small>`}</td>
-              <td class="num">${q.feitas}</td><td class="num">${q.acertos}</td>
-              <td class="num"><b class=${corPct(q.acertos / q.feitas)}>${fmtPct(q.acertos / q.feitas)}</b></td>
-              <td class="texto-suave">${q.fonte || '—'}</td>
-              <td><button class="btn-icone btn-icone-p" title="Excluir" onClick=${() => confirm('Excluir este registro?') && excluirQuestoes(q.id)}><${Icon} name="trash" size=${15} /></button></td>
+              <td class="num" data-rotulo="Feitas">${q.feitas}</td><td class="num" data-rotulo="Acertos">${q.acertos}</td>
+              <td class="num" data-rotulo="%"><b class=${corPct(q.acertos / q.feitas)}>${fmtPct(q.acertos / q.feitas)}</b></td>
+              <td class="texto-suave" data-rotulo="Fonte">${q.fonte || '—'}</td>
+              <td class="celula-acao"><button class="btn-icone btn-icone-p" title="Excluir" aria-label="Excluir registro" onClick=${() => confirm('Excluir este registro?') && excluirQuestoes(q.id)}><${Icon} name="trash" size=${15} /></button></td>
             </tr>`)}</tbody>
           </table>
           ${registros.length > limite && html`<button class="btn btn-link" onClick=${() => setLimite(limite + 30)}>Mostrar mais</button>`}`}
