@@ -546,7 +546,7 @@ textarea { resize: vertical; }
 
 .bloco-destaque { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.9rem 1rem; border-radius: var(--raio-p); background: var(--card-2); border-left: 4px solid var(--cor); margin-bottom: 1rem; }
 .bloco-destaque strong { font-family: var(--fonte-titulo); font-size: 1.5rem; text-transform: uppercase; }
-.modal .campo + .campo { margin-top: 0.9rem; }
+.modal .campo + .campo, .modal .campo + .etapa + .campo { margin-top: 0.9rem; }
 .modal .grade-form > .campo + .campo { margin-top: 0; }
 .finalizar-tempo { display: flex; align-items: flex-end; gap: 1.5rem; flex-wrap: wrap; }
 .lista-check { display: flex; flex-direction: column; gap: 0.25rem; max-height: 280px; overflow-y: auto; border: 1px solid var(--borda); border-radius: var(--raio-p); padding: 0.4rem; }
@@ -708,7 +708,8 @@ textarea { resize: vertical; }
    ========================================================================== */
 
 /* Só existem no celular/toque */
-.barra-inferior, .convite-instalar, .menu-fundo, .grafico-dica, .so-toque, .so-celular, .area-toque { display: none; }
+.barra-inferior, .convite-instalar, .menu-fundo, .grafico-dica, .so-toque, .so-celular, .area-toque,
+.etapa, .etapa-materia, .resumo-inicio { display: none; }
 
 /* Áreas seguras do iPhone (recorte da câmera, cantos, barra de início); valem 0 nos outros aparelhos */
 .app, .auth { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
@@ -741,7 +742,9 @@ textarea { resize: vertical; }
   .abas a { padding-top: 0.8rem; padding-bottom: 0.85rem; }
   .marca { min-width: 44px; min-height: 44px; justify-content: center; }
   .previa-bloco summary, .previa-disc summary { min-height: 44px; }
-  .linha-check { padding: 0.1rem 0.5rem; }
+  .linha-check { padding: 0.2rem 0.5rem; }
+  .linha-check .check { align-items: flex-start; padding: 0.6rem 0; line-height: 1.45; }
+  .linha-check .check > span { min-width: 0; overflow-wrap: anywhere; }
   .linha-check .check-mini { padding-left: 1.8rem; }
   .wizard-passo { width: 44px; height: 44px; }
   .disc-toggle { min-height: 44px; }
@@ -751,6 +754,36 @@ textarea { resize: vertical; }
   .assunto-check::before, .bloco-check::before {
     content: ''; position: absolute; top: 50%; left: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%);
   }
+
+  /* Iniciar estudo em etapas numeradas: matéria → tópico → duração, com o resumo junto do botão */
+  .etapa { display: block; font-size: 1rem; font-weight: 700; margin: 0 0 0.5rem; outline: none; }
+  .etapa small { font-size: 0.8rem; font-weight: 500; color: var(--texto-suave); margin-left: 0.25rem; }
+  .etapa ~ .etapa { margin-top: 1.25rem; }
+  .modal .campo + .etapa + .campo { margin-top: 0; }
+  .etapa + .campo > .campo-label:first-child { display: none; }
+  .etapa-topico { outline: none; margin-top: 1.25rem; }
+  .etapa-topico .etapa { margin-bottom: 0; }
+  .etapa-topico > .campo-label { display: none; }
+  .etapa-materia { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+  .etapa-materia .btn-link { flex-shrink: 0; }
+  .resumo-inicio {
+    flex: 0 0 100%; margin: 0; font-size: 0.85rem; line-height: 1.4; color: var(--texto-suave);
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  }
+  .resumo-inicio b { color: var(--texto); }
+  .teclado-aberto .resumo-inicio { display: none; }
+
+  /* Lista de tópicos: cada linha cresce com o texto (com altura mínima e sem isto, a lista espremia as linhas) */
+  .lista-topicos { gap: 0.35rem; }
+  .lista-topicos > *, .lista-check > * { flex-shrink: 0; }
+  .topico-opcao { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; align-content: center; gap: 0.35rem 0.65rem; padding: 0.7rem 0.6rem; font-size: 0.92rem; line-height: 1.45; }
+  .topico-opcao .radio-marca { margin-top: 0.15rem; }
+  .topico-opcao .badge { grid-column: 2; justify-self: start; margin: 0; }
+  .topico-texto { overflow-wrap: anywhere; }
+  .buscando .topico-livre { order: 1; } /* com o teclado aberto cabem poucas linhas: os resultados vêm primeiro */
+  .busca-topico { scroll-margin-top: 0.5rem; }
+  .modal .erro-msg { scroll-margin: 1rem; }
+  .sem-topico { margin: 0; padding: 0.7rem 0.6rem; }
 
   .so-mouse { display: none; }
   .so-toque { display: block; }
@@ -796,7 +829,7 @@ textarea { resize: vertical; }
   }
   .barra-inferior a {
     position: relative; height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem;
-    text-decoration: none; font-size: 0.7rem; font-weight: 600; color: var(--texto-suave);
+    text-decoration: none; font-size: min(0.7rem, 3.2vw); font-weight: 600; color: var(--texto-suave);
   }
   .barra-inferior a.ativo { color: var(--primaria-texto); }
   .barra-inferior a.ativo::after {
@@ -813,7 +846,7 @@ textarea { resize: vertical; }
   }
   .pilula-sessao ~ .toast { bottom: calc(var(--barra-h, 0px) + env(safe-area-inset-bottom, 0px) + 4.5rem); }
   /* Com um modal ou a sessão na frente, o aviso vai para o topo e não cobre os botões */
-  .modal-aberto .toast, .com-sessao > .toast { top: calc(env(safe-area-inset-top, 0px) + 0.75rem); bottom: auto; }
+  .modal-aberto .toast, .com-sessao > .toast, .app:has(.menu-fundo) > .toast { top: calc(env(safe-area-inset-top, 0px) + 0.75rem); bottom: auto; }
 
   /* Menus viram uma folha na parte de baixo da tela */
   .menu-fundo { display: block; position: fixed; inset: 0; z-index: 50; background: rgba(5, 5, 8, 0.6); animation: fade 0.15s ease-out; }
@@ -839,7 +872,7 @@ textarea { resize: vertical; }
   .modal-rodape .espaco { display: none; }
   .modal .grade-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .modal .grade-3 .campo:nth-child(3) { grid-column: 1 / -1; }
-  .lista-topicos, .lista-check { max-height: 40vh; }
+  .lista-topicos, .lista-check { max-height: 50vh; }
   .lista-planejado { max-height: none; }
   .prompt { max-height: none; }
 
@@ -901,6 +934,12 @@ textarea { resize: vertical; }
   .proximo-compacto > .btn { flex: 1 1 100%; }
   .bloco { padding: 0.35rem 0.35rem 0.35rem 0.6rem; min-height: 54px; }
 
+  /* Nomes longos quebram linha em vez de sumir ou empurrar a tela para o lado */
+  .materia-mini-nome, .bloco-nome { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+  .materia-mini > :not(.materia-mini-nome) { flex-shrink: 0; }
+  .acoes .btn, .linha-acoes .btn { white-space: normal; }
+  .passos-check li > span:nth-child(2) { flex: 1 1 0; min-width: 60%; }
+
   /* Tabelas viram cartões: título em cima, valores com rótulo embaixo, ação à direita */
   .tabela-cartao, .tabela-cartao tbody { display: block; }
   .tabela-cartao thead { display: none; }
@@ -924,7 +963,8 @@ textarea { resize: vertical; }
 
   /* Sessão */
   .sessao { padding-left: 0.75rem; padding-right: 0.75rem; padding-top: calc(0.5rem + env(safe-area-inset-top, 0px)); }
-  .sessao-relogio { padding: 1rem 0; min-height: 0; }
+  .sessao-relogio { flex: 1 0 auto; padding: 1rem 0; min-height: 0; } /* não encolhe: o anel cobria os botões */
+  .sessao-titulo > .texto-suave { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
   .anel { max-width: min(86vw, 52dvh); max-height: min(86vw, 52dvh); }
   .sessao-controles .btn-redondo { width: 54px; height: 54px; flex-shrink: 0; }
 
