@@ -30,11 +30,17 @@ export async function testesPosEditalTela(t, ta, eq, ok, palco) {
   /** linhas: 'Disciplina;Assunto[;incidência]' */
   const enviar = async (linhas) => {
     const dt = new DataTransfer();
-    dt.items.add(new File([['disciplina;assunto;incidencia', ...linhas].join('\n')], 'edital.csv'));
+    const arquivo = new File([['disciplina;assunto;incidencia', ...linhas].join('\n')], 'edital.csv');
+    dt.items.add(arquivo);
     const input = $('.modal input[type="file"]');
     input.files = dt.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
-    await espera(120);
+    // Espera a prévia (ou o erro) em vez de um tempo fixo: ler o arquivo demora mais em máquina ocupada.
+    for (let i = 0; i < 100 && $('.modal .dropzone') && !$('.modal .erro-msg'); i++) {
+      await arquivo.arrayBuffer();
+      await espera(20);
+    }
+    await espera();
   };
   const criar = (situacao, edital) => {
     const c = A.criarConcurso({ nome: 'PMPE', situacao });
