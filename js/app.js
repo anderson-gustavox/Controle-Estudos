@@ -1,9 +1,11 @@
 import { html, render, useEffect, useState, useRef } from '../vendor/preact-htm.js';
-import { store, subscribe, restoreSession, logout, setPrefs, applyTheme, exportBackup, importBackup, ui, setUi } from './store.js';
+import { store, subscribe, restoreSession, logout, setPrefs, applyTheme, exportBackup, importBackup, ui, setUi, ganchos, dadosParaMigrar, concluirMigracao } from './store.js';
+import { nuvem, sincronizar } from './nuvem.js';
 import { getConcurso } from './selectors.js';
 import { Icon, Logo, Menu, Toaster, toast, parseRoute, navigate } from './ui.js';
+import { ConviteInstalar, ItemInstalar } from './instalar.js';
 import { downloadBlob, todayISO } from './utils.js';
-import { AuthPage } from './pages/auth.js';
+import { AuthPage, TrocarSenhaModal } from './pages/auth.js';
 import { ConcursosPage } from './pages/concursos.js';
 import { Dashboard } from './pages/dashboard.js';
 import { EditalPage } from './pages/edital.js';
@@ -14,12 +16,31 @@ import { MetaPage } from './pages/meta.js';
 import { IniciarModal, SessaoOverlay, useRelogioSessao } from './session.js';
 
 const ABAS = [
-  ['inicio', 'Início'],
-  ['edital', 'Edital'],
-  ['ciclo', 'Ciclo'],
-  ['questoes', 'Questões'],
-  ['estatisticas', 'Estatísticas'],
+  ['inicio', 'Início', 'home'],
+  ['edital', 'Edital', 'list'],
+  ['ciclo', 'Ciclo', 'refresh'],
+  ['questoes', 'Questões', 'checkbox'],
+  ['estatisticas', 'Estatísticas', 'chart'],
 ];
+
+const SITUACAO_NUVEM = {
+  sincronizando: 'Sincronizando…', ok: 'Tudo salvo na nuvem', pendente: 'Enviando alterações…',
+  offline: 'Sem internet · salvo neste aparelho', erro: 'Não sincronizou · salvo neste aparelho',
+};
+
+ganchos.aviso = (msg) => toast(msg, 'erro');
+
+/** Depois da 1ª sincronização, oferece levar para a conta o que foi feito antes neste navegador, sem conta. */
+ganchos.sincronizou = () => {
+  // Com o app em segundo plano o navegador responde "não" sozinho: espera a próxima, com ele na tela.
+  if (document.hidden) return;
+  const dados = dadosParaMigrar();
+  if (!dados) return;
+  const nomes = dados.concursos.map((c) => c.nome).join(', ');
+  const levar = confirm(`Encontramos dados salvos só neste navegador (${nomes}). Quer juntar esses dados à sua conta na nuvem?`);
+  concluirMigracao(levar ? dados : null);
+  if (levar) toast('Dados levados para a sua conta.');
+};
 
 function MenuUsuario() {
   const inputBackup = useRef();
@@ -32,7 +53,7 @@ function MenuUsuario() {
     const file = e.target.files[0];
     e.target.value = '';
     if (!file) return;
-    if (!confirm('Restaurar o backup substitui TODOS os dados desta conta neste dispositivo. Continuar?')) return;
+    if (!confirm('Restaurar o backup substitui TODOS os dados desta conta' + (store.user.nuvem ? ', em todos os seus aparelhos' : ' neste dispositivo') + '. Continuar?')) return;
     try {
       importBackup(await file.text());
       toast('Backup restaurado.');
@@ -42,15 +63,22 @@ function MenuUsuario() {
     }
   }
   return html`<${Menu} trigger=${html`<button class="avatar" aria-label="Menu da conta">${store.user.nome.slice(0, 1).toUpperCase()}</button>`}>
-    <div class="menu-cabecalho"><b>${store.user.nome}</b><small>${store.user.convidado ? 'Sem conta · dados só neste navegador' : store.user.email}</small></div>
+    <div class="menu-cabecalho"><b>${store.user.nome}</b><small>${store.user.convidado ? 'Sem conta · dados só neste navegador' : store.user.email}</small>
+      ${store.user.nuvem && html`<small role="status">${SITUACAO_NUVEM[nuvem.situacao] || ''}</small>`}
+      ${nuvem.erro && html`<small class="erro-msg">${nuvem.erro}</small>`}
+    </div>
+    ${store.user.nuvem && html`<button onClick=${() => sincronizar()}><${Icon} name="refresh" /> Sincronizar agora</button>`}
+    ${store.user.nuvem && html`<button onClick=${() => setUi({ trocarSenha: true })}><${Icon} name="settings" /> Trocar senha</button>`}
     <button onClick=${() => navigate('/concursos')}><${Icon} name="trophy" /> Meus concursos</button>
     <button onClick=${() => setPrefs({ tema: claro ? 'escuro' : 'claro' })}><${Icon} name=${claro ? 'moon' : 'sun'} /> Tema ${claro ? 'escuro' : 'claro'}</button>
+    <${ItemInstalar} />
     <button onClick=${baixarBackup}><${Icon} name="download" /> Exportar backup</button>
     <button onClick=${() => inputBackup.current.click()}><${Icon} name="upload" /> Restaurar backup</button>
-    <button class="perigo" onClick=${() => {
+    <button class="perigo" onClick=${async () => {
       if (store.data.sessaoAtiva && !confirm('Há uma sessão de estudo em andamento. Ela continuará salva para quando você voltar. Sair?')) return;
-      logout();
+      const enviado = await logout();
       navigate('/');
+      if (!enviado) toast('Sem conexão: o que faltou enviar ficou guardado neste aparelho. Entre de novo para sincronizar.', 'erro');
     }}><${Icon} name="logout" /> ${store.user.convidado ? 'Voltar ao login' : 'Sair'}</button>
     <input ref=${inputBackup} type="file" accept=".json,application/json" hidden onChange=${restaurar} />
   <//>`;
@@ -74,11 +102,11 @@ function Cabecalho({ concurso, aba }) {
         <${Icon} name="chevronDown" size=${14} />
       </div>`}
       <span class="espaco"></span>
-      ${concurso && html`<button class="btn btn-primario btn-iniciar" onClick=${() => {
+      ${concurso && html`<button class="btn btn-primario btn-iniciar" aria-label=${store.data.sessaoAtiva ? 'Ver sessão' : 'Iniciar estudo'} onClick=${() => {
         if (store.data.sessaoAtiva) setUi({ sessaoMinimizada: false });
         else setUi({ iniciar: {} });
       }}><${Icon} name="play" /> <span>${store.data.sessaoAtiva ? 'Ver sessão' : 'Iniciar estudo'}</span></button>`}
-      ${concurso && html`<button class="btn-icone ${aba === 'meta' ? 'ativo' : ''}" title="Meta e dados do concurso" onClick=${() => navigate(`/c/${concurso.id}/meta`)}><${Icon} name="target" /></button>`}
+      ${concurso && html`<button class="btn-icone ${aba === 'meta' ? 'ativo' : ''}" title="Meta e dados do concurso" aria-label="Meta e dados do concurso" onClick=${() => navigate(`/c/${concurso.id}/meta`)}><${Icon} name="target" /></button>`}
       <${MenuUsuario} />
     </div>
     ${concurso && html`<nav class="abas" aria-label="Seções">
@@ -87,12 +115,21 @@ function Cabecalho({ concurso, aba }) {
   </header>`;
 }
 
+/** No celular, as abas ficam embaixo, ao alcance do polegar (o CSS mostra uma navegação ou a outra). */
+function BarraInferior({ concurso, aba }) {
+  return html`<nav class="barra-inferior" aria-label="Seções">
+    ${ABAS.map(([id, label, icone]) => html`<a href=${`#/c/${concurso.id}/${id}`} class=${aba === id ? 'ativo' : ''} aria-current=${aba === id ? 'page' : undefined}>
+      <${Icon} name=${icone} size=${22} /><span>${label}</span></a>`)}
+  </nav>`;
+}
+
 function App() {
   const [, setN] = useState(0);
   useEffect(() => {
     const rerender = () => setN((n) => n + 1);
     const off = subscribe(rerender);
     window.addEventListener('hashchange', rerender);
+    rerender(); // a rota pode ter mudado antes destes ouvintes existirem (a tela ficaria em branco)
     return () => {
       off();
       window.removeEventListener('hashchange', rerender);
@@ -103,7 +140,10 @@ function App() {
   const rota = parseRoute();
   useEffect(() => window.scrollTo(0, 0), [rota.join('/')]);
 
-  if (!store.user) return html`<${AuthPage} /><${Toaster} />`;
+  if (!store.user) return html`<${ConviteInstalar} /><${AuthPage} /><${Toaster} />`;
+
+  // 1º acesso neste aparelho: espera os dados da nuvem em vez de mostrar uma conta vazia
+  if (nuvem.primeiraCarga) return html`<div class="carregando">Buscando seus dados…</div>`;
 
   // Rota padrão: último concurso aberto ou lista
   let concurso = null;
@@ -128,11 +168,14 @@ function App() {
     inicio: Dashboard, edital: EditalPage, ciclo: CicloPage, questoes: QuestoesPage, estatisticas: EstatisticasPage, meta: MetaPage,
   }[aba] || Dashboard;
 
-  return html`<div class="app ${sessaoAberta ? 'com-sessao' : ''}">
+  return html`<div class="app ${sessaoAberta ? 'com-sessao' : ''} ${concurso ? 'com-barra' : ''}">
     <${Cabecalho} concurso=${concurso} aba=${aba} />
+    <${ConviteInstalar} />
     ${concurso ? html`<${Pagina} key=${concurso.id + aba} concurso=${concurso} />` : html`<${ConcursosPage} />`}
+    ${concurso && html`<${BarraInferior} concurso=${concurso} aba=${aba} />`}
     ${ui.iniciar && concurso && !sessao && html`<${IniciarModal} concursoId=${concurso.id} preset=${ui.iniciar} onClose=${() => setUi({ iniciar: null })} />`}
-    ${sessao && html`<${SessaoOverlay} />`}
+    ${sessao && html`<${SessaoOverlay} key=${sessao.id} />`}
+    ${ui.trocarSenha && html`<${TrocarSenhaModal} onClose=${() => setUi({ trocarSenha: false })} />`}
     <${Toaster} />
   </div>`;
 }
