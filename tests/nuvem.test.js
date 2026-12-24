@@ -270,4 +270,21 @@ async function testesTela(t, ta, eq, ok) {
   Object.assign(ui, antes.ui);
   store.user = antes.user;
   store.data = antes.data;
+  await ta('nuvem: registro sem id na nuvem não apaga a lista inteira', async () => {
+    for (const novo of [true, false]) {
+      const { n, pc, cel } = await doisAparelhos();
+      const sujos = n.linha.dados;
+      sujos.assuntos.push({ nome: 'sem id' });
+      sujos.sessoes.push(sessao('s9'));
+      await n.gravar(sujos, n.linha.versao, 'x');
+      const ap = novo ? aparelho(n) : cel;
+      await ap.sinc();
+      eq(n.linha.dados.assuntos.map((a) => a.id), ['a1', 'a2'], novo ? 'aparelho novo' : 'aparelho em uso');
+      eq(ap.dados.sessoes.length, 1);
+      await pc.sinc();
+      const g = n.gravacoes;
+      await ap.sinc();
+      eq(n.gravacoes, g, 'ficou regravando');
+    }
+  });
 }

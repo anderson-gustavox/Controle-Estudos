@@ -1,7 +1,7 @@
 // Sincronização com o Supabase. O app continua gravando primeiro neste aparelho (funciona offline);
 // a nuvem recebe as mudanças em seguida e, se outro aparelho também mudou algo, os dados são mesclados.
 
-import { store, gravacaoFalhou, ganchos, substituirDados, encerrarLocal, avisarMudanca } from './store.js';
+import { migrate, store, gravacaoFalhou, ganchos, substituirDados, encerrarLocal, avisarMudanca } from './store.js';
 import { igual, mesclarDados } from './merge.js';
 import { cliente, usuarioDaSessao, aoEncerrarSessao } from './auth-nuvem.js';
 
@@ -37,7 +37,8 @@ export function criarSincronizador({ local, remoto, base = null }) {
       if (!ativo) return true;
       if (!r) return false;
       const atual = local.ler();
-      const junto = mesclarDados(base?.dados, atual, r.dados);
+      // migrate: um único registro sem id na nuvem faria a mescla tratar a lista inteira como um valor só e perdê-la.
+      const junto = mesclarDados(base?.dados, atual, migrate(r.dados));
       if (!igual(junto, atual)) local.aplicar(junto);
       definirBase({ versao: r.versao, dados: r.dados });
     }

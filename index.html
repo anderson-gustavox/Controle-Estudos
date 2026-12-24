@@ -2,6 +2,8 @@
 <html lang="pt-BR" data-theme="escuro">
 <head>
   <meta charset="utf-8" />
+  <!-- Só carrega o que está nesta lista. Se trocar o projeto Supabase em js/config.js, troque também o endereço em connect-src. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://dyjjioyguevndvyedjni.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
   <title>Zera Edital</title>
   <meta name="description" content="Controle de estudos para concursos: edital verticalizado, ciclo de estudos, temporizador e ritmo para zerar o edital." />
