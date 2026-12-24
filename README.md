@@ -13,6 +13,7 @@ Aplicação web (responsiva e instalável como PWA) para quem estuda para concur
 - **Temporizador** em anel com pausas (horas líquidas), aviso sonoro/notificação e modo foco. Ao finalizar, você confirma os assuntos estudados e pode lançar questões.
 - **Questões e estatísticas:** % de acerto por disciplina e assunto, evolução, assuntos mais fracos, nota mínima e nota líquida (bancas com penalidade).
 - **Meta de zerar o edital:** status começando / adiantado / no ritmo / atrasado, ritmo necessário por semana e projeção.
+- **Dicas:** descanse o mouse (ou toque, no celular) nos termos com sublinhado pontilhado para ver o que significam. Os textos ficam em `js/dicas.js`.
 - **Nuvem (opcional):** login com e-mail e senha e sincronização entre aparelhos.
 - **Celular:** telas próprias para toque, instalação na tela inicial e uso sem internet.
 
@@ -93,6 +94,7 @@ Com o servidor rodando, abra http://localhost:5173/tests/test.html. O título da
 | `js/app.js` | Cabeçalho, navegação e rotas |
 | `js/store.js` | Estado, persistência, contas, backup |
 | `js/config.js` | Endereço e chave pública do Supabase (vazio = só neste navegador) |
+| `js/dicas.js` | Dicas ao passar o mouse e glossário dos termos |
 | `js/auth-nuvem.js` | Login na nuvem: entrar, criar conta, trocar senha, sair dos outros aparelhos |
 | `js/nuvem.js`, `js/merge.js` | Sincronização e mescla dos dados de dois aparelhos |
 | `js/cruzamento.js`, `js/cruzamentoModal.js` | Importar progresso de outro concurso |

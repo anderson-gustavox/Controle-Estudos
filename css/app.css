@@ -576,6 +576,16 @@ textarea { resize: vertical; }
   border-radius: var(--raio-p); background: var(--card-2); border: 1px solid var(--borda-forte); box-shadow: var(--sombra);
   font-weight: 600; font-size: 0.9rem; animation: surgir 0.2s ease-out; max-width: calc(100vw - 2rem);
 }
+/* Dicas (js/dicas.js) */
+.dica {
+  position: fixed; z-index: 90; max-width: min(17.5rem, calc(100vw - 16px)); padding: 0.5rem 0.7rem; border-radius: 8px;
+  background: var(--texto); color: var(--fundo); font-size: 0.8rem; line-height: 1.4; font-weight: 500;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); pointer-events: none; animation: fade 0.12s ease-out;
+}
+.dica[hidden] { display: none; }
+.termo { cursor: help; text-decoration: underline dotted; text-decoration-thickness: 1px; text-underline-offset: 0.25em; }
+.termo:focus-visible { outline: 2px solid var(--primaria); outline-offset: 3px; border-radius: 3px; }
+
 .toast-ok { border-left: 4px solid var(--ok); }
 .toast-erro { border-left: 4px solid var(--perigo); }
 

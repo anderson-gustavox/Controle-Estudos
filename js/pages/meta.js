@@ -4,6 +4,7 @@ import { ritmo, inicioEstudos } from '../selectors.js';
 import { CAMPOS_CONCURSO } from '../importer.js';
 import { StatusRitmo } from './dashboard.js';
 import { Icon, Field, toast, navigate } from '../ui.js';
+import { Termo } from '../dicas.js';
 import { addDaysISO, fmtDate, daysBetween, todayISO } from '../utils.js';
 
 const CAMPOS_TOPO = ['nome_concurso', 'orgao', 'banca', 'cargo', 'data_prova'];
@@ -68,7 +69,7 @@ export function MetaPage({ concurso }) {
         </section>
 
         <section class="card">
-          <h2 class="card-titulo">Ritmo</h2>
+          <h2 class="card-titulo"><${Termo} dica="ritmo">Ritmo<//></h2>
           <${StatusRitmo} r=${r} />
         </section>
       </div>

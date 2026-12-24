@@ -3,6 +3,7 @@ import { store, subscribe, restoreSession, logout, setPrefs, applyTheme, exportB
 import { nuvem, sincronizar } from './nuvem.js';
 import { getConcurso } from './selectors.js';
 import { Icon, Logo, Menu, Toaster, toast, parseRoute, navigate } from './ui.js';
+import { iniciarDicas } from './dicas.js';
 import { ConviteInstalar, ItemInstalar } from './instalar.js';
 import { sairDosOutros } from './auth-nuvem.js';
 import { downloadBlob, todayISO } from './utils.js';
@@ -18,8 +19,8 @@ import { IniciarModal, SessaoOverlay, useRelogioSessao } from './session.js';
 
 const ABAS = [
   ['inicio', 'Início', 'home'],
-  ['edital', 'Edital', 'list'],
-  ['ciclo', 'Ciclo', 'refresh'],
+  ['edital', 'Edital', 'list', 'As matérias e os assuntos que caem na prova, e o que você já concluiu.'],
+  ['ciclo', 'Ciclo', 'refresh', 'A ordem de estudo das suas matérias e quanto tempo dar a cada uma.'],
   ['questoes', 'Questões', 'checkbox'],
   ['estatisticas', 'Estatísticas', 'chart'],
 ];
@@ -121,7 +122,7 @@ function Cabecalho({ concurso, aba }) {
       <${MenuUsuario} />
     </div>
     ${concurso && html`<nav class="abas" aria-label="Seções">
-      ${ABAS.map(([id, label]) => html`<a href=${`#/c/${concurso.id}/${id}`} class=${aba === id ? 'ativo' : ''} aria-current=${aba === id ? 'page' : undefined}>${label}</a>`)}
+      ${ABAS.map(([id, label, , dica]) => html`<a data-dica=${dica} href=${`#/c/${concurso.id}/${id}`} class=${aba === id ? 'ativo' : ''} aria-current=${aba === id ? 'page' : undefined}>${label}</a>`)}
     </nav>`}
   </header>`;
 }
@@ -192,6 +193,7 @@ function App() {
 }
 
 applyTheme();
+iniciarDicas();
 restoreSession();
 const raiz = document.getElementById('app');
 raiz.textContent = ''; // remove o "Carregando…" do index.html (o Preact não o apaga quando o 1º render é vazio)

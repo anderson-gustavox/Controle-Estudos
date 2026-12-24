@@ -7,6 +7,7 @@ import {
 } from '../selectors.js';
 import { Donut } from '../charts.js';
 import { Icon, navigate, ProgressBar, Badge } from '../ui.js';
+import { Termo } from '../dicas.js';
 import { fmtHM, fmtPct, fmtDate, fmtDateLong, fmtNum, plural } from '../utils.js';
 
 export function StatusRitmo({ r, compacto = false }) {
@@ -29,7 +30,7 @@ export function StatusRitmo({ r, compacto = false }) {
     </div>
     <div class="ritmo-barras">
       <div class="ritmo-linha"><span>Concluído</span><${ProgressBar} value=${r.pct} /><b>${fmtPct(r.pct)}</b></div>
-      <div class="ritmo-linha"><span>Esperado hoje</span><${ProgressBar} value=${r.esperado} cor="var(--texto-suave)" /><b>${fmtPct(r.esperado)}</b></div>
+      <div class="ritmo-linha"><span><${Termo} dica="esperado">Esperado hoje<//></span><${ProgressBar} value=${r.esperado} cor="var(--texto-suave)" /><b>${fmtPct(r.esperado)}</b></div>
     </div>
     ${!compacto && html`<ul class="ritmo-info">
       ${r.diasMeta >= 0 && r.porSemana !== null && r.total > r.concluidos
@@ -119,18 +120,18 @@ export function Dashboard({ concurso }) {
       </section>
 
       <section class="card card-horas">
-        <h2 class="card-titulo">Horas líquidas</h2>
+        <h2 class="card-titulo"><${Termo} dica="horasLiquidas">Horas líquidas<//></h2>
         <div class="kpis">
           <div class="kpi"><span class="kpi-valor">${fmtHM(hs.hoje)}</span><span class="kpi-label">hoje</span></div>
           <div class="kpi"><span class="kpi-valor">${fmtHM(hs.semana)}</span><span class="kpi-label">nesta semana</span></div>
-          <div class="kpi"><span class="kpi-valor"><${Icon} name="flame" size=${20} cls=${seq ? 'txt-primaria' : ''} /> ${seq}</span><span class="kpi-label">${seq === 1 ? 'dia seguido' : 'dias seguidos'}</span></div>
+          <div class="kpi"><span class="kpi-valor"><${Icon} name="flame" size=${20} cls=${seq ? 'txt-primaria' : ''} /> ${seq}</span><span class="kpi-label"><${Termo} dica="diasSeguidos">${seq === 1 ? 'dia seguido' : 'dias seguidos'}<//></span></div>
           <div class="kpi"><span class="kpi-valor">${fmtHM(totalSegundos(cid), { short: true })}</span><span class="kpi-label">total · ${plural(ciclosCompletos, 'ciclo', 'ciclos')}</span></div>
         </div>
       </section>
       </div>
       <div class="coluna-dash">
       <section class="card card-ciclo-mini">
-        <h2 class="card-titulo">Ciclo atual</h2>
+        <h2 class="card-titulo"><${Termo} dica="ciclo">Ciclo atual<//></h2>
         ${ciclo
           ? html`<div class="ciclo-mini">
               <${Donut} size=${150} thickness=${18} slices=${ciclo.disciplinas.map((d) => ({
@@ -143,7 +144,7 @@ export function Dashboard({ concurso }) {
               <dl class="kpis-vert">
                 <div><dt>Feito</dt><dd>${fmtHM(prog.feito)}</dd></div>
                 <div><dt>Restante</dt><dd>${fmtHM(prog.restante)}</dd></div>
-                <div><dt>Blocos</dt><dd>${prog.blocosFeitos}/${prog.blocosTotal}</dd></div>
+                <div><dt><${Termo} dica="blocos">Blocos<//></dt><dd>${prog.blocosFeitos}/${prog.blocosTotal}</dd></div>
               </dl>
             </div>
             <button class="btn btn-link" onClick=${() => navigate(`/c/${cid}/ciclo`)}>Ver ciclo <${Icon} name="arrowRight" size=${14} /></button>`
@@ -155,7 +156,7 @@ export function Dashboard({ concurso }) {
         ${qs.geral.feitas
           ? html`<div class="kpis">
               <div class="kpi"><span class="kpi-valor">${fmtPct(qs.geral.pct)}</span><span class="kpi-label">de acerto · ${fmtNum(qs.geral.feitas)} questões</span></div>
-              ${penal && html`<div class="kpi"><span class="kpi-valor">${fmtPct(qs.geral.liquida)}</span><span class="kpi-label">nota líquida</span></div>`}
+              ${penal && html`<div class="kpi"><span class="kpi-valor">${fmtPct(qs.geral.liquida)}</span><span class="kpi-label"><${Termo} dica="notaLiquida">nota líquida<//></span></div>`}
             </div>
             ${fracas.length > 0 && html`<div class="fracas">
               <span class="sobretitulo">Disciplinas mais fracas</span>
@@ -181,9 +182,9 @@ export function Dashboard({ concurso }) {
           ${concurso.dataProva && html`<div><dt>Prova</dt><dd>${fmtDate(concurso.dataProva)}</dd></div>`}
           ${concurso.dataMetaZerar && html`<div><dt>Meta zerar edital</dt><dd>${fmtDate(concurso.dataMetaZerar)}</dd></div>`}
           ${infos.nota_minima_geral && html`<div><dt>Nota mínima</dt><dd>${infos.nota_minima_geral}</dd></div>`}
-          ${infos.nota_corte_anterior && html`<div><dt>Nota de corte anterior</dt><dd>${infos.nota_corte_anterior}</dd></div>`}
+          ${infos.nota_corte_anterior && html`<div><dt><${Termo} dica="corte">Nota de corte anterior<//></dt><dd>${infos.nota_corte_anterior}</dd></div>`}
           ${infos.total_questoes && html`<div><dt>Questões</dt><dd>${infos.total_questoes}${infos.tipo_questao ? ` · ${infos.tipo_questao}` : ''}</dd></div>`}
-          ${infos.penalidade_erro && html`<div><dt>Penalidade</dt><dd>${infos.penalidade_erro}</dd></div>`}
+          ${infos.penalidade_erro && html`<div><dt><${Termo} dica="penalidade">Penalidade<//></dt><dd>${infos.penalidade_erro}</dd></div>`}
           ${infos.vagas && html`<div><dt>Vagas</dt><dd>${infos.vagas}</dd></div>`}
           ${infos.etapas && html`<div class="span-2"><dt>Etapas</dt><dd>${infos.etapas.split(/;\s*/).map((e) => html`<${Badge}>${e}<//> `)}</dd></div>`}
         </dl>

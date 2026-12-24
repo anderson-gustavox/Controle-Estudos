@@ -8,6 +8,7 @@ import {
 import { gerarCiclo, pesosSugeridos, resumoBlocos, PESO_MAX } from '../cycle.js';
 import { Donut } from '../charts.js';
 import { Icon, Empty, navigate, toast, ProgressBar, Field } from '../ui.js';
+import { Termo } from '../dicas.js';
 import { fmtHM, fmtPct, fmtNum, fmtDate, tsToISO, plural, clamp } from '../utils.js';
 
 /* -------------------------------- Wizard -------------------------------- */
@@ -210,10 +211,10 @@ function CicloAtualView({ concurso, ciclo, onReconfigurar }) {
         <${ProgressBar} value=${prog.pct} alto label="Progresso do ciclo" />
         <p class="texto-suave pequeno">${prog.blocosFeitos} de ${prog.blocosTotal} blocos · iniciado em ${fmtDate(tsToISO(ciclo.iniciadoEm))}</p>
         <div class="seletor-modo" role="radiogroup" aria-label="Como seguir o ciclo">
-          <button role="radio" aria-checked=${!livre} class=${!livre ? 'ativo' : ''} onClick=${() => definirModoCiclo(ciclo.id, 'sequencial')}>
+          <button role="radio" data-dica="O app diz qual matéria estudar em seguida, alternando entre elas." aria-checked=${!livre} class=${!livre ? 'ativo' : ''} onClick=${() => definirModoCiclo(ciclo.id, 'sequencial')}>
             <${Icon} name="list" size=${15} /> Ordem sugerida
           </button>
-          <button role="radio" aria-checked=${livre} class=${livre ? 'ativo' : ''} onClick=${() => definirModoCiclo(ciclo.id, 'livre')}>
+          <button role="radio" data-dica="Você escolhe a matéria. Cada uma continua com um tempo máximo no ciclo." aria-checked=${livre} class=${livre ? 'ativo' : ''} onClick=${() => definirModoCiclo(ciclo.id, 'livre')}>
             <${Icon} name="grip" size=${15} /> Escolha livre
           </button>
         </div>
@@ -234,8 +235,8 @@ function CicloAtualView({ concurso, ciclo, onReconfigurar }) {
           <button class="btn btn-primario" onClick=${() => setUi({ iniciar: { blocoId: prox.id } })}><${Icon} name="play" /> Iniciar</button>
         </div>`}
         <div class="linha-acoes">
-          <button class="btn btn-pequeno" onClick=${onReconfigurar}><${Icon} name="settings" size=${15} /> Reconfigurar ciclo</button>
-          <button class="btn btn-pequeno" onClick=${() => {
+          <button class="btn btn-pequeno" data-dica="Mudar horas, duração dos blocos e pesos das matérias." onClick=${onReconfigurar}><${Icon} name="settings" size=${15} /> Reconfigurar ciclo</button>
+          <button class="btn btn-pequeno" data-dica="Fecha este ciclo antes de terminar os blocos. As horas estudadas continuam no histórico." onClick=${() => {
             if (confirm(`Encerrar o ciclo ${ciclo.numero} agora (com ${fmtPct(prog.pct)} feito) e partir para o próximo?`)) encerrarCiclo(ciclo.id);
           }}><${Icon} name="check" size=${15} /> Encerrar ciclo</button>
         </div>
@@ -243,7 +244,7 @@ function CicloAtualView({ concurso, ciclo, onReconfigurar }) {
     </section>
 
     <section class="card">
-      <h2 class="card-titulo">Matérias no ciclo <span class="texto-suave">· tempo máximo por matéria</span></h2>
+      <h2 class="card-titulo">Matérias no ciclo <span class="texto-suave">· <${Termo} dica="maximo">tempo máximo por matéria<//></span></h2>
       <table class="tabela tabela-materias tabela-cartao">
         <thead><tr><th>Disciplina</th><th class="num">Feito</th><th class="num">Máximo</th><th class="num">Resta</th><th></th></tr></thead>
         <tbody>
@@ -261,7 +262,7 @@ function CicloAtualView({ concurso, ciclo, onReconfigurar }) {
     </section>
 
     <section class="card span-total">
-      <h2 class="card-titulo">Blocos do ciclo <span class="texto-suave">· ${livre ? 'referência (na escolha livre, o tempo preenche os blocos da matéria)' : 'ordem sugerida, intercalada'}</span></h2>
+      <h2 class="card-titulo"><${Termo} dica="blocos">Blocos do ciclo<//> <span class="texto-suave">· ${livre ? 'referência (na escolha livre, o tempo preenche os blocos da matéria)' : 'ordem sugerida, intercalada'}</span></h2>
       <ol class="blocos">
         ${ciclo.blocos.map((b) => {
           const estado = b.status === 'feito' ? 'feito' : !livre && b.id === prox?.id ? 'proximo' : 'pendente';
@@ -291,7 +292,7 @@ function Historico({ concurso }) {
   if (!ciclos.length) return null;
   const sessoes = sessoesDe(concurso.id);
   return html`<section class="card">
-    <h2 class="card-titulo">Acumulador de ciclos</h2>
+    <h2 class="card-titulo"><${Termo} dica="acumulador">Acumulador de ciclos<//></h2>
     <div class="kpis">
       <div class="kpi"><span class="kpi-valor">${completos.length}</span><span class="kpi-label">${completos.length === 1 ? 'ciclo completo' : 'ciclos completos'}</span></div>
       <div class="kpi"><span class="kpi-valor">${fmtHM(totalSegundos(concurso.id), { short: true })}</span><span class="kpi-label">horas totais estudadas</span></div>
