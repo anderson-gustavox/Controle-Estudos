@@ -63,6 +63,21 @@ export async function testesIncidencia(t, ta, eq, ok) {
     const r = comparar(c, [['Língua Portuguesa', 'Crase', '', 'Alta'], ['Língua Portuguesa', 'Crase', '', 'Baixa']]);
     eq([r.mudancas[0].para, r.avisos.length], ['baixa', 1]);
   });
+  caso('nomes que só diferem na numeração ou em símbolos não se misturam', ({ c }) => {
+    A.salvarDisciplina(c.id, null, { nome: 'Info' });
+    const d = S.disciplinasDe(c.id)[1];
+    const nomes = ['Linguagem C', 'Linguagem C++', 'Linguagem C#', '1. Disposições gerais', '5. Disposições gerais'];
+    A.salvarAssunto(d.id, null, {}, nomes);
+    const valores = () => S.assuntosDe(d.id).map((a) => a.incidencia);
+    aplicarIncidencias(comparar(c, [['Info', 'Linguagem C', '', 'Alta'], ['Info', 'Linguagem C++', '', '']]).mudancas);
+    eq(valores(), ['alta', '', '', '', ''], 'só o C');
+    const r = comparar(c, nomes.map((n, i) => ['Info', n, '', ['Alta', 'Baixa', 'Média', 'Alta', 'Baixa'][i]]));
+    eq(r.avisos, []);
+    aplicarIncidencias(r.mudancas);
+    eq(valores(), ['alta', 'baixa', 'media', 'alta', 'baixa']);
+    const vago = comparar(c, [['Info', 'Disposições gerais', '', 'Média']]);
+    eq([vago.mudancas.length, vago.naoEncontrados.length, vago.avisos.length], [0, 1, 1], 'ambíguo não escolhe');
+  });
   caso('aceita o modelo completo, pela aba Assuntos', ({ c }) => eq(comparar(c, [['Língua Portuguesa', 'Crase', '', 'Alta']], 'Assuntos').mudancas.length, 1));
   await ta('incidência: baixar e subir sem mexer não muda nada; .csv funciona', async () => {
     store.data = emptyData();

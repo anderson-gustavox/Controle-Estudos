@@ -142,7 +142,8 @@ Em Edital → **Planilhas → Atualizar incidência** (no celular, Edital → Ma
 
 - **Só a incidência muda.** Status, horas, questões e o resto do edital ficam como estão, e nenhum assunto é criado.
 - Célula vazia é ignorada: não apaga a incidência que já existe. Para tirar a de um assunto, edite o assunto.
-- Os nomes são comparados sem diferenciar maiúsculas, acentos, pontuação e numeração. Linha sem `subassunto` vale para todos os subassuntos daquele assunto, mas a linha que cita o subassunto tem preferência.
+- Os nomes são comparados sem diferenciar maiúsculas e acentos; se não achar, o app ignora também pontuação e numeração. Se o nome servir a mais de um assunto, a linha não é usada e a prévia avisa.
+- Linha sem `subassunto` vale para o assunto sem subassunto. Se ele não existe no edital, vale para todos os subassuntos daquele assunto, mas a linha que cita o subassunto tem preferência.
 - Também servem o modelo completo (aba `Assuntos`) e um `.csv` com as mesmas colunas.
 - Antes de salvar, a prévia mostra o que muda, o que já está igual, os assuntos não encontrados e os erros, com o número da linha.
 

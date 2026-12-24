@@ -336,36 +336,53 @@ export function validarIncidencias(wb) {
 }
 
 /**
- * Cruza a leitura com o edital, sem alterar nada. Nomes comparados sem acento, caixa, pontuação nem numeração.
- * Linha sem subassunto vale para o assunto inteiro, mas a linha que cita o subassunto tem preferência.
+ * Cruza a leitura com o edital, sem alterar nada. Procura o nome como está escrito (sem acento nem caixa) e, se não
+ * achar, também sem pontuação nem numeração; se aí servir a assuntos diferentes, não escolhe nenhum.
+ * Linha sem subassunto, quando não existe o assunto sozinho, vale para todos os subassuntos dele; a linha que cita o
+ * subassunto tem preferência.
  */
 export function compararIncidencias(concursoId, leitura) {
-  const chave = (...partes) => partes.map(normalizarNome).join('|');
-  const exatos = new Map();
-  const porNome = new Map();
+  const literal = (...partes) => partes.map((p) => norm(p)).join('|');
+  const aproximada = (...partes) => partes.map(normalizarNome).join('|');
+  const mapas = [literal, aproximada].map((chave) => ({ chave, exatos: new Map(), porNome: new Map() }));
   const guardar = (mapa, k, x) => (mapa.has(k) ? mapa.get(k).push(x) : mapa.set(k, [x]));
   const todos = disciplinasDe(concursoId).flatMap((d) => assuntosDe(d.id).map((assunto) => ({ d, assunto })));
   for (const x of todos) {
-    guardar(exatos, chave(x.d.nome, x.assunto.nome, x.assunto.subassunto), x);
-    guardar(porNome, chave(x.d.nome, x.assunto.nome), x);
+    for (const { chave, exatos, porNome } of mapas) {
+      guardar(exatos, chave(x.d.nome, x.assunto.nome, x.assunto.subassunto), x);
+      guardar(porNome, chave(x.d.nome, x.assunto.nome), x);
+    }
   }
+  /** Assuntos a que a linha se refere. `ambigua`: o nome aproximado serve a mais de um assunto diferente. */
+  const procurar = (l) => {
+    for (const [campo, partes] of [['exatos', [l.disciplina, l.assunto, l.subassunto]], ['porNome', [l.disciplina, l.assunto]]]) {
+      if (campo === 'porNome' && l.subassunto) break;
+      for (const m of mapas) {
+        const achados = m[campo].get(m.chave(...partes));
+        if (!achados) continue;
+        const nomes = new Set(achados.map((x) => literal(x.d.nome, x.assunto.nome, campo === 'exatos' ? x.assunto.subassunto : '')));
+        return { achados, exata: campo === 'exatos', ambigua: nomes.size > 1 };
+      }
+    }
+    return null;
+  };
   const escolha = new Map(); // assuntoId -> { linha, exata }
   const naoEncontrados = [];
-  const avisos = [];
+  const avisos = new Set();
   for (const l of leitura.linhas) {
-    const doExato = exatos.get(chave(l.disciplina, l.assunto, l.subassunto));
-    const achados = doExato ?? (l.subassunto ? null : porNome.get(chave(l.disciplina, l.assunto)));
-    if (!achados) {
+    const { achados, exata, ambigua } = procurar(l) ?? {};
+    if (ambigua) avisos.add(`Linha ${l.linha}: "${l.assunto}" serve a mais de um assunto do edital. Escreva o nome igual ao do edital, com a numeração.`);
+    if (!achados || ambigua) {
       naoEncontrados.push({ linha: l.linha, disciplina: l.disciplina, assunto: l.assunto, subassunto: l.subassunto });
       continue;
     }
     for (const { assunto } of achados) {
       const antes = escolha.get(assunto.id);
-      if (antes?.exata && !doExato) continue;
-      if (antes && antes.exata === !!doExato && antes.l.incidencia !== l.incidencia) {
-        avisos.push(`"${assunto.nome}" aparece nas linhas ${antes.l.linha} e ${l.linha} com incidências diferentes: vale a linha ${l.linha}.`);
+      if (antes?.exata && !exata) continue;
+      if (antes && antes.exata === exata && antes.l.incidencia !== l.incidencia) {
+        avisos.add(`"${assunto.nome}" aparece nas linhas ${antes.l.linha} e ${l.linha} com incidências diferentes: vale a linha ${l.linha}.`);
       }
-      escolha.set(assunto.id, { l, exata: !!doExato });
+      escolha.set(assunto.id, { l, exata });
     }
   }
   const mudancas = [];
@@ -377,7 +394,7 @@ export function compararIncidencias(concursoId, leitura) {
     if (de === para) iguais++;
     else mudancas.push({ assuntoId: assunto.id, disciplina: d.nome, nome: assunto.nome, subassunto: assunto.subassunto, de, para });
   }
-  return { mudancas, iguais, naoEncontrados, avisos };
+  return { mudancas, iguais, naoEncontrados, avisos: [...avisos] };
 }
 
 /** Grava as mudanças confirmadas na prévia. @returns quantos assuntos mudaram */
@@ -515,7 +532,7 @@ export function exportarEdital(concurso, disciplinas, assuntosDe) {
   XL.writeFile(wb, `${nomeDeArquivo(concurso.nome)}.xlsx`);
 }
 
-const nomeDeArquivo = (nome) => (nome || 'edital').replace(/[^\w\- ]+/g, '').replace(/ +/g, ' ').trim() || 'edital';
+const nomeDeArquivo = (nome) => (nome || 'edital').replace(/[^\p{L}\p{N}_\- ]+/gu, '').replace(/ +/g, ' ').trim() || 'edital';
 
 export const PROMPT_IA = `Vou te enviar o edital de um concurso (PDF/texto) e um modelo de planilha com 3 abas:
 "Concurso", "Disciplinas" e "Assuntos".
