@@ -4,6 +4,7 @@ import { nuvem, sincronizar } from './nuvem.js';
 import { getConcurso } from './selectors.js';
 import { Icon, Logo, Menu, Toaster, toast, parseRoute, navigate } from './ui.js';
 import { ConviteInstalar, ItemInstalar } from './instalar.js';
+import { sairDosOutros } from './auth-nuvem.js';
 import { downloadBlob, todayISO } from './utils.js';
 import { AuthPage, TrocarSenhaModal } from './pages/auth.js';
 import { ConcursosPage } from './pages/concursos.js';
@@ -37,7 +38,7 @@ ganchos.sincronizou = () => {
   const dados = dadosParaMigrar();
   if (!dados) return;
   const nomes = dados.concursos.map((c) => c.nome).join(', ');
-  const levar = confirm(`Encontramos dados salvos só neste navegador (${nomes}). Quer juntar esses dados à sua conta na nuvem?`);
+  const levar = confirm(`Encontramos dados salvos só neste navegador (${nomes}). Quer juntar esses dados à conta ${store.user.email}? Se eles não são seus, escolha Cancelar.`);
   concluirMigracao(levar ? dados : null);
   if (levar) toast('Dados levados para a sua conta.');
 };
@@ -62,6 +63,15 @@ function MenuUsuario() {
       toast(err.message || 'Backup inválido.', 'erro');
     }
   }
+  async function desconectarOutros() {
+    if (!confirm('Desconectar sua conta de todos os outros aparelhos? Este continua conectado. Se você acha que alguém descobriu sua senha, use "Trocar senha", que também desconecta os outros.')) return;
+    try {
+      await sairDosOutros();
+      toast('Pronto. Os outros aparelhos vão pedir login em até 1 hora.');
+    } catch (err) {
+      toast(err.message, 'erro');
+    }
+  }
   return html`<${Menu} trigger=${html`<button class="avatar" aria-label="Menu da conta">${store.user.nome.slice(0, 1).toUpperCase()}</button>`}>
     <div class="menu-cabecalho"><b>${store.user.nome}</b><small>${store.user.convidado ? 'Sem conta · dados só neste navegador' : store.user.email}</small>
       ${store.user.nuvem && html`<small role="status">${SITUACAO_NUVEM[nuvem.situacao] || ''}</small>`}
@@ -69,6 +79,7 @@ function MenuUsuario() {
     </div>
     ${store.user.nuvem && html`<button onClick=${() => sincronizar()}><${Icon} name="refresh" /> Sincronizar agora</button>`}
     ${store.user.nuvem && html`<button onClick=${() => setUi({ trocarSenha: true })}><${Icon} name="settings" /> Trocar senha</button>`}
+    ${store.user.nuvem && html`<button onClick=${desconectarOutros}><${Icon} name="logout" /> Sair dos outros aparelhos</button>`}
     <button onClick=${() => navigate('/concursos')}><${Icon} name="trophy" /> Meus concursos</button>
     <button onClick=${() => setPrefs({ tema: claro ? 'escuro' : 'claro' })}><${Icon} name=${claro ? 'moon' : 'sun'} /> Tema ${claro ? 'escuro' : 'claro'}</button>
     <${ItemInstalar} />

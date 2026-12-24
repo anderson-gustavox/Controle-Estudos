@@ -33,7 +33,7 @@ O painel do Supabase é em inglês; os nomes dos botões aparecem aqui **como es
    - **Allow new users to sign up:** ligado (por enquanto).
    - **Confirm email:** **desligado**.
    - **Allow anonymous sign-ins:** desligado.
-9. Na mesma página, confira se o provedor **Email** está ativado. Nas opções dele, deixe desligadas **Secure password change** e a exigência da senha atual para trocar de senha. O tamanho mínimo da senha pode ficar em 6; 8 é mais seguro.
+9. Na mesma página, confira se o provedor **Email** está ativado. Nas opções dele, deixe desligadas **Secure password change** e a exigência da senha atual para trocar de senha. Em **Minimum password length**, coloque **8**, o mesmo mínimo do app.
 
 **Site URL (opcional):** fica em **Authentication → URL Configuration** e só serve para links enviados por e-mail, que este app não usa. Se quiser deixar certo, coloque `https://anderson-gustavox.github.io/Controle-Estudos/`.
 
@@ -77,9 +77,14 @@ O painel do Supabase é em inglês; os nomes dos botões aparecem aqui **como es
 
 O botão **Send password recovery** do painel depende de e-mail e o app não tem a tela para receber esse link, então não use. Você define uma senha provisória:
 
-1. Abra o **SQL Editor** e cole o comando abaixo, trocando a senha e o e-mail:
+1. Abra o **SQL Editor** e cole o comando abaixo, trocando a senha e o e-mail (ele aparece **duas vezes**):
 
    ```sql
+   -- desconecta todos os aparelhos da conta
+   delete from auth.sessions
+   where user_id = (select id from auth.users where email = 'pessoa@exemplo.com');
+
+   -- define a senha provisória
    update auth.users
    set encrypted_password = extensions.crypt('SenhaProvisoria123', extensions.gen_salt('bf'))
    where email = 'pessoa@exemplo.com'
@@ -93,6 +98,14 @@ O botão **Send password recovery** do painel depende de e-mail e o app não tem
 Esse comando é usado pela comunidade, mas não faz parte do passo a passo oficial do Supabase. Teste uma vez com uma conta de teste.
 
 > **Cuidado:** não exclua o usuário para "resetar" a senha. Excluir a conta apaga também os dados de estudo dela.
+
+## Alguém entrou na conta de outra pessoa
+
+- **Se a pessoa ainda consegue entrar:** use **menu da conta → Trocar senha**. Isso também desconecta os outros aparelhos.
+- **Se ela não consegue mais entrar:** siga a seção acima, "Alguém esqueceu a senha".
+- **Se só perdeu ou emprestou um aparelho:** use **menu da conta → Sair dos outros aparelhos**.
+
+Um aparelho desconectado ainda pode ter acesso por até 1 hora, e a cópia dos dados que já estava nele continua lá.
 
 ## Alguém apagou dados sem querer
 

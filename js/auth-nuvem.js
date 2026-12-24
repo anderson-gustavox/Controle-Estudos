@@ -195,7 +195,7 @@ const arrumarEmail = (email) => {
 };
 
 function conferirSenhaNova(senha) {
-  if (senha.length < 6) throw new Error('A senha precisa ter pelo menos 6 caracteres.');
+  if (senha.length < 8) throw new Error('A senha precisa ter pelo menos 8 caracteres.');
   if (new TextEncoder().encode(senha).length > 72) throw new Error('A senha é longa demais: use até 72 caracteres.');
 }
 
@@ -231,8 +231,8 @@ export async function criarContaNuvem(nome, email, senha) {
   return paraUsuario(data.user);
 }
 
-export async function trocarSenha(novaSenha) {
-  conferirSenhaNova(novaSenha);
+/** Cliente com a sessão pronta para uso, ou erro claro se não der. */
+async function clienteLogado() {
   exigirInternet();
   const c = await cliente();
   // Com o token vencido e a rede ruim, getSession() insiste por muito tempo: aqui há alguém esperando na tela.
@@ -241,6 +241,22 @@ export async function trocarSenha(novaSenha) {
     new Promise((ok) => setTimeout(ok, TEMPO_LIMITE, { error: { status: 0 } })),
   ]);
   if (pronta.error) throw traduzir(pronta.error);
+  return c;
+}
+
+/**
+ * Desconecta todos os aparelhos, menos este. Nos outros, o acesso já emitido ainda pode valer até vencer
+ * (normalmente 1 hora); depois disso eles voltam para a tela de login.
+ */
+export async function sairDosOutros() {
+  const c = await clienteLogado();
+  const { error } = await c.auth.signOut({ scope: 'others' });
+  if (error) throw traduzir(error);
+}
+
+export async function trocarSenha(novaSenha) {
+  conferirSenhaNova(novaSenha);
+  const c = await clienteLogado();
   const { error } = await c.auth.updateUser({ password: novaSenha });
   if (error) throw traduzir(error);
 }
