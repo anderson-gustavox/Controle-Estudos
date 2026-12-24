@@ -161,7 +161,7 @@ const TABELAS = {
   assuntos: registro({
     disciplinaId: ref, nome: texto, subassunto: texto, incidencia: opcao, status: simples('nao_iniciado'),
     legislacao: texto, observacoes: texto, ordem: numero, concluidoEm: numero,
-    progressoDe: objeto({ concursoId: ref, concursoNome: texto, assuntoId: ref, status: opcao, em: numero }),
+    progressoDe: objeto({ concursoId: ref, concursoNome: texto, assuntoId: ref, status: opcao, em: numero, auto: numero, antes: opcao, passo: opcao }),
   }),
   ciclos: registro({
     concursoId: ref, numero, horasDia: numero, diasSemana: numero, horasTotal: numero, duracaoBlocoMin: numero,
@@ -178,6 +178,7 @@ const TABELAS = {
   questoes: registro({
     concursoId: ref, disciplinaId: ref, assuntoId: ref, data, feitas: numero, acertos: numero, fonte: texto,
   }),
+  vinculos: registro({ a: ref, b: ref, ligado: numero, em: numero }),
 };
 const sessaoAtiva = registro({
   concursoId: ref, disciplinaId: ref, assuntoId: ref, blocoId: ref, cicloId: ref, foraDoCiclo: numero, limiteSeg: numero,
@@ -187,7 +188,8 @@ const sessaoAtiva = registro({
 /** Completa e limpa dados vindos de fora (backup, nuvem, outra aba, versão antiga). Não altera o argumento. */
 export function migrate(dados) {
   const d = { ...emptyData(), ...(ehObjeto(dados) && !Array.isArray(dados) ? semProto(dados) : {}) };
-  for (const [k, limpar] of Object.entries(TABELAS)) d[k] = lista(limpar)(d[k]);
+  // `vinculos` só existe em quem já ligou assuntos: criá-lo aqui regravaria a nuvem de todo mundo à toa.
+  for (const [k, limpar] of Object.entries(TABELAS)) if (k in d) d[k] = lista(limpar)(d[k]);
   d.sessaoAtiva = sessaoAtiva(d.sessaoAtiva);
   d.version = SCHEMA_VERSION;
   return d;
@@ -377,7 +379,10 @@ export function importBackup(text) {
   const limpo = migrate(data);
   // Nada se aproveita: melhor recusar do que trocar os dados atuais por uma conta vazia.
   if (data.concursos.length && !limpo.concursos.length) throw new Error('Arquivo de backup inválido.');
-  update((d) => Object.assign(d, limpo));
+  update((d) => {
+    delete d.vinculos; // só existe em quem ligou assuntos: um backup sem ele não pode herdar os atuais
+    Object.assign(d, limpo);
+  });
 }
 
 /* ------------------------- Estado de interface ------------------------- */

@@ -12,6 +12,7 @@ import {
 } from './selectors.js';
 import { Ring } from './charts.js';
 import { Modal, Icon, Field, toast, ProgressBar, useVoltar, ehToque } from './ui.js';
+import { avisarSincronia } from './vinculosModal.js';
 import { fmtClock, fmtHM, STATUS, isConcluido, norm } from './utils.js';
 
 /* ------------------------- Escolher o que estudar ------------------------- */
@@ -463,13 +464,13 @@ function FinalizarModal({ sessao, bloco, onClose }) {
     if (!(min >= 0)) return setErro('Tempo inválido.');
     // Usa o tempo exato do relógio se não foi editado
     const segundosAjustados = min === Math.round(seg / 60) ? seg : min * 60;
-    finalizarSessao({
+    const sincronizados = finalizarSessao({
       assuntoIds: sel, concluirIds: concluir, marcarBlocoFeito: blocoFeito,
       questoes: feitas > 0 ? { feitas, acertos, fonte: q.fonte } : null, segundosAjustados,
     });
     setUi({ finalizar: false, sessaoMinimizada: false });
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    toast(`Sessão registrada: ${fmtHM(segundosAjustados)} líquidos.`);
+    avisarSincronia(sincronizados, `Sessão registrada: ${fmtHM(segundosAjustados)} líquidos.`);
   }
 
   function descartar() {

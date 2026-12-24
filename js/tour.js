@@ -12,10 +12,11 @@ import { nuvem } from './nuvem.js';
 import { excluirConcurso, descartarSessao, retomarSessao } from './actions.js';
 import { getConcurso, disciplinasDe, assuntosDe, cicloAtual, ultimoCiclo } from './selectors.js';
 import { workbookExemplo } from './importer.js';
+import { MARCA_EXEMPLO } from './cruzamento.js';
 import { Icon, navigate, parseRoute, toast } from './ui.js';
 import { addDaysISO, clamp, isoToDate, todayISO, uid, PALETA } from './utils.js';
 
-/** Medido: 780 palavras a 200 por minuto + 29 ações de 2,5 s. Refaça a conta se mudar os textos. */
+/** Medido: 830 palavras a 200 por minuto + 30 ações de 2,5 s. Refaça a conta se mudar os textos. */
 export const MINUTOS = 5;
 const LARGURA_MINIMA = 1024;
 const DURACAO = 460; // ms do deslize do holofote e do balão
@@ -107,7 +108,7 @@ export function planilhaExemplo(marca) {
   wb.Sheets.Concurso = X.utils.aoa_to_sheet(linhas.map(([k, v]) => [k, k in trocas ? trocas[k] : v]));
   return new File([X.write(wb, { type: 'array', bookType: 'xlsx' })], 'edital-de-exemplo.xlsx');
 }
-export const novaMarca = () => `Concurso de exemplo, criado pelo tour. Pode apagar. (${uid()})`;
+export const novaMarca = () => `${MARCA_EXEMPLO} Pode apagar. (${uid()})`;
 export const acharExemplo = (marca) => (marca && store.data.concursos.find((c) => c.infos?.observacoes === marca)?.id) || null;
 
 /** Alguns dias de estudo fictícios, para as estatísticas do exemplo não aparecerem vazias. Só mexe no concurso recebido. */
@@ -155,6 +156,7 @@ export function apagarExemplo(ctx) {
 
 const ehExemplo = (c) => !!c.exemploId && c.cid === c.exemploId;
 const temCurso = (c) => !!c.cid;
+const temAssuntos = (c) => temCurso(c) && disciplinasDe(c.cid).some((d) => assuntosDe(d.id).length > 0);
 const temCiclo = (c) => !!c.cid && !!ultimoCiclo(c.cid);
 const sessaoDoTour = (c) => !!c.sessaoId && store.data.sessaoAtiva?.id === c.sessaoId;
 /** Há um temporizador que não é do tour: o relógio não é tocado. */
@@ -170,6 +172,10 @@ async function abrirImportacao() {
     await abrirTela('/concursos');
     (await esperarPor(() => $('[data-tour="importar"]')))?.click();
   }
+}
+async function abrirEdital(c) {
+  await abrirTela(`/c/${c.cid}/edital`);
+  if (await esperarPor(primeiraDisc) && !primeiraDisc().querySelector('.assunto')) primeiraDisc().querySelector('.disc-toggle')?.click();
 }
 async function abrirWizard(c, passo) {
   if (abaAtual() !== 'ciclo') await abrirTela(`/c/${c.cid}/ciclo`);
@@ -250,10 +256,7 @@ export const CENAS = [
   {
     id: 'edital', passo: 5, formato: 'largo',
     disponivel: temCurso,
-    async preparar(c) {
-      await abrirTela(`/c/${c.cid}/edital`);
-      if (await esperarPor(primeiraDisc) && !primeiraDisc().querySelector('.assunto')) primeiraDisc().querySelector('.disc-toggle')?.click();
-    },
+    preparar: abrirEdital,
     alvo: () => primeiraDisc() && [primeiraDisc().querySelector('.disc-topo'), ...[...primeiraDisc().querySelectorAll('.assunto')].slice(0, 3)],
     passivo: true,
     titulo: 'Seu edital, linha por linha',
@@ -270,8 +273,18 @@ export const CENAS = [
     dica: (c) => ehExemplo(c) && 'Experimente mudar este.',
   },
   {
+    id: 'sincronia', passo: 5,
+    disponivel: temAssuntos,
+    preparar: abrirEdital,
+    alvo: () => primeiraDisc()?.querySelector('.assunto-check'),
+    passivo: true,
+    titulo: 'Estudou uma vez, vale para todos',
+    texto: 'Está estudando para mais de um concurso? Ao concluir um assunto em um, ele é concluído também nos outros que têm o mesmo assunto. Se o nome for só parecido, o app pergunta uma vez.',
+    dica: (c) => ehExemplo(c) && 'Este concurso de exemplo fica de fora: ele não mexe nos seus.',
+  },
+  {
     id: 'incidencia', passo: 5,
-    disponivel: (c) => temCurso(c) && disciplinasDe(c.cid).some((d) => assuntosDe(d.id).length > 0),
+    disponivel: temAssuntos,
     preparar: (c) => abrirTela(`/c/${c.cid}/edital`),
     alvo: () => $('[data-tour="incidencia"]'),
     passivo: true,

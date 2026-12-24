@@ -25,7 +25,12 @@ function mesclarValor(base, local, remoto) {
   return local;
 }
 
+const nivelDe = (s) => STATUS_ORDEM.indexOf(s);
+const daSincronia = (x) => !!x.progressoDe?.auto && x.status === x.progressoDe.status; // concluído por outro concurso
+
 function mesclarObjeto(base, local, remoto) {
+  // Decisão "é o mesmo assunto?" tomada dos dois lados: vale a mais nova.
+  if (typeof local.ligado === 'boolean' && typeof remoto.ligado === 'boolean') return (remoto.em || 0) > (local.em || 0) ? remoto : local;
   const r = {};
   for (const k of new Set([...Object.keys(remoto), ...Object.keys(local)])) {
     const v = mesclarValor(base[k], local[k], remoto[k]);
@@ -37,6 +42,15 @@ function mesclarObjeto(base, local, remoto) {
     const x = nivel(remoto) > nivel(local) ? remoto : local;
     r.status = x.status;
     r.concluidoEm = x.concluidoEm ?? null;
+    if (x.progressoDe) r.progressoDe = x.progressoDe;
+    else delete r.progressoDe;
+  }
+  // Um aparelho mexeu no assunto e o outro só recebeu a sincronia: o que a pessoa fez tem de sobreviver ao desmarcar.
+  if (nivel(local) >= 0 && nivel(remoto) >= 0 && local.status !== base.status && remoto.status !== base.status
+    && daSincronia(local) !== daSincronia(remoto)) {
+    const [auto, proprio] = daSincronia(local) ? [local, remoto] : [remoto, local];
+    if (nivelDe(proprio.status) >= nivelDe(r.status)) delete r.progressoDe;
+    else r.progressoDe = { ...auto.progressoDe, antes: proprio.status, passo: proprio.status };
   }
   // Bloco do ciclo estudado nos dois aparelhos: soma o que cada um fez, até o tamanho do bloco.
   if (typeof r.segundosFeitos === 'number' && !igual(local.segundosFeitos, remoto.segundosFeitos)) {
@@ -69,6 +83,8 @@ function arrumar(d) {
   d.disciplinas = d.disciplinas.filter(doConcurso);
   const discs = new Set(d.disciplinas.map((x) => x.id));
   d.assuntos = d.assuntos.filter((a) => discs.has(a.disciplinaId));
+  const assuntos = new Set(d.assuntos.map((a) => a.id));
+  if (d.vinculos) d.vinculos = d.vinculos.filter((v) => assuntos.has(v.a) && assuntos.has(v.b));
   d.ciclos = d.ciclos.filter(doConcurso).map((c) => {
     if (c.concluidoEm) return c;
     const blocos = c.blocos.filter((b) => discs.has(b.disciplinaId)).map((b, i) => (b.posicao === i ? b : { ...b, posicao: i }));

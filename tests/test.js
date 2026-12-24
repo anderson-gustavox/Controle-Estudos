@@ -20,6 +20,7 @@ import { IniciarModal, SessaoOverlay } from '../js/session.js';
 import { Modal } from '../js/ui.js';
 import { testesNuvem } from './nuvem.test.js';
 import { testesCruzamento } from './cruzamento.test.js';
+import { testesVinculos } from './vinculos.test.js';
 import { testesSeguranca } from './seguranca.test.js';
 import { testesTour } from './tour.test.js';
 import { testesIncidencia } from './incidencia.test.js';
@@ -551,6 +552,7 @@ t('projeção ignora assuntos importados de outro concurso', () => {
     store.data = guardado;
   }
 });
+await testesVinculos(t, ta, eq, ok, palco);
 await testesNuvem(t, ta, eq, ok);
 await testesSeguranca(t, ta, eq, ok);
 await testesTour(t, ta, eq, ok);

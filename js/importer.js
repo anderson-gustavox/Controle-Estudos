@@ -4,7 +4,7 @@
 import { update } from './store.js';
 import { novaDisciplina, novoAssunto } from './actions.js';
 import { disciplinasDe, assuntosDe } from './selectors.js';
-import { normalizarNome } from './cruzamento.js';
+import { normalizarNome, limparVinculos } from './cruzamento.js';
 import { normKey, norm, isBlank, parseDate, parseIncidencia, parseNumberBR } from './utils.js';
 
 const X = () => {
@@ -245,6 +245,7 @@ export function aplicarImportacao(concursoId, previa, modo = 'adicionar') {
       d.disciplinas = d.disciplinas.filter((x) => x.concursoId !== concursoId);
       d.assuntos = d.assuntos.filter((x) => !ids.has(x.disciplinaId));
       d.ciclos = d.ciclos.filter((c) => c.concursoId !== concursoId || c.concluidoEm);
+      limparVinculos(d);
     }
 
     const existentes = d.disciplinas.filter((x) => x.concursoId === concursoId);
