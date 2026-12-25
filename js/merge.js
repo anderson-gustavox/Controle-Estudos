@@ -3,7 +3,8 @@
 // só um lado mudou → vale a mudança; os dois mudaram → junta campo a campo (no empate, vale o local);
 // um lado excluiu → fica excluído.
 
-import { STATUS_ORDEM } from './utils.js';
+import { STATUS_ORDEM, isConcluido } from './utils.js';
+import { propagarConclusao } from './cruzamento.js';
 
 const ehObjeto = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const chaveDe = (x) => (ehObjeto(x) ? x.id ?? x.disciplinaId : undefined);
@@ -115,6 +116,25 @@ function arrumar(d) {
 }
 
 /**
+ * Um aparelho pôs um assunto novo (ou ligou dois) sem saber que o outro tinha concluído o equivalente: a conclusão passa
+ * agora. Só nesses casos: se o aparelho já sabia, o que está diferente é escolha da pessoa.
+ */
+function alcancarNovos(d, base, local, remoto) {
+  const porId = (x, lista) => new Map((x[lista] || []).map((y) => [y.id, y]));
+  const antes = porId(base, 'assuntos');
+  const ligadosAntes = porId(base, 'vinculos');
+  for (const [um, outro] of [[local, remoto], [remoto, local]]) {
+    const [meus, dele] = [porId(um, 'assuntos'), porId(outro, 'assuntos')];
+    const novos = new Set([...meus.keys()].filter((id) => !antes.has(id) && !dele.has(id)));
+    const pares = new Set((um.vinculos || []).filter((v) => v.ligado && !ligadosAntes.get(v.id)?.ligado).flatMap((v) => [`${v.a}|${v.b}`, `${v.b}|${v.a}`]));
+    if (!novos.size && !pares.size) continue;
+    const avancou = [...dele.values()].filter((a) => isConcluido(a.status) && nivelDe(a.status) > nivelDe(meus.get(a.id)?.status)).map((a) => a.id);
+    propagarConclusao(d, avancou, Date.now(), { vale: (alvo, origem) => novos.has(alvo) || pares.has(`${alvo}|${origem}`) });
+  }
+  return d;
+}
+
+/**
  * @param base   última versão da nuvem incorporada neste aparelho (null se nunca sincronizou: aí nada é tratado como excluído)
  * @returns cópia nova; não altera os argumentos
  */
@@ -129,5 +149,5 @@ export function mesclarDados(base, local, remoto) {
     // Aparelho novo (sem base) está com null só porque ainda não recebeu nada: não encerra o temporizador do outro.
     r.sessaoAtiva ??= remoto.sessaoAtiva ?? null;
   }
-  return arrumar(structuredClone(r));
+  return alcancarNovos(arrumar(structuredClone(r)), base, local, remoto);
 }

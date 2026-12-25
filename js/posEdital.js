@@ -4,7 +4,7 @@
 import { update } from './store.js';
 import { novaDisciplina, novoAssunto, removerDisciplinas, removerAssuntos, tirarDoCiclo } from './actions.js';
 import { camposConcurso } from './importer.js';
-import { compararDisciplinas, compararAssuntos, normalizarNome, marcasDiferem, nomeGenerico, ehExemplo, equivalentes, idVinculo } from './cruzamento.js';
+import { compararDisciplinas, compararAssuntos, normalizarNome, marcasDiferem, nomeGenerico, ehExemplo, parceiros, aposRenomear, herdarConclusao } from './cruzamento.js';
 import { norm } from './utils.js';
 
 const CAMPOS_DISC = ['tipo', 'bloco', 'qtdQuestoes', 'peso', 'notaMinima', 'notaCorteAnterior'];
@@ -214,7 +214,7 @@ function idDoConteudo(ocupados, ...partes) {
  *   removerEstudados: os de `remover` que a pessoa viu como já estudados e mesmo assim quis tirar; um assunto que passou a
  *     ter estudo depois da prévia (outra aba, nuvem) não é removido
  *   manterDisciplinas: ids de `disciplinasFora` que ficam mesmo sem nenhum assunto
- * @returns {{mantidos, novos, removidos, ficaram, disciplinasNovas, disciplinasRemovidas, cicloDesatualizado: boolean}}
+ * @returns {{mantidos, novos, removidos, ficaram, disciplinasNovas, disciplinasRemovidas, herdados, levados, cicloDesatualizado: boolean}}
  */
 export function aplicarPosEdital(concursoId, previa, { separadas = [], mesmos = [], remover = [], removerEstudados = [], manterDisciplinas = [] } = {}) {
   let res;
@@ -227,7 +227,7 @@ export function aplicarPosEdital(concursoId, previa, { separadas = [], mesmos = 
     const aceitos = [...r.mantidos, ...r.renomeados.filter((x) => confirmados.has(x.assunto.id))];
     const recusados = r.renomeados.filter((x) => !confirmados.has(x.assunto.id));
     // Quem muda de nome continua sincronizado com quem já era o mesmo assunto nos outros concursos.
-    const irmaos = aceitos.map(({ assunto }) => [assunto.id, equivalentes(d, assunto.id).map((x) => x.assunto.id)]);
+    const irmaos = parceiros(d, aceitos.map(({ assunto }) => assunto.id));
 
     // Disciplinas
     const alvo = new Map();
@@ -267,11 +267,14 @@ export function aplicarPosEdital(concursoId, previa, { separadas = [], mesmos = 
       delete a.foraDoEdital;
     }
     const novos = [...r.novos, ...recusados.map((x) => x.novo)];
+    const idsNovos = [];
     for (const n of novos) {
-      d.assuntos.push(novoAssunto(alvo.get(n.disciplina), {
+      const assunto = novoAssunto(alvo.get(n.disciplina), {
         id: idDoConteudo(ocupados, concursoId, norm(n.disciplina), literal(n)),
         nome: n.nome, subassunto: n.subassunto, incidencia: n.incidencia, legislacao: n.legislacao, observacoes: n.observacoes,
-      }, posicao.get(n)));
+      }, posicao.get(n));
+      d.assuntos.push(assunto);
+      idsNovos.push(assunto.id);
     }
 
     // O que saiu do edital
@@ -293,26 +296,17 @@ export function aplicarPosEdital(concursoId, previa, { separadas = [], mesmos = 
     const saiuDoCiclo = tirarDoCiclo(d, new Set(guardadas.map((x) => x.id)));
     removerDisciplinas(d, new Set(vazias));
 
-    manterLigados(d, irmaos);
+    const { herdados, levados } = aposRenomear(d, irmaos, { mesmo: true });
+    herdados.push(...herdarConclusao(d, idsNovos)); // já concluídos em outro concurso
 
     const concurso = d.concursos.find((c) => c.id === concursoId);
     const { infos, nome, ...campos } = camposNovos(concurso, previa);
     Object.assign(concurso, campos, { infos: { ...(concurso.infos || {}), ...infos }, situacao: 'pos' });
     res = {
       mantidos: aceitos.length, novos: novos.length, removidos: removidos.length, ficaram: ficaram.length,
-      disciplinasNovas, disciplinasRemovidas: vazias.length,
+      disciplinasNovas, disciplinasRemovidas: vazias.length, herdados, levados,
       cicloDesatualizado: temCiclo && (disciplinasNovas > 0 || vazias.length > 0 || saiuDoCiclo || voltou || pesoMudou),
     };
   });
   return res;
-}
-
-function manterLigados(d, irmaos) {
-  const novos = [];
-  for (const [id, antes] of irmaos) {
-    if (!antes.length) continue;
-    const agora = new Set(equivalentes(d, id).map((x) => x.assunto.id));
-    for (const outro of antes) if (!agora.has(outro)) novos.push({ id: idVinculo(id, outro), a: id, b: outro, ligado: true, em: Date.now() });
-  }
-  if (novos.length) d.vinculos = [...new Map([...(d.vinculos || []), ...novos].map((v) => [v.id, v])).values()];
 }

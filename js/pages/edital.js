@@ -10,10 +10,10 @@ import { baixarModelo, exportarEdital } from '../importer.js';
 import { ImportModal, PromptIAModal } from '../importModal.js';
 import { IncidenciaModal } from '../incidenciaModal.js';
 import { CruzamentoModal, AvisoCruzamento, OrigemProgresso, podeCruzar } from '../cruzamentoModal.js';
-import { VinculosModal, AvisoVinculos, useAssuntosEmComum, avisarSincronia } from '../vinculosModal.js';
+import { VinculosModal, AvisoVinculos, useAssuntosEmComum, avisarSincronia, avisarHerdados } from '../vinculosModal.js';
 import { PosEditalModal, SituacaoConcurso } from '../posEditalModal.js';
 import { textoAtualizar } from '../situacaoEdital.js';
-import { Badge, Icon, Modal, Field, useForm, toast, Empty, Menu, ProgressBar } from '../ui.js';
+import { Badge, Icon, Modal, Field, useForm, Empty, Menu, ProgressBar } from '../ui.js';
 import { STATUS, STATUS_ORDEM, INCIDENCIA_LABEL, fmtHM, fmtPct, isConcluido, plural, norm } from '../utils.js';
 
 function DisciplinaForm({ concursoId, disc, onClose }) {
@@ -29,12 +29,13 @@ function DisciplinaForm({ concursoId, disc, onClose }) {
     if (!nome) return setErro('Informe o nome da disciplina.');
     const dup = disciplinasDe(concursoId).some((d) => d.id !== disc?.id && norm(d.nome) === norm(nome));
     if (dup) return setErro('Já existe uma disciplina com esse nome.');
+    let r;
     try {
-      salvarDisciplina(concursoId, disc?.id, { ...f, nome });
+      r = salvarDisciplina(concursoId, disc?.id, { ...f, nome });
     } catch (err) {
       return setErro(err.message);
     }
-    toast(disc ? 'Disciplina atualizada.' : 'Disciplina adicionada.');
+    avisarHerdados(r, disc ? 'Disciplina atualizada.' : 'Disciplina adicionada.');
     onClose();
   }
   return html`<${Modal} title=${disc ? 'Editar disciplina' : 'Nova disciplina'} onClose=${onClose}
@@ -77,12 +78,12 @@ function AssuntoForm({ disciplinaId, assunto, onClose }) {
     if (varios) {
       const nomes = lista.split('\n').map((s) => s.replace(/^\s*[-•*\d.)]+\s*/, '').trim()).filter(Boolean);
       if (!nomes.length) return setErro('Escreva pelo menos um assunto.');
-      salvarAssunto(disciplinaId, null, { incidencia: f.incidencia }, nomes);
-      toast(`${plural(nomes.length, 'assunto adicionado', 'assuntos adicionados')}.`);
+      const r = salvarAssunto(disciplinaId, null, { incidencia: f.incidencia }, nomes);
+      avisarHerdados(r, `${plural(nomes.length, 'assunto adicionado', 'assuntos adicionados')}.`);
     } else {
       if (!f.nome.trim()) return setErro('Informe o assunto.');
-      salvarAssunto(disciplinaId, assunto?.id, { ...f, nome: f.nome.trim(), subassunto: f.subassunto.trim() });
-      toast(assunto ? 'Assunto atualizado.' : 'Assunto adicionado.');
+      const r = salvarAssunto(disciplinaId, assunto?.id, { ...f, nome: f.nome.trim(), subassunto: f.subassunto.trim() });
+      avisarHerdados(r, assunto ? 'Assunto atualizado.' : 'Assunto adicionado.');
     }
     onClose();
   }

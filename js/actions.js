@@ -3,7 +3,7 @@
 import { store, update } from './store.js';
 import { uid, tsToISO, STATUS_ORDEM, isConcluido } from './utils.js';
 import { cicloAtual } from './selectors.js';
-import { nivelStatus, daSincronia, idVinculo, propagarConclusao, recolherConclusao, devolverConclusao, limparVinculos } from './cruzamento.js';
+import { nivelStatus, daSincronia, idVinculo, propagarConclusao, recolherConclusao, devolverConclusao, herdarConclusao, parceiros, aposRenomear, semSeparar } from './cruzamento.js';
 
 /* ----------------------------- Concursos ----------------------------- */
 
@@ -28,14 +28,14 @@ export function salvarConcurso(id, patch) {
 export function excluirConcurso(id) {
   update((d) => {
     const discIds = new Set(d.disciplinas.filter((x) => x.concursoId === id).map((x) => x.id));
-    d.concursos = d.concursos.filter((x) => x.id !== id);
+    const ids = new Set(d.assuntos.filter((x) => discIds.has(x.disciplinaId)).map((x) => x.id));
+    semSeparar(d, ids, () => (d.assuntos = d.assuntos.filter((x) => !ids.has(x.id))));
     d.disciplinas = d.disciplinas.filter((x) => x.concursoId !== id);
-    d.assuntos = d.assuntos.filter((x) => !discIds.has(x.disciplinaId));
+    d.concursos = d.concursos.filter((x) => x.id !== id);
     d.ciclos = d.ciclos.filter((x) => x.concursoId !== id);
     d.sessoes = d.sessoes.filter((x) => x.concursoId !== id);
     d.questoes = d.questoes.filter((x) => x.concursoId !== id);
     if (d.sessaoAtiva?.concursoId === id) d.sessaoAtiva = null;
-    limparVinculos(d);
   });
 }
 
@@ -58,14 +58,22 @@ function exigir(lista, id, aviso) {
   return x;
 }
 
+/** @returns {{herdados, levados}} o que mudou por causa dos outros concursos (ver aposRenomear) */
 export function salvarDisciplina(concursoId, id, campos) {
+  let sincronia = SEM_SINCRONIA;
   update((d) => {
-    if (id) Object.assign(exigir(d.disciplinas, id, 'Esta disciplina foi excluída'), campos);
-    else {
+    if (id) {
+      const disc = exigir(d.disciplinas, id, 'Esta disciplina foi excluída');
+      const renomeou = campos.nome !== undefined && campos.nome !== disc.nome;
+      const antes = parceiros(d, renomeou ? d.assuntos.filter((a) => a.disciplinaId === id).map((a) => a.id) : []);
+      Object.assign(disc, campos);
+      sincronia = aposRenomear(d, antes);
+    } else {
       const ordem = Math.max(0, ...d.disciplinas.filter((x) => x.concursoId === concursoId).map((x) => x.ordem + 1));
       d.disciplinas.push(novaDisciplina(concursoId, campos, ordem));
     }
   });
+  return sincronia;
 }
 
 export function excluirDisciplina(id) {
@@ -76,10 +84,10 @@ export function excluirDisciplina(id) {
 
 /** Tira as disciplinas, seus assuntos e o lugar delas no ciclo aberto. Altera `d`. */
 export function removerDisciplinas(d, ids) {
+  const assuntos = new Set(d.assuntos.filter((x) => ids.has(x.disciplinaId)).map((x) => x.id));
+  semSeparar(d, assuntos, () => (d.assuntos = d.assuntos.filter((x) => !assuntos.has(x.id))));
   d.disciplinas = d.disciplinas.filter((x) => !ids.has(x.id));
-  d.assuntos = d.assuntos.filter((x) => !ids.has(x.disciplinaId));
   tirarDoCiclo(d, ids);
-  limparVinculos(d);
 }
 
 /** Tira as disciplinas do ciclo aberto. Altera `d`. @returns se alguma tinha blocos nele */
@@ -111,18 +119,31 @@ export function moverDisciplina(id, delta) {
   });
 }
 
-/** Salva um assunto; com `varios` (array de nomes) cria vários de uma vez. */
+const SEM_SINCRONIA = { herdados: [], levados: [] };
+
+/**
+ * Salva um assunto; com `varios` (array de nomes) cria vários de uma vez. O que já está concluído em outro concurso
+ * entra concluído. @returns {{herdados, levados}} como em salvarDisciplina
+ */
 export function salvarAssunto(disciplinaId, id, campos, varios = null) {
+  let sincronia = SEM_SINCRONIA;
   update((d) => {
     if (id) {
-      Object.assign(exigir(d.assuntos, id, 'Este assunto foi excluído'), campos);
+      const a = exigir(d.assuntos, id, 'Este assunto foi excluído');
+      const renomeou = ['nome', 'subassunto'].some((k) => campos[k] !== undefined && campos[k] !== a[k]);
+      const antes = parceiros(d, renomeou ? [id] : []);
+      Object.assign(a, campos);
+      sincronia = aposRenomear(d, antes);
       return;
     }
     delete exigir(d.disciplinas, disciplinaId, 'Esta disciplina foi excluída').foraDoEdital;
     let ordem = Math.max(0, ...d.assuntos.filter((x) => x.disciplinaId === disciplinaId).map((x) => x.ordem + 1));
     const nomes = varios ?? [campos.nome];
-    for (const nome of nomes) d.assuntos.push(novoAssunto(disciplinaId, { ...campos, nome }, ordem++));
+    const novos = nomes.map((nome) => novoAssunto(disciplinaId, { ...campos, nome }, ordem++));
+    d.assuntos.push(...novos);
+    sincronia = { herdados: herdarConclusao(d, novos.map((a) => a.id)), levados: [] };
   });
+  return sincronia;
 }
 
 export function excluirAssunto(id) {
@@ -131,11 +152,10 @@ export function excluirAssunto(id) {
 
 /** Tira os assuntos e limpa as referências: as horas e questões continuam contando na disciplina. Altera `d`. */
 export function removerAssuntos(d, ids) {
-  d.assuntos = d.assuntos.filter((x) => !ids.has(x.id));
+  semSeparar(d, ids, () => (d.assuntos = d.assuntos.filter((x) => !ids.has(x.id))));
   for (const s of d.sessoes) if (s.assuntoIds?.some((x) => ids.has(x))) s.assuntoIds = s.assuntoIds.filter((x) => !ids.has(x));
   for (const q of d.questoes) if (ids.has(q.assuntoId)) q.assuntoId = null;
   if (ids.has(d.sessaoAtiva?.assuntoId)) d.sessaoAtiva.assuntoId = null;
-  limparVinculos(d);
 }
 
 /**
@@ -156,7 +176,8 @@ export function definirStatus(id, status) {
 
 function mudarStatus(d, a, status) {
   const antes = nivelStatus(a.status);
-  if (a.progressoDe?.auto) delete a.progressoDe; // a pessoa decidiu aqui: deixa de depender do outro concurso
+  // A pessoa decidiu aqui: deixa de depender do outro concurso. O importado que ela desmarcou, se for refeito, é estudo daqui.
+  if (a.progressoDe?.auto || !isConcluido(status)) delete a.progressoDe;
   a.status = status;
   a.concluidoEm = isConcluido(status) ? a.concluidoEm || Date.now() : null;
   if (nivelStatus(status) > antes) return propagarConclusao(d, [a.id]);
@@ -169,17 +190,17 @@ function anotarNaSessao(d, a) {
   const s = d.sessaoAtiva;
   if (!s || d.disciplinas.find((x) => x.id === a.disciplinaId)?.concursoId !== s.concursoId) return;
   s.marcados ??= [];
-  if (!s.marcados.some((m) => m.id === a.id)) s.marcados.push({ id: a.id, antes: a.status });
+  if (!s.marcados.some((m) => m.id === a.id)) s.marcados.push({ id: a.id, antes: a.status, ...(a.progressoDe ? { de: { ...a.progressoDe } } : {}) });
 }
 
 /**
  * Assuntos que avançaram no edital durante a sessão. Quem marcou e voltou atrás fica de fora.
- * @returns {{assunto, antes: string}[]}
+ * @returns {{assunto, antes: string, de?: object}[]} de: o progressoDe que o assunto tinha
  */
 export function marcadosNaSessao(d = store.data) {
-  return (d.sessaoAtiva?.marcados || []).flatMap(({ id, antes }) => {
+  return (d.sessaoAtiva?.marcados || []).flatMap(({ id, antes, de }) => {
     const assunto = d.assuntos.find((a) => a.id === id);
-    return assunto && nivelStatus(assunto.status) > nivelStatus(antes) ? [{ assunto, antes: antes || 'nao_iniciado' }] : [];
+    return assunto && nivelStatus(assunto.status) > nivelStatus(antes) ? [{ assunto, antes: antes || 'nao_iniciado', ...(de ? { de } : {}) }] : [];
   });
 }
 
@@ -217,11 +238,13 @@ export function decidirVinculos(decisoes) {
 
 /**
  * Copia o status de assuntos de outros concursos (ver cruzamento.js). Nunca rebaixa; se o mesmo destino vier
- * mais de uma vez, vale o mais avançado. Horas, sessões e questões não são copiadas.
+ * mais de uma vez, vale o mais avançado. Horas, sessões e questões não são copiadas. O que ficar concluído aqui passa
+ * também para os demais concursos que têm o mesmo assunto (`outros`, como em definirStatus).
  * @param {{assuntoId: string, origemId: string}[]} pares
  */
 export function importarProgresso(pares) {
   const alterados = new Map();
+  let outros = [];
   update((d) => {
     const agora = Date.now();
     const porId = new Map(d.assuntos.map((a) => [a.id, a]));
@@ -239,9 +262,14 @@ export function importarProgresso(pares) {
       };
       alterados.set(a.id, a.status);
     }
+    // Não volta para o concurso de onde veio: lá, o que não está concluído ainda não foi estudado.
+    const concursoDe = new Map(d.disciplinas.map((x) => [x.id, x.concursoId]));
+    outros = propagarConclusao(d, [...alterados.keys()], agora, {
+      herdado: true, vale: (alvo, id) => concursoDe.get(porId.get(alvo).disciplinaId) !== porId.get(id).progressoDe.concursoId,
+    });
   });
   const concluidos = [...alterados.values()].filter(isConcluido).length;
-  return { total: alterados.size, concluidos, andamento: alterados.size - concluidos };
+  return { total: alterados.size, concluidos, andamento: alterados.size - concluidos, outros };
 }
 
 /* ------------------------------- Ciclos ------------------------------- */
@@ -408,7 +436,11 @@ export function finalizarSessao(r) {
     const s = d.sessaoAtiva;
     if (!s) return;
     const agora = Date.now();
-    for (const { assunto, antes } of marcadosNaSessao(d)) if (r.desfazerIds?.includes(assunto.id)) mudarStatus(d, assunto, antes);
+    for (const { assunto, antes, de } of marcadosNaSessao(d)) {
+      if (!r.desfazerIds?.includes(assunto.id)) continue;
+      mudarStatus(d, assunto, antes);
+      if (de) assunto.progressoDe = { ...de }; // se tinha vindo de outro concurso, continua dependendo dele
+    }
     const seg = Math.round(r.segundosAjustados ?? segundosLiquidos(s, agora));
     const pausas = [...s.pausas];
     if (s.pausadoEm) pausas.push({ inicio: s.pausadoEm, fim: agora });

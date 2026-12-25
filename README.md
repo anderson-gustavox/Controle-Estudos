@@ -10,7 +10,7 @@ Aplicação web (responsiva e instalável como PWA) para quem estuda para concur
 - **Edital verticalizado:** disciplinas → assuntos (→ subassunto), com incidência (Alta/Média/Baixa), status, horas e % de acerto. Cadastro manual, por planilha (.xlsx/.csv) com pré-visualização e erros por linha, ou com IA (modelo + prompt pronto). Busca sem diferenciar acentos e maiúsculas.
 - **Pré e pós-edital:** ao criar o concurso, diga se o edital já saiu. No pré, monte tudo com o edital passado; quando sair o novo, envie a planilha dele e o app atualiza sem perder progresso, horas e questões.
 - **Atualizar incidência:** preencha ou mude Alta/Média/Baixa depois, com uma planilha que já vem com os seus assuntos. Só a incidência muda.
-- **Sincronia entre concursos:** concluir um assunto conclui também o mesmo assunto nos outros concursos, com **Desfazer**. Os de nome parecido são confirmados uma vez, em **Assuntos em comum**.
+- **Sincronia entre concursos:** concluir um assunto conclui também o mesmo assunto em todos os outros concursos, com **Desfazer**. Um concurso criado depois já recebe o que você concluiu. Os de nome parecido são confirmados uma vez, em **Assuntos em comum**.
 - **Importar progresso de outro concurso:** cruza as matérias e traz o status dos assuntos que você já estudou em outro edital.
 - **Ciclo de estudos:** pesos visuais por disciplina, blocos intercalados (sem repetir a mesma disciplina em sequência), rosca de progresso e acumulador de ciclos. Dá para seguir a ordem sugerida ou escolher a matéria livremente, sempre respeitando o tempo máximo de cada uma no ciclo.
 - **Temporizador** em anel com pausas (horas líquidas), aviso sonoro/notificação e modo foco. Ao finalizar, você confirma os assuntos estudados e pode lançar questões. O que você marcar no edital com o relógio ligado aparece no fim para confirmar, com a opção de desfazer o que foi marcado sem querer.
@@ -48,19 +48,24 @@ O concurso leva um selo: **Pré-edital** ou **Pós-edital**. Os criados antes de
 
 Na tela Edital, em **Outros concursos → Assuntos em comum** (no celular, em **Mais**), ficam os assuntos que se repetem entre concursos.
 
-- **Mesmo nome** de disciplina e de assunto (sem contar maiúsculas, acentos e numeração): concluir ou revisar em um conclui nos outros, sozinho. Dá para desligar um par. Se o nome se repete no mesmo edital, ou se a numeração ou um símbolo pode mudar o sentido ("1. Disposições gerais" e "5. Disposições gerais", "Rh+" e "Rh-"), o app pergunta em vez de adivinhar.
+- **Mesmo assunto na mesma disciplina** (sem contar maiúsculas, acentos e numeração): concluir ou revisar em um conclui nos outros, sozinho. A disciplina pode estar escrita de outro jeito: "Língua Portuguesa" = "Português", "Noções de Direito Constitucional" = "Direito Constitucional". Já "Direito Penal e Processual Penal" não é o mesmo que "Direito Penal": aí o app pergunta. Dá para desligar um par.
+- **Edital novo já nasce em dia:** ao importar, adicionar ou corrigir o nome de um assunto, o que já está concluído em outro concurso entra concluído, com aviso e **Desfazer**. Conta no progresso, mas não na projeção de ritmo. Só vale para o que acabou de entrar; o que você desfez não volta sozinho.
+- **Nomes que mudam de conteúdo conforme o lugar** ("Lei Orgânica do Município", "Estatuto dos servidores", "Regimento interno", "Atribuições do cargo"): o app pergunta, mesmo com nome igual. Se o nome se repete no mesmo edital, ou se a numeração ou um símbolo pode mudar o sentido ("1. Disposições gerais" e "5. Disposições gerais", "Rh+" e "Rh-"), o app pergunta em vez de adivinhar.
 - **Parecidos** ("Garantias fundamentais" e "Direitos e garantias fundamentais"): só sincronizam depois que você confirma. O app avisa no edital e pergunta uma vez; a resposta pode ser mudada na mesma janela. Ao ligar um par, o lado atrasado alcança o status do outro.
 - Voltar atrás em um assunto desfaz nos outros só o que a sincronia fez. O que você concluiu ou estudou por conta própria em outro concurso não muda. **Desfazer**, no aviso (ou Ctrl+Z), desfaz só nos outros concursos.
 - Só "Concluído" e "Revisado" passam de um para o outro. Horas, sessões e questões não são copiadas.
+- Renomear um assunto ou uma disciplina mantém a ligação enquanto os nomes se parecem. Excluir um concurso não separa os que sobram nem apaga a conclusão deles.
+- Vale também entre aparelhos: o concurso criado em um recebe o que foi concluído no outro, mesmo sem internet na hora.
 - O concurso de exemplo do tour nunca sincroniza.
 
 ### Importar progresso de outro concurso
 
-Serve para trazer o que você estudou **antes** de criar o concurso novo. Na tela Edital, **Outros concursos → Importar progresso de outro concurso** (no celular, em **Mais**) aparece quando há algo estudado em outro concurso.
+O que já estava **concluído** com o mesmo nome vem sozinho. Esta janela serve para o resto: assuntos em andamento, parecidos ou de concursos criados antes desta regra. Na tela Edital, **Outros concursos → Importar progresso de outro concurso** (no celular, em **Mais**) aparece quando há algo estudado em outro concurso.
 
 - Assuntos de mesmo nome, em disciplinas de mesmo nome, vêm marcados. Os parecidos vêm desmarcados, para você conferir.
 - Só o **status** é copiado, e nunca rebaixa o que já está marcado. Horas, sessões e questões ficam no concurso de origem.
 - Marcar um parecido confirma que são o mesmo assunto: dali em diante eles também sincronizam.
+- O que ficar concluído passa também para os demais concursos que têm o mesmo assunto.
 - Os assuntos importados contam no progresso, mas não na projeção de ritmo do novo concurso.
 
 ## Rodar

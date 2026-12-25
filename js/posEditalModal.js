@@ -6,10 +6,10 @@ import { lerArquivo, baixarModelo, CAMPOS_CONCURSO } from './importer.js';
 import { compararEdital, aplicarPosEdital } from './posEdital.js';
 import { getConcurso, getDisciplina, labelAssunto, cicloAtual } from './selectors.js';
 import { PromptIAModal } from './importModal.js';
-import { ListaMarcar } from './vinculosModal.js';
+import { ListaMarcar, avisarHerdados } from './vinculosModal.js';
 import { SeloSituacao, textoAtualizar } from './situacaoEdital.js';
 import { baixarBackup } from './backup.js';
-import { Modal, Icon, Badge, Dropzone, navigate, toast } from './ui.js';
+import { Modal, Icon, Badge, Dropzone, navigate } from './ui.js';
 import { fmtDate, fmtHM, plural } from './utils.js';
 
 const NOME_CAMPO = { ...Object.fromEntries(CAMPOS_CONCURSO.map(([k, rotulo]) => [k, rotulo])), dataProva: 'Data da prova', orgao: 'Órgão', banca: 'Banca', cargo: 'Cargo' };
@@ -105,7 +105,7 @@ export function PosEditalModal({ concursoId, onClose }) {
       res.removidos && plural(res.removidos, 'removido', 'removidos'),
       res.ficaram && `${res.ficaram} fora do edital`,
     ].filter(Boolean).join(', ');
-    toast(`Edital atualizado: ${resumo}.`);
+    avisarHerdados(res, `Edital atualizado: ${resumo}.`);
     if (res.cicloDesatualizado) setFeito(resumo);
     else onClose();
   }

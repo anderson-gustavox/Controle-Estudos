@@ -279,7 +279,8 @@ t('ritmo: atrasado / adiantado', () => {
 });
 t('ritmo: sem nada concluído no início = começando (não "no ritmo")', () => {
   const c2 = A.criarConcurso({ nome: 'Zerado' });
-  aplicarImportacao(c2.id, previa, 'adicionar');
+  const { herdados } = aplicarImportacao(c2.id, previa, 'adicionar');
+  A.desfazerSincronia(herdados.map((x) => x.assuntoId)); // já concluídos no outro concurso de teste
   const hoje = todayISO();
   A.salvarConcurso(c2.id, { dataInicio: hoje, dataMetaZerar: addDaysISO(hoje, 54) });
   eq(S.ritmo(S.getConcurso(c2.id)).status, 'inicio');
