@@ -183,6 +183,7 @@ const TABELAS = {
 const sessaoAtiva = registro({
   concursoId: ref, disciplinaId: ref, assuntoId: ref, blocoId: ref, cicloId: ref, foraDoCiclo: numero, limiteSeg: numero,
   alvoSeg: numero, inicio: numero, pausas: lista(pausas), pausadoEm: numero, avisado: numero, avisadoLimite: numero,
+  marcados: listaOpcional(registro({ antes: opcao })),
 });
 
 /** Completa e limpa dados vindos de fora (backup, nuvem, outra aba, versão antiga). Não altera o argumento. */

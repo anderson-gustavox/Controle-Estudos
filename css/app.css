@@ -715,6 +715,11 @@ textarea { resize: vertical; }
 .lista-planejado { max-height: none; }
 .pergunta-extra { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; flex-wrap: wrap; margin: 0.9rem 0 0.5rem; font-weight: 600; }
 .abas-sim-nao { margin: 0; min-width: 150px; }
+.marcado-sessao { border: 1px solid var(--borda); border-radius: var(--raio-p); padding: 0.7rem; margin-top: 0.5rem; }
+.marcado-sessao p { margin: 0 0 0.5rem; overflow-wrap: anywhere; }
+.marcado-sessao .abas-mini { margin: 0; }
+.marcado-sessao .abas-mini button { padding-inline: 0.4rem; }
+.marcado-sessao .check-mini { margin-top: 0.6rem; }
 
 /* Cancelar sessão */
 .btn-cancelar { color: var(--texto-suave); }

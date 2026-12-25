@@ -360,6 +360,43 @@ t('sessão com tópico pretendido: confirma e pergunta por outros assuntos', () 
   A.finalizarSessao({ assuntoIds: [a1.id, a2.id], concluirIds: [a2.id], marcarBlocoFeito: false, questoes: null, segundosAjustados: 600 });
   ok(S.getAssunto(a1.id).status !== 'nao_iniciado' && S.getAssunto(a2.id).status === 'concluido', 'edital atualizado');
 });
+await ta('marcados com o cronômetro ligado: confirma ao finalizar e desfaz o engano', async () => {
+  const cx = A.criarConcurso({ nome: 'Marcados' });
+  A.salvarDisciplina(cx.id, null, { nome: 'História' });
+  A.salvarDisciplina(cx.id, null, { nome: 'Português' });
+  const [h, p] = S.disciplinasDe(cx.id);
+  A.salvarAssunto(h.id, null, {}, ['Colônia', 'Império', 'República', 'Era Vargas']);
+  A.salvarAssunto(p.id, null, {}, ['Crase', 'Verbos']);
+  const [col, imp, rep] = S.assuntosDe(h.id).map((a) => a.id);
+  const [crase, verbos] = S.assuntosDe(p.id).map((a) => a.id);
+  const st = (id) => S.getAssunto(id).status;
+  A.definirStatus(rep, 'concluido');
+  A.iniciarSessao({ concursoId: cx.id, disciplinaId: h.id, assuntoId: col, duracaoMin: 30 });
+  A.definirStatus(col, 'concluido');
+  A.definirStatus(imp, 'concluido');
+  A.definirStatus(crase, 'concluido');
+  A.definirStatus(verbos, 'concluido');
+  A.definirStatus(verbos, 'nao_iniciado'); // voltou atrás sozinho
+  A.definirStatus(rep, 'andamento'); // desmarcou e marcou de novo: não é novidade
+  A.definirStatus(rep, 'concluido');
+  eq(A.marcadosNaSessao().map((m) => m.assunto.id), [col, imp, crase]);
+  ui.finalizar = true;
+  render(null, palco);
+  render(html`<${SessaoOverlay} />`, palco);
+  const cartoes = [...palco.querySelectorAll('.marcado-sessao')];
+  eq(cartoes.map((x) => x.querySelector('.ativo').textContent), ['Estudei agora', 'Estudei agora', 'Manter marcado']);
+  ok(!palco.textContent.includes('Tópico que você pretendia'), 'pretendido já marcado não repete');
+  const tocar = (el, texto) => [...el.querySelectorAll('button')].find((b) => b.textContent.trim() === texto).click();
+  tocar(cartoes[1], 'Só marquei');
+  tocar(cartoes[2], 'Foi sem querer');
+  await new Promise((f) => setTimeout(f, 50));
+  tocar(palco.querySelector('.modal-rodape'), 'Salvar');
+  render(null, palco);
+  eq(store.data.sessoes.at(-1).assuntoIds, [col], 'só o confirmado recebe o tempo');
+  eq([col, imp, rep, crase, verbos].map(st), ['concluido', 'concluido', 'concluido', 'nao_iniciado', 'nao_iniciado']);
+  eq(store.data.sessaoAtiva, null);
+  A.excluirConcurso(cx.id);
+});
 t('render: wizard do ciclo (novo concurso sem ciclo)', () => {
   const c2 = A.criarConcurso({ nome: 'Outro' });
   aplicarImportacao(c2.id, previa, 'adicionar');

@@ -4,7 +4,7 @@ import { html, useState, useEffect, useRef } from '../vendor/preact-htm.js';
 import { store, ui, setUi } from './store.js';
 import {
   iniciarSessao, pausarSessao, retomarSessao, adicionarTempo, finalizarSessao, descartarSessao,
-  segundosLiquidos, marcarAvisado, erroQuestoes,
+  segundosLiquidos, marcarAvisado, erroQuestoes, marcadosNaSessao,
 } from './actions.js';
 import {
   cicloAtual, proximoBloco, proximoAssunto, disciplinasDe, assuntosDe, getDisciplina, getAssunto,
@@ -421,6 +421,23 @@ export function SessaoOverlay() {
 
 /* ------------------------------ Finalizar ------------------------------ */
 
+/** Um assunto marcado no edital com o relógio ligado: foi estudo desta sessão, só uma atualização ou um engano? */
+function MarcadoNaSessao({ assunto, daMateria, resposta, onResponder, concluido, onConcluir }) {
+  const opcoes = daMateria
+    ? [['estudei', 'Estudei agora'], ['manter', 'Só marquei'], ['desfazer', 'Foi sem querer']]
+    : [['manter', 'Manter marcado'], ['desfazer', 'Foi sem querer']];
+  return html`<div class="marcado-sessao">
+    <p>${!daMateria && html`<span class="texto-suave">${nomeDisciplina(assunto.disciplinaId)}:</span> `}<b>${labelAssunto(assunto)}</b> <small class="texto-suave">· ${STATUS[assunto.status]}</small></p>
+    <div class="abas-mini" role="group" aria-label=${labelAssunto(assunto)}>
+      ${opcoes.map(([v, rotulo]) => html`<button type="button" key=${v} class=${resposta === v ? 'ativo' : ''} aria-pressed=${resposta === v} onClick=${() => onResponder(v)}>${rotulo}</button>`)}
+    </div>
+    ${resposta === 'estudei' && !isConcluido(assunto.status) && html`<label class="check check-mini">
+      <input type="checkbox" checked=${concluido} onChange=${onConcluir} />
+      <span>Concluí a teoria</span>
+    </label>`}
+  </div>`;
+}
+
 function FinalizarModal({ sessao, bloco, onClose }) {
   const seg = Math.round(segundosLiquidos(sessao));
   const assuntos = assuntosDe(sessao.disciplinaId);
@@ -432,8 +449,19 @@ function FinalizarModal({ sessao, bloco, onClose }) {
   const [q, setQ] = useState({ feitas: '', acertos: '', fonte: conc?.banca || '' });
   const [erro, setErro] = useState('');
 
-  const planejado = sessao.assuntoId && assuntos.find((a) => a.id === sessao.assuntoId);
-  const demais = planejado ? assuntos.filter((a) => a.id !== planejado.id) : assuntos;
+  // O que já foi marcado no edital com o relógio ligado é confirmado à parte. De outra matéria não recebe o tempo
+  // desta sessão: só fica marcado ou é desfeito.
+  const marcados = marcadosNaSessao();
+  const idsMarcados = new Set(marcados.map((m) => m.assunto.id));
+  const daMateria = (a) => a.disciplinaId === sessao.disciplinaId;
+  const [respostas, setRespostas] = useState({});
+  const respostaDe = (a) => respostas[a.id] ?? (daMateria(a) ? 'estudei' : 'manter');
+  const marcadosCom = (r) => marcados.filter((m) => respostaDe(m.assunto) === r).map((m) => m.assunto.id);
+  const estudados = [...sel.filter((id) => !idsMarcados.has(id)), ...marcadosCom('estudei')];
+
+  const planejado = !idsMarcados.has(sessao.assuntoId) && assuntos.find((a) => a.id === sessao.assuntoId);
+  const demais = assuntos.filter((a) => a.id !== planejado?.id && !idsMarcados.has(a.id));
+  const jaTemAssunto = !!planejado || marcados.some((m) => daMateria(m.assunto));
   const [outros, setOutros] = useState(false);
 
   const toggle = (lista, set, id) => set(lista.includes(id) ? lista.filter((x) => x !== id) : [...lista, id]);
@@ -447,7 +475,7 @@ function FinalizarModal({ sessao, bloco, onClose }) {
     setOutros(v);
     if (!v) {
       // "Não": desmarca os extras, mantém só o planejado
-      const manter = (l) => l.filter((x) => x === planejado?.id);
+      const manter = (l) => l.filter((x) => x === planejado?.id || idsMarcados.has(x));
       setSel(manter(sel));
       setConcluir(manter(concluir));
     }
@@ -465,7 +493,7 @@ function FinalizarModal({ sessao, bloco, onClose }) {
     // Usa o tempo exato do relógio se não foi editado
     const segundosAjustados = min === Math.round(seg / 60) ? seg : min * 60;
     const sincronizados = finalizarSessao({
-      assuntoIds: sel, concluirIds: concluir, marcarBlocoFeito: blocoFeito,
+      assuntoIds: estudados, concluirIds: concluir.filter((id) => estudados.includes(id)), desfazerIds: marcadosCom('desfazer'), marcarBlocoFeito: blocoFeito,
       questoes: feitas > 0 ? { feitas, acertos, fonte: q.fonte } : null, segundosAjustados,
     });
     setUi({ finalizar: false, sessaoMinimizada: false });
@@ -495,27 +523,35 @@ function FinalizarModal({ sessao, bloco, onClose }) {
       </label>`}
     </div>
 
+    ${marcados.length > 0 && html`<div class="marcados-sessao">
+      <h3 class="subtitulo">Você marcou no edital durante esta sessão</h3>
+      <p class="texto-suave pequeno">Confirme cada um. “Foi sem querer” devolve o assunto ao que era antes.</p>
+      ${marcados.map(({ assunto: a }) => html`<${MarcadoNaSessao} key=${a.id} assunto=${a} daMateria=${daMateria(a)}
+        resposta=${respostaDe(a)} onResponder=${(v) => setRespostas((r) => ({ ...r, [a.id]: v }))}
+        concluido=${concluir.includes(a.id)} onConcluir=${() => toggle(concluir, setConcluir, a.id)} />`)}
+    </div>`}
+
     ${assuntos.length === 0
       ? html`<h3 class="subtitulo">O que você estudou?</h3>
         <p class="texto-suave">Esta disciplina ainda não tem assuntos cadastrados.</p>`
-      : planejado
-        ? html`<h3 class="subtitulo">Tópico que você pretendia estudar</h3>
+      : jaTemAssunto
+        ? html`${planejado && html`<h3 class="subtitulo">Tópico que você pretendia estudar</h3>
           <div class="lista-check lista-planejado">
             <${LinhaAssunto} a=${planejado} marcado=${sel.includes(planejado.id)} rotulo=${html`Estudei <b>${labelAssunto(planejado)}</b>`}
               onMarcar=${() => marcar(planejado.id)} concluido=${concluir.includes(planejado.id)} onConcluir=${() => toggle(concluir, setConcluir, planejado.id)} />
-          </div>
-          <div class="pergunta-extra">
-            <span>Você estudou mais algum assunto além desse?</span>
+          </div>`}
+          ${demais.length > 0 && html`<div class="pergunta-extra">
+            <span>Você estudou mais algum assunto além ${marcados.length + (planejado ? 1 : 0) > 1 ? 'desses' : 'desse'}?</span>
             <div class="abas-mini abas-sim-nao">
               <button type="button" class=${!outros ? 'ativo' : ''} onClick=${() => definirOutros(false)}>Não</button>
               <button type="button" class=${outros ? 'ativo' : ''} onClick=${() => definirOutros(true)}>Sim</button>
             </div>
-          </div>
+          </div>`}
           ${outros && html`<p class="texto-suave pequeno">Marque os assuntos do edital que você também estudou — eles já são atualizados no edital.</p>
             <${ChecklistAssuntos} assuntos=${demais} sel=${sel} setSel=${setSel} concluir=${concluir} setConcluir=${setConcluir} />`}`
         : html`<h3 class="subtitulo">Quais assuntos você estudou?</h3>
           <p class="texto-suave pequeno">Marque os assuntos do edital — eles já são atualizados no edital (em andamento ou concluídos).</p>
-          <${ChecklistAssuntos} assuntos=${assuntos} sel=${sel} setSel=${setSel} concluir=${concluir} setConcluir=${setConcluir} />`}
+          <${ChecklistAssuntos} assuntos=${demais} sel=${sel} setSel=${setSel} concluir=${concluir} setConcluir=${setConcluir} />`}
 
     <h3 class="subtitulo">Questões (opcional)</h3>
     <div class="grade-form grade-3">
@@ -527,7 +563,7 @@ function FinalizarModal({ sessao, bloco, onClose }) {
       Só <b>${fmtHM(sessao.limiteSeg)}</b> entram no ciclo (limite de ${nomeDisciplina(sessao.disciplinaId)}). O restante conta apenas nas estatísticas.
     </p>`}
     ${sessao.foraDoCiclo && html`<p class="texto-suave pequeno">Sessão fora do ciclo: conta nas estatísticas, não no ciclo.</p>`}
-    ${Number(q.feitas) > 0 && sel.length > 1 && html`<p class="texto-suave pequeno">Com mais de um assunto marcado, as questões ficam registradas só na disciplina.</p>`}
+    ${Number(q.feitas) > 0 && estudados.length > 1 && html`<p class="texto-suave pequeno">Com mais de um assunto marcado, as questões ficam registradas só na disciplina.</p>`}
     ${erro && html`<p class="erro-msg">${erro}</p>`}
   <//>`;
 }
