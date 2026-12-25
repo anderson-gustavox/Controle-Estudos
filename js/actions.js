@@ -148,14 +148,39 @@ export function definirStatus(id, status) {
   update((d) => {
     const a = d.assuntos.find((x) => x.id === id);
     if (!a) return;
-    const antes = nivelStatus(a.status);
-    if (a.progressoDe?.auto) delete a.progressoDe; // a pessoa decidiu aqui: deixa de depender do outro concurso
-    a.status = status;
-    a.concluidoEm = isConcluido(status) ? a.concluidoEm || Date.now() : null;
-    if (nivelStatus(status) > antes) sincronizados = propagarConclusao(d, [id]);
-    else if (nivelStatus(status) < antes) recolherConclusao(d, id);
+    anotarNaSessao(d, a);
+    sincronizados = mudarStatus(d, a, status);
   });
   return sincronizados;
+}
+
+function mudarStatus(d, a, status) {
+  const antes = nivelStatus(a.status);
+  if (a.progressoDe?.auto) delete a.progressoDe; // a pessoa decidiu aqui: deixa de depender do outro concurso
+  a.status = status;
+  a.concluidoEm = isConcluido(status) ? a.concluidoEm || Date.now() : null;
+  if (nivelStatus(status) > antes) return propagarConclusao(d, [a.id]);
+  if (nivelStatus(status) < antes) recolherConclusao(d, a.id);
+  return [];
+}
+
+/** Com o cronômetro ligado, guarda como o assunto estava antes da primeira mudança, para confirmar ao finalizar. */
+function anotarNaSessao(d, a) {
+  const s = d.sessaoAtiva;
+  if (!s || d.disciplinas.find((x) => x.id === a.disciplinaId)?.concursoId !== s.concursoId) return;
+  s.marcados ??= [];
+  if (!s.marcados.some((m) => m.id === a.id)) s.marcados.push({ id: a.id, antes: a.status });
+}
+
+/**
+ * Assuntos que avançaram no edital durante a sessão. Quem marcou e voltou atrás fica de fora.
+ * @returns {{assunto, antes: string}[]}
+ */
+export function marcadosNaSessao(d = store.data) {
+  return (d.sessaoAtiva?.marcados || []).flatMap(({ id, antes }) => {
+    const assunto = d.assuntos.find((a) => a.id === id);
+    return assunto && nivelStatus(assunto.status) > nivelStatus(antes) ? [{ assunto, antes: antes || 'nao_iniciado' }] : [];
+  });
 }
 
 /** Estudar o assunto neste concurso torna próprio o que a sincronia tinha concluído. */
@@ -369,7 +394,8 @@ export function descartarSessao() {
 
 /**
  * Finaliza a sessão ativa.
- * @param {object} r { assuntoIds, concluirIds, marcarBlocoFeito, questoes: {feitas, acertos, fonte} | null, segundosAjustados? }
+ * @param {object} r { assuntoIds, concluirIds, desfazerIds?, marcarBlocoFeito, questoes: {feitas, acertos, fonte} | null, segundosAjustados? }
+ *   desfazerIds: marcados sem querer durante a sessão; voltam ao status de antes
  * @returns o que foi concluído também nos outros concursos (como em definirStatus)
  */
 export function finalizarSessao(r) {
@@ -382,6 +408,7 @@ export function finalizarSessao(r) {
     const s = d.sessaoAtiva;
     if (!s) return;
     const agora = Date.now();
+    for (const { assunto, antes } of marcadosNaSessao(d)) if (r.desfazerIds?.includes(assunto.id)) mudarStatus(d, assunto, antes);
     const seg = Math.round(r.segundosAjustados ?? segundosLiquidos(s, agora));
     const pausas = [...s.pausas];
     if (s.pausadoEm) pausas.push({ inicio: s.pausadoEm, fim: agora });

@@ -52,6 +52,7 @@ const completo = () => ({
   sessaoAtiva: {
     id: 's2', concursoId: 'c1', disciplinaId: 'd1', assuntoId: 'a1', blocoId: 'b1', cicloId: 'k1', foraDoCiclo: false, limiteSeg: 2400, alvoSeg: 2400,
     inicio: 1790001000000, pausas: [{ inicio: 1790001100000, fim: 1790001200000 }], pausadoEm: null, avisado: false, avisadoLimite: false,
+    marcados: [{ id: 'a1', antes: 'nao_iniciado' }],
   },
 });
 
