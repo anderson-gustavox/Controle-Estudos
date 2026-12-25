@@ -7,8 +7,11 @@ import * as A from '../js/actions.js';
 import * as S from '../js/selectors.js';
 import { normalizarNome, compararDisciplinas, compararAssuntos, buscarCorrespondencias, concursosComProgresso, assuntosEmComum, equivalentes, MARCA_EXEMPLO } from '../js/cruzamento.js';
 
-/** edital: { Disciplina: ['Assunto' | ['Assunto', 'Subassunto', 'status', concluidoEm]] } */
-function criar(nome, edital) {
+/**
+ * edital: { Disciplina: ['Assunto' | ['Assunto', 'Subassunto', 'status', concluidoEm]] }
+ * Sem `herda`, cada assunto fica com o status pedido, como nos dados de antes de o edital novo receber o que já foi concluído.
+ */
+function criar(nome, edital, { herda = false } = {}) {
   const c = A.criarConcurso({ nome });
   const ids = {};
   for (const [disc, assuntos] of Object.entries(edital)) {
@@ -17,11 +20,17 @@ function criar(nome, edital) {
     for (const x of assuntos) {
       const [n, sub = '', status = 'nao_iniciado', concluidoEm = null] = [].concat(x);
       A.salvarAssunto(d.id, null, { nome: n, subassunto: sub, status, concluidoEm });
-      ids[sub ? `${n}/${sub}` : n] = S.assuntosDe(d.id).at(-1).id;
+      const a = S.assuntosDe(d.id).at(-1);
+      if (!herda) {
+        Object.assign(a, { status, concluidoEm });
+        delete a.progressoDe;
+      }
+      ids[sub ? `${n}/${sub}` : n] = a.id;
     }
   }
   return { id: c.id, ids };
 }
+const criarHerdando = (nome, edital) => criar(nome, edital, { herda: true });
 const nomes = (grupos) => grupos.flatMap((g) => g.itens.map((i) => S.labelAssunto(i.assunto)));
 const pares = (grupos) => grupos.flatMap((g) => g.itens.map((i) => ({ assuntoId: i.assunto.id, origemId: i.origem.assunto.id })));
 
@@ -80,7 +89,7 @@ export function testesCruzamento(t, eq, ok) {
     });
     const gcm = criar('GCM', {
       'Língua Portuguesa': ['1. CRASE', 'Pontuação'],
-      'Noções de Direito Constitucional': ['Direitos sociais'],
+      'Direito Constitucional e Administrativo': ['Direitos sociais'],
       'Informática': ['Conceitos básicos'],
     });
     const r = buscarCorrespondencias(store.data, gcm.id);
@@ -107,7 +116,7 @@ export function testesCruzamento(t, eq, ok) {
     A.registrarQuestoes({ concursoId: a.id, disciplinaId: disc, assuntoId: a.ids.Crase, data: '2026-01-10', feitas: 10, acertos: 8 });
     const b = criar('GCM', { Port: ['Crase', 'Pontuação'] });
     const res = A.importarProgresso(pares(buscarCorrespondencias(store.data, b.id).iguais));
-    eq(res, { total: 2, concluidos: 1, andamento: 1 });
+    eq(res, { total: 2, concluidos: 1, andamento: 1, outros: [] });
     const x = S.getAssunto(b.ids.Crase);
     eq([x.status, x.concluidoEm], ['concluido', 1000]);
     eq([x.progressoDe.concursoId, x.progressoDe.concursoNome, x.progressoDe.assuntoId], [a.id, 'PMPE', a.ids.Crase]);
@@ -300,6 +309,194 @@ export function testesCruzamento(t, eq, ok) {
     A.definirStatus(a.ids.Crase, 'nao_iniciado');
     eq([st(a.ids.Crase), equivalentes(store.data, a.ids.Crase), concursosComProgresso(store.data, a.id), assuntosEmComum(store.data, a.id).iguais], ['nao_iniciado', [], [], []]);
   });
+  const DG = 'Direitos e garantias fundamentais';
+  caso('sincronia: a mesma matéria com outro nome sincroniza; matéria que só contém a outra pergunta', () => {
+    for (const [x, y, junto] of [
+      ['Direito Constitucional', 'Noções de Direito Constitucional', true], ['Língua Portuguesa', 'Português', true],
+      ['Informática', 'Noções de Informática', true], ['Processo Penal', 'Direito Processual Penal', true],
+      ['Matemática e Raciocínio Lógico', 'Raciocínio Lógico e Matemática', true],
+      ['Direito Penal', 'Direito Penal e Processual Penal', false], ['Direito Processual Penal', 'Direito Penal e Processual Penal', false],
+      ['Direito Penal', 'Direito Processual Penal', false], ['Direito Penal', 'Direito Penal Militar', false],
+      ['Língua Portuguesa', 'Língua Inglesa', false], ['Direito', 'Direitos Humanos', false], ['Legislação', 'Direito e Legislação', false],
+      ['Raciocínio Lógico', 'Raciocínio Crítico', false], ['Direito Administrativo', 'Conhecimentos Administrativos', false],
+      ['Língua Portuguesa (Nível Médio)', 'Português', true], ['História (Brasil)', 'História (Pernambuco)', false],
+      ['Direito Constitucional e Administrativo', 'Direito Administrativo e Constitucional', true],
+      ['História do Brasil', 'História de Pernambuco', false], ['Conhecimentos Gerais', 'Conhecimentos Básicos', false],
+    ]) {
+      store.data = emptyData();
+      const a = criar('A', { [x]: [DG] });
+      const b = criar('B', { [y]: [DG] });
+      A.definirStatus(a.ids[DG], 'concluido');
+      eq(isConcluido(st(b.ids[DG])), junto, `${x} x ${y}`);
+      eq(assuntosEmComum(store.data, a.id).iguais.length, junto ? 1 : 0, `${x} x ${y} na janela`);
+    }
+  });
+  caso('sincronia: duas disciplinas equivalentes no mesmo edital não se confundem', () => {
+    const edital = { 'Direito Penal': ['Crimes'], 'Noções de Direito Penal': ['Crimes '] };
+    const a = criar('A', edital);
+    const b = criar('B', edital);
+    A.definirStatus(a.ids.Crimes, 'concluido');
+    eq([st(b.ids.Crimes), st(b.ids['Crimes '])], ['concluido', 'nao_iniciado']);
+  });
+  caso('sincronia: nome repetido em um edital não atrapalha os outros dois', () => {
+    const a = criar('A', { Port: ['Crase'] });
+    const b = criar('B', { Port: ['Crase'] });
+    const c = criar('C', { Port: ['Crase'] });
+    A.salvarAssunto(S.disciplinasDe(c.id)[0].id, null, {}, ['Crase']);
+    A.definirStatus(a.ids.Crase, 'concluido');
+    eq([st(b.ids.Crase), st(c.ids.Crase)], ['concluido', 'nao_iniciado']);
+  });
+  caso('herança: concurso criado depois já recebe o que foi concluído', () => {
+    const a = criar('PMPE', { 'Direito Constitucional': [DG, 'Segurança pública', 'Nacionalidade'] });
+    A.definirStatus(a.ids[DG], 'revisado');
+    A.definirStatus(a.ids['Segurança pública'], 'andamento');
+    S.getAssunto(a.ids[DG]).concluidoEm = 1000;
+    const b = criarHerdando('GCM', { 'Noções de Direito Constitucional': [DG, 'Segurança pública', 'Garantias fundamentais'] });
+    const x = S.getAssunto(b.ids[DG]);
+    eq([x.status, x.concluidoEm, x.progressoDe.concursoNome, x.progressoDe.auto, x.progressoDe.herdado], ['revisado', 1000, 'PMPE', true, true]);
+    eq([st(b.ids['Segurança pública']), st(b.ids['Garantias fundamentais'])], ['nao_iniciado', 'nao_iniciado'], 'andamento e parecido não vêm sozinhos');
+    eq(migrate(store.data), store.data, 'sobrevive à validação');
+    A.salvarConcurso(b.id, { dataInicio: addDaysISO(todayISO(), -10), dataMetaZerar: addDaysISO(todayISO(), 30) });
+    eq(S.ritmo(S.getConcurso(b.id)).projecao, null, 'não conta como ritmo de estudo');
+    // O terceiro recebe pelo segundo, mas depende de quem a pessoa concluiu
+    const c = criarHerdando('PRF', { 'Direito Constitucional': [DG] });
+    eq([st(c.ids[DG]), S.getAssunto(c.ids[DG]).progressoDe.assuntoId], ['revisado', a.ids[DG]]);
+    A.definirStatus(a.ids[DG], 'nao_iniciado');
+    eq([st(b.ids[DG]), st(c.ids[DG])], ['nao_iniciado', 'nao_iniciado'], 'desmarcar na origem desfaz');
+  });
+  caso('herança: Desfazer vale, e editar outra coisa não traz de volta', () => {
+    const a = criar('A', { Port: [['Crase', '', 'concluido', 1]] });
+    const b = criar('B', { Port: [] });
+    const disc = S.disciplinasDe(b.id)[0].id;
+    const r = A.salvarAssunto(disc, null, { nome: '1. Crase' });
+    eq([r.herdados.length, r.herdados[0].concursoNome], [1, 'A']);
+    const id = r.herdados[0].assuntoId;
+    eq([A.desfazerSincronia([id]), st(id), st(a.ids.Crase)], [1, 'nao_iniciado', 'concluido']);
+    eq(A.salvarAssunto(disc, id, { nome: '2. Crase', observacoes: 'x' }), { herdados: [], levados: [] });
+    eq(A.salvarDisciplina(b.id, disc, { nome: 'PORT' }), { herdados: [], levados: [] });
+    eq(st(id), 'nao_iniciado');
+  });
+  caso('herança: o exemplo do tour não dá nem recebe', () => {
+    const x = criar('Exemplo', { Port: ['Crase'] });
+    A.salvarConcurso(x.id, { infos: { observacoes: MARCA_EXEMPLO } });
+    A.definirStatus(x.ids.Crase, 'concluido');
+    eq(st(criarHerdando('A', { Port: ['Crase'] }).ids.Crase), 'nao_iniciado');
+  });
+  caso('mudar o nome: corrigir põe em dia, variação continua ligada, outro assunto se separa', () => {
+    const a = criar('A', { Port: [['Crase', '', 'concluido', 1], 'Regência verbal', 'Pontuação'] });
+    const b = criar('B', { Port: ['Craze', 'Regência verbal', 'Pontuação'] });
+    const disc = S.disciplinasDe(b.id)[0].id;
+    eq(A.salvarAssunto(disc, b.ids.Craze, { nome: 'Crase' }).herdados.length, 1);
+    A.salvarAssunto(disc, b.ids['Regência verbal'], { nome: 'Emprego da regência verbal e casos' });
+    A.salvarAssunto(disc, b.ids['Pontuação'], { nome: 'Ortografia' });
+    A.definirStatus(a.ids['Regência verbal'], 'concluido');
+    A.definirStatus(a.ids['Pontuação'], 'concluido');
+    eq(['Craze', 'Regência verbal', 'Pontuação'].map((n) => st(b.ids[n])), ['concluido', 'concluido', 'nao_iniciado']);
+    const c = criar('C', { Redação: ['Crase'] });
+    eq(A.salvarDisciplina(c.id, S.disciplinasDe(c.id)[0].id, { nome: 'Port' }).herdados.length, 1, 'nome da disciplina');
+    const d = criar('D', { Redação: [['Interpretação', '', 'concluido', 1]] });
+    const e = criar('E', { Port: ['Interpretação'] });
+    A.salvarDisciplina(d.id, S.disciplinasDe(d.id)[0].id, { nome: 'Port' });
+    eq(st(e.ids['Interpretação']), 'concluido', 'o corrigido já estava concluído: passa para os outros');
+  });
+  caso('ligar ou importar em um concurso chega ao terceiro', () => {
+    const a = criar('A', { Port: [['Garantias fundamentais', '', 'concluido', 1]] });
+    const b = criar('B', { Port: [DG] });
+    const c = criar('C', { Port: [DG] });
+    A.decidirVinculos([{ a: a.ids['Garantias fundamentais'], b: b.ids[DG], ligado: true }]);
+    const r = A.importarProgresso([{ assuntoId: b.ids[DG], origemId: a.ids['Garantias fundamentais'] }]);
+    eq([r.total, r.outros.map((x) => x.concursoNome), st(c.ids[DG])], [1, ['C'], 'concluido']);
+  });
+  caso('sincronia: nomes que mudam de conteúdo conforme o lugar perguntam; jeitos de citar a lei, não', () => {
+    for (const [x, y, junto] of [
+      ['Lei Orgânica do Município', 'Lei orgânica do município', false], ['Estatuto dos servidores públicos', 'Estatuto dos Servidores Públicos', false],
+      ['Atribuições do cargo', 'Atribuições do cargo', false], ['Lei Orgânica do Recife', 'Lei Orgânica do Recife', true],
+      ['Estatuto do Desarmamento', 'Estatuto do Desarmamento', true], ['Direitos sociais (art. 6º)', 'Direitos sociais (artigo 6)', true],
+      ['Poderes na CF/1988', 'Poderes na CF/88', true], ['Direitos sociais (art. 6º)', 'Direitos sociais (art. 7º)', false],
+    ]) {
+      store.data = emptyData();
+      const a = criar('A', { Leg: [x] });
+      const b = criar('B', { Leg: [y] });
+      A.definirStatus(a.ids[x], 'concluido');
+      eq(isConcluido(st(b.ids[y])), junto, `${x} x ${y}`);
+    }
+    for (const [x, y] of [['I - Guerra Mundial', 'II - Guerra Mundial'], ['10 Windows', '11 Windows'], ['1. Disposições gerais', '5. Disposições gerais']]) {
+      const a = criar('A', { Info: [['Tema', x]] });
+      const b = criar('B', { Info: [['Tema', y]] });
+      A.definirStatus(a.ids[`Tema/${x}`], 'concluido');
+      eq(st(b.ids[`Tema/${y}`]), 'nao_iniciado', `subassunto ${x} x ${y}`);
+      A.excluirConcurso(a.id);
+      A.excluirConcurso(b.id);
+    }
+  });
+  caso('importado, desmarcado e concluído de novo conta como estudo deste concurso', () => {
+    const a = criar('A', { Port: [['Crase', '', 'concluido', 1]] });
+    const b = criar('B', { Port: ['Crase'] });
+    A.importarProgresso([{ assuntoId: b.ids.Crase, origemId: a.ids.Crase }]);
+    A.definirStatus(b.ids.Crase, 'nao_iniciado');
+    A.definirStatus(b.ids.Crase, 'concluido');
+    eq(S.getAssunto(b.ids.Crase).progressoDe, undefined);
+  });
+  caso('importar não volta para o concurso de origem', () => {
+    const a = criar('A', { Port: [['Concordância verbal', '', 'concluido', 1], 'Concordância nominal'] });
+    const b = criar('B', { Port: ['Concordância verbal e nominal'] });
+    const alvo = b.ids['Concordância verbal e nominal'];
+    A.decidirVinculos(Object.values(a.ids).map((id) => ({ a: id, b: alvo, ligado: true })));
+    A.importarProgresso([{ assuntoId: alvo, origemId: a.ids['Concordância verbal'] }]);
+    eq([st(alvo), st(a.ids['Concordância nominal'])], ['concluido', 'nao_iniciado']);
+  });
+  caso('excluir concurso: os que sobram continuam ligados e dá para voltar atrás', () => {
+    const a = criar('A', { Port: ['Crase', 'Garantias fundamentais'] });
+    const b = criar('B', { Port: ['Crase', DG] });
+    const c = criar('C', { Port: ['Crase', DG] });
+    const d = criar('D', { Port: ['Garantias fundamentais'] });
+    A.decidirVinculos([{ a: a.ids['Garantias fundamentais'], b: b.ids[DG], ligado: true }]);
+    A.definirStatus(a.ids.Crase, 'concluido');
+    A.excluirConcurso(a.id);
+    eq([st(b.ids.Crase), st(c.ids.Crase)], ['concluido', 'concluido']);
+    A.definirStatus(b.ids.Crase, 'nao_iniciado');
+    eq(st(c.ids.Crase), 'nao_iniciado', 'quem concluiu não existe mais');
+    A.definirStatus(d.ids['Garantias fundamentais'], 'concluido');
+    eq([st(b.ids[DG]), st(c.ids[DG])], ['concluido', 'concluido'], 'ligados por meio do excluído');
+  });
+  caso('sessão: desfazer o que foi marcado devolve também a origem', () => {
+    const a = criar('A', { Port: ['Crase'] });
+    const b = criar('B', { Port: ['Crase'] });
+    A.definirStatus(b.ids.Crase, 'concluido');
+    A.iniciarSessao({ concursoId: a.id, disciplinaId: S.disciplinasDe(a.id)[0].id, duracaoMin: 30 });
+    A.definirStatus(a.ids.Crase, 'revisado');
+    eq(migrate(store.data), store.data, 'sobrevive à validação');
+    A.finalizarSessao({ assuntoIds: [], concluirIds: [], desfazerIds: [a.ids.Crase] });
+    A.definirStatus(b.ids.Crase, 'nao_iniciado');
+    eq(st(a.ids.Crase), 'nao_iniciado');
+  });
+  caso('sincronia: desmarcar em um nunca sobe o status em outro', () => {
+    const [a, b, c] = ['A', 'B', 'C'].map((n) => criar(n, { Port: ['Crase'] }));
+    A.definirStatus(a.ids.Crase, 'concluido');
+    const r = A.definirStatus(c.ids.Crase, 'revisado');
+    A.desfazerSincronia(r.map((x) => x.assuntoId));
+    eq([a, b, c].map((x) => st(x.ids.Crase)), ['concluido', 'concluido', 'revisado']);
+    A.salvarAssunto(S.disciplinasDe(b.id)[0].id, null, {}, ['Sintaxe']);
+    A.definirStatus(a.ids.Crase, 'nao_iniciado');
+    eq([a, b, c].map((x) => st(x.ids.Crase)), ['nao_iniciado', 'concluido', 'revisado']);
+  });
+  caso('dois aparelhos: concurso criado em um recebe o que foi concluído no outro', () => {
+    const a = criar('PMPE', { Port: ['Crase', 'Pontuação', 'Regência'] });
+    const base = structuredClone(store.data);
+    A.definirStatus(a.ids.Crase, 'concluido');
+    const um = structuredClone(store.data);
+    store.data = structuredClone(base);
+    A.definirStatus(a.ids['Pontuação'], 'concluido');
+    const b = criarHerdando('GCM', { Port: ['Crase', 'Pontuação', 'Regência'] });
+    A.desfazerSincronia([b.ids['Pontuação']]);
+    const dois = structuredClone(store.data);
+    for (const [x, y] of [[um, dois], [dois, um]]) {
+      const m = mesclarDados(base, x, y);
+      const de = (n) => m.assuntos.find((z) => z.id === b.ids[n]).status;
+      eq([de('Crase'), de('Pontuação'), de('Regência')], ['concluido', 'nao_iniciado', 'nao_iniciado'], 'o que foi desfeito continua desfeito');
+      eq(mesclarDados(m, m, m), m, 'estável');
+    }
+  });
   caso('sincronia: conta no ritmo; o importado continua fora', () => {
     const a = criar('A', { Port: ['Crase', 'Pontuação', 'Sintaxe'] });
     const b = criar('B', { Port: ['Crase', 'Pontuação', 'Sintaxe'] });
@@ -313,6 +510,7 @@ export function testesCruzamento(t, eq, ok) {
     eq(projecao(), null);
     A.definirStatus(a.ids.Crase, 'revisado');
     eq([st(b.ids.Crase), projecao()], ['revisado', null], 'importado e depois revisado');
+    eq([A.desfazerSincronia([b.ids.Crase]), st(b.ids.Crase), projecao()], [1, 'concluido', null], 'Desfazer funciona também no importado');
   });
   caso('sincronia: dois aparelhos', () => {
     const a = criar('A', { Port: ['Crase', 'Regência'] });

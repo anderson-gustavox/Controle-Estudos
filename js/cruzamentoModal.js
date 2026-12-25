@@ -1,10 +1,11 @@
 // Tela "Importar progresso de outro concurso", aviso discreto e indicação de origem na tela Edital.
 
-import { html, useState, useMemo } from '../vendor/preact-htm.js';
+import { html, useState, useMemo, useEffect } from '../vendor/preact-htm.js';
 import { store, setPrefs } from './store.js';
 import { importarProgresso, decidirVinculos } from './actions.js';
 import { getConcurso, labelAssunto } from './selectors.js';
 import { buscarCorrespondencias, concursosComProgresso, nivelStatus } from './cruzamento.js';
+import { textoSincronia } from './vinculosModal.js';
 import { Modal, Field, Badge, Icon, Empty, toast } from './ui.js';
 import { STATUS, isConcluido, plural, fmtDate, tsToISO } from './utils.js';
 
@@ -31,7 +32,12 @@ export function AvisoCruzamento({ concursoId, onAbrir, children = null }) {
     ...d.assuntos.map((a) => a.id + a.status + a.nome + a.subassunto),
   ].join('|');
   const total = useMemo(() => buscarCorrespondencias(d, concursoId).total, [chave, concursoId]);
-  if (total <= (store.prefs.cruzamentoVisto?.[concursoId] || 0)) return children;
+  const visto = store.prefs.cruzamentoVisto?.[concursoId] || 0;
+  // Diminuiu (estudou ou importou alguns): os próximos que surgirem voltam a avisar
+  useEffect(() => {
+    if (total < visto) marcarVisto(concursoId, total);
+  }, [total, visto, concursoId]);
+  if (total <= visto) return children;
   return html`<div class="card aviso-edital" role="note">
     <span class="pequeno"><${Icon} name="copy" size=${15} /> Você já estudou em outro concurso ${plural(total, 'assunto igual ou parecido', 'assuntos iguais ou parecidos')} com os deste edital.</span>
     <button class="btn btn-link" onClick=${onAbrir}>Ver e importar</button>
@@ -99,16 +105,17 @@ export function CruzamentoModal({ concursoId, onClose }) {
 
   function confirmar() {
     if (!n) return;
-    const res = importarProgresso(escolhidos.map((i) => ({ assuntoId: i.assunto.id, origemId: i.origem.assunto.id })));
-    // Marcar um parecido é dizer que são o mesmo assunto: daqui em diante eles sincronizam.
+    // Marcar um parecido é dizer que são o mesmo assunto: daqui em diante eles sincronizam. Liga antes de importar, para o
+    // progresso seguir também para os demais concursos.
     if (parecidosMarcados.length) decidirVinculos(parecidosMarcados.map((i) => ({ a: i.assunto.id, b: i.origem.assunto.id, ligado: true })));
+    const res = importarProgresso(escolhidos.map((i) => ({ assuntoId: i.assunto.id, origemId: i.origem.assunto.id })));
     // O que sobrou foi visto e deixado de fora de propósito: o aviso não precisa insistir.
     marcarVisto(concursoId, buscarCorrespondencias(store.data, concursoId).total);
     const partes = [
       res.concluidos && plural(res.concluidos, 'concluído', 'concluídos'),
       res.andamento && plural(res.andamento, 'em andamento', 'em andamento'),
     ].filter(Boolean).join(', ');
-    toast(`Progresso importado: ${plural(res.total, 'assunto', 'assuntos')}${partes ? ` (${partes})` : ''}.`);
+    toast(`Progresso importado: ${plural(res.total, 'assunto', 'assuntos')}${partes ? ` (${partes})` : ''}.${res.outros.length ? ` ${textoSincronia(res.outros)}.` : ''}`);
     onClose();
   }
 

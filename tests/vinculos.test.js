@@ -112,7 +112,7 @@ export async function testesVinculos(t, ta, eq, ok, palco) {
   });
 
   await caso('mesmo assunto em disciplina parecida vem marcado; desligar um igual vale', async () => {
-    const pf = criar('PF', 'Noções de Direito Constitucional', ['Segurança pública']);
+    const pf = criar('PF', 'Direito Constitucional e Administrativo', ['Segurança pública']);
     await mostrar(html`<${VinculosModal} concursoId=${pf.id} onClose=${() => {}} />`);
     eq([...palco.querySelectorAll('[data-secao="parecidos"] input')].map((x) => x.checked), [true, true]);
     await mostrar(html`<${VinculosModal} key="pmpe" concursoId=${pmpe.id} onClose=${() => {}} />`);
@@ -121,6 +121,25 @@ export async function testesVinculos(t, ta, eq, ok, palco) {
     com('Salvar').click();
     A.definirStatus(pmpe.ids['Segurança pública'], 'concluido');
     eq(st(gcm.ids['Segurança pública']), 'nao_iniciado');
+  });
+
+  await caso('adicionar um assunto já concluído em outro concurso avisa e dá para desfazer', async () => {
+    A.definirStatus(pmpe.ids[DG], 'concluido');
+    await edital(gcm);
+    com('Adicionar assunto').click();
+    await espera();
+    const campo = $('.grade-form input');
+    campo.value = DG;
+    campo.dispatchEvent(new Event('input', { bubbles: true }));
+    await espera();
+    com('Salvar').click();
+    await espera();
+    const novo = () => S.assuntosDe(S.disciplinasDe(gcm.id)[0].id).find((a) => a.nome === DG);
+    eq(novo().status, 'concluido');
+    ok($('.toast').textContent.includes('1 assunto já concluído em PMPE veio marcado'), $('.toast').textContent);
+    $('.toast button').click();
+    await espera();
+    eq([novo().status, st(pmpe.ids[DG])], ['nao_iniciado', 'concluido']);
   });
 
   await caso('um aviso por vez: progresso a importar vem primeiro', async () => {
@@ -135,6 +154,28 @@ export async function testesVinculos(t, ta, eq, ok, palco) {
     com('Agora não').click();
     await edital(gcm);
     eq($('.aviso-edital'), null);
+  });
+
+  await caso('"Agora não" antigo não esconde progresso novo', async () => {
+    store.prefs.cruzamentoVisto = { [gcm.id]: 4 };
+    await edital(gcm);
+    eq(store.prefs.cruzamentoVisto[gcm.id], 0);
+    store.data.assuntos.find((a) => a.id === pmpe.ids['Segurança pública']).status = 'andamento';
+    await edital(gcm);
+    ok($('.aviso-edital').textContent.includes('já estudou'), 'avisa de novo');
+  });
+
+  await caso('ligar dois de uma vez chega ao que também estava atrasado', async () => {
+    A.definirStatus(pmpe.ids[DG], 'concluido');
+    const q = criar('PRF', 'Direito Constitucional', [DG]);
+    const atrasado = store.data.assuntos.find((a) => a.id === q.ids[DG]);
+    atrasado.status = 'nao_iniciado';
+    delete atrasado.progressoDe;
+    await mostrar(html`<${VinculosModal} concursoId=${gcm.id} onClose=${() => {}} />`);
+    for (const x of palco.querySelectorAll('[data-secao="parecidos"] input')) x.click();
+    await espera();
+    com('Salvar').click();
+    eq([st(gcm.ids['Garantias fundamentais']), st(q.ids[DG])], ['concluido', 'concluido']);
   });
 
   await caso('importar um parecido marcado também liga os dois', async () => {

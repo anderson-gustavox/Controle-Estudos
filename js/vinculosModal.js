@@ -40,6 +40,25 @@ export function avisarSincronia(feitos, antes = '') {
   });
 }
 
+/**
+ * Depois de mudar o edital: diz o que entrou já concluído por causa dos outros concursos e o que passou para eles.
+ * @param {{herdados, levados}} sincronia o que salvarAssunto, salvarDisciplina, aplicarImportacao ou aplicarPosEdital devolvem
+ */
+export function avisarHerdados({ herdados, levados = [] }, antes) {
+  const todos = [...herdados, ...levados];
+  if (!todos.length) return toast(antes);
+  const onde = juntar([...new Map(herdados.map((f) => [f.concursoId, f.concursoNome])).values()]);
+  const partes = [
+    herdados.length && `${plural(herdados.length, 'assunto já concluído', 'assuntos já concluídos')} em ${onde} ${herdados.length === 1 ? 'veio marcado' : 'vieram marcados'}.`,
+    levados.length && `${textoSincronia(levados)}.`,
+  ].filter(Boolean);
+  toast(`${antes} ${partes.join(' ')}`, 'ok', {
+    rotulo: 'Desfazer',
+    descricao: 'Desfazer o que veio dos outros concursos ou passou para eles',
+    fazer: () => toast(desfazerSincronia(todos.map((f) => f.assuntoId)) ? 'Desfeito. O edital continua como você salvou.' : 'Nada para desfazer: já tinha mudado.'),
+  });
+}
+
 /* ------------------------------ Aviso no edital ------------------------------ */
 
 // Comparar editais grandes leva décimos de segundo, e a tela redesenha a cada segundo com o relógio ligado: só recalcula
@@ -142,8 +161,8 @@ export function VinculosModal({ concursoId, onClose }) {
       return nivelStatus(a.status) < nivelStatus(b.status) ? [{ assuntoId: a.id, origemId: b.id }] : [{ assuntoId: b.id, origemId: a.id }];
     });
     decidirVinculos(decisoes.map((p) => ({ a: p.assunto.id, b: p.outro.assunto.id, ligado: marcado(p) })));
-    const { total } = alcancar.length ? importarProgresso(alcancar) : { total: 0 };
-    toast(`Assuntos em comum salvos.${total ? ` ${plural(total, 'assunto alcançou', 'assuntos alcançaram')} o outro concurso.` : ''}`);
+    const { total, outros } = alcancar.length ? importarProgresso(alcancar) : { total: 0, outros: [] };
+    toast(`Assuntos em comum salvos.${total ? ` ${plural(total, 'assunto alcançou', 'assuntos alcançaram')} o outro concurso.` : ''}${outros.length ? ` ${textoSincronia(outros)}.` : ''}`);
     onClose();
   }
 

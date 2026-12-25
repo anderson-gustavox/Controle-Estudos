@@ -5,6 +5,7 @@ import { lerArquivo, aplicarImportacao, baixarModelo, camposConcurso, CAMPOS_CON
 import { criarConcurso, excluirConcurso } from './actions.js';
 import { disciplinasDe, getConcurso } from './selectors.js';
 import { PerguntaSituacao, ERRO_SITUACAO } from './situacaoEdital.js';
+import { avisarHerdados } from './vinculosModal.js';
 import { Modal, Icon, toast, Badge, Dropzone } from './ui.js';
 import { INCIDENCIA_LABEL, copyText, fmtDate, plural } from './utils.js';
 
@@ -63,7 +64,7 @@ export function ImportModal({ concursoId, onClose, onDone }) {
     if (modo === 'substituir' && !confirm('Substituir o edital apaga as disciplinas/assuntos atuais e o ciclo em andamento deste concurso. Sessões e questões antigas ficam no histórico. Continuar?')) return;
     try {
       const r = aplicarImportacao(cid, previa, temEdital ? modo : 'adicionar');
-      toast(`Importado: ${plural(r.disciplinas, 'disciplina nova', 'disciplinas novas')}, ${plural(r.assuntos, 'assunto', 'assuntos')}.`);
+      avisarHerdados(r, `Importado: ${plural(r.disciplinas, 'disciplina nova', 'disciplinas novas')}, ${plural(r.assuntos, 'assunto', 'assuntos')}.`);
       onDone?.(cid);
     } catch (e) {
       console.error(e);

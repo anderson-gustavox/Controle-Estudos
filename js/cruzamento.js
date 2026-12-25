@@ -31,7 +31,9 @@ export const normalizarNome = comMemoria((s) => {
   const limpar = (x) =>
     x.replace(/(\d)\.(?=\d{3}(?!\d))/g, '$1') // 8.112 -> 8112
       .replace(/(\d)\/(?:19|20)(\d\d)(?!\d)/g, '$1/$2') // 8112/1990 -> 8112/90
+      .replace(/\bcf\s*\/?\s*(?:19|20)(\d\d)(?!\d)/g, 'cf $1') // CF/1988 -> CF 88
       .replace(/(\d)[ºª°]/g, '$1')
+      .replace(/\bart(?:s|igos?)?\.?\s*(?=\d)/g, 'art ') // artigo 5, arts. 5 -> art 5
       .replace(/\bn\s*[º°o.]+\s*(?=\d)/g, '')
       .replace(/([a-z])\+\+/g, '$1plusplus').replace(/([a-z])#/g, '$1sharp') // C, C++ e C# são assuntos diferentes
       .replace(/[^a-z0-9]+/g, ' ')
@@ -62,7 +64,7 @@ const lista = (s) => new Set(s.split(' '));
 const LIGACAO = lista('a o as os e ou de da do das dos em na no nas nos ao aos com para por pela pelo um uma sobre contra entre seu sua seus suas');
 // Palavras que aparecem em muitos nomes e, sozinhas, não dizem de que assunto se trata.
 const VAGAS_DISC = lista('nocoes nocao lingua basico basica basicos basicas conhecimentos fundamentos introducao elementos direito direitos');
-const VAGAS_ASSUNTO = lista('nocoes nocao conceito conceitos basico basica basicos basicas geral gerais introducao aspectos principais oficial emprego uso estudo sinal sinais indicativo fundamentos disposicoes');
+const VAGAS_ASSUNTO = lista('nocoes nocao conceito conceitos basico basica basicos basicas geral gerais introducao aspectos principais oficial emprego uso estudo sinal sinais indicativo fundamentos disposicoes ocorrencia dominio grafica');
 
 const palavras = (vagas) => comMemoria((s) =>
   new Set(normalizarNome(s).split(' ').filter((p) => p && !LIGACAO.has(p) && !vagas.has(p)).map(raiz)));
@@ -73,9 +75,13 @@ const mesmoConjunto = (a, b) => a.size > 0 && a.size === b.size && [...a].every(
 
 /* ----------------------------- Disciplinas ----------------------------- */
 
+// "Língua Portuguesa (Nível Médio)", "Direito Constitucional (CF/88)": não muda a matéria. "História (Brasil)" muda.
+const OBSERVACAO = /\((?:n[ií]vel|cf|b[aá]sic|comum)[^)]*\)/gi;
+const SEPARADOR = /\s+e\s+|[,;/+&]/i;
+
 /** "Direito Penal e Processual Penal" -> [penal], [processual penal]: cada matéria do nome é comparada sozinha. */
 function materias(nome) {
-  return String(nome ?? '').split(/\s+e\s+|[,;/+&]/i).map((p) => {
+  return String(nome ?? '').replace(OBSERVACAO, ' ').split(SEPARADOR).map((p) => {
     const c = palavrasDisc(p);
     return c.has('raciocini') ? new Set(['raciocini', 'logic']) : c; // "raciocínio lógico-matemático/quantitativo"
   }).filter((c) => c.size);
@@ -89,9 +95,22 @@ export function compararDisciplinas(a, b) {
   return materias(a).some((x) => mb.some((y) => mesmoConjunto(x, y))) ? 'parecida' : null;
 }
 
+/**
+ * A matéria sem o jeito de cada banca escrever: "Língua Portuguesa" = "Português", "Noções de Direito Penal" = "Direito
+ * Penal". Só junta quando o nome inteiro diz o mesmo: "Direito Penal e Processual Penal" continua diferente de "Direito
+ * Penal", "Raciocínio Crítico" de "Raciocínio Lógico" e "Conhecimentos Administrativos" de "Direito Administrativo".
+ */
+export const chaveDisciplina = comMemoria((nome) => {
+  const partes = nome.replace(OBSERVACAO, ' ').split(SEPARADOR).filter((p) => normalizarNome(p));
+  const ms = partes.map(palavrasDisc);
+  if (!ms.length || ms.some((m) => !m.size)) return normalizarNome(nome);
+  const direito = partes.some((p) => /\bdireito\b/.test(normalizarNome(p))) || ms.some((m) => m.has('processual'));
+  return (direito ? 'direito: ' : '') + ms.map((m) => [...m].sort().join(' ')).sort().join('+');
+});
+
 /* ------------------------------- Assuntos ------------------------------- */
 
-const ARTIGOS = /\(?\s*(?:\bcf(?:\/\d+)?\s*,?\s*)?\barts?\b\.?\s*\d[^;)]*\)?/i;
+const ARTIGOS = /\(?\s*(?:\bcf(?:\/\d+)?\s*,?\s*)?\bart(?:s|igos?)?\b\.?\s*\d[^;)]*\)?/i;
 
 /**
  * Semelhança de 0 a 1 entre dois textos, pelas palavras significativas.
@@ -129,13 +148,21 @@ const numeracao = comMemoria((s) => (norm(s).match(NUMERACAO)?.[0] ?? '').replac
  */
 export function marcasDiferem(a, b) {
   if (simbolos(a.nome) !== simbolos(b.nome) || simbolos(a.subassunto) !== simbolos(b.subassunto)) return true;
-  const [na, nb] = [numeracao(a.nome), numeracao(b.nome)];
+  const palavrasDoNome = palavrasAssunto(`${a.nome} ${a.subassunto || ''}`).size;
+  return numeracaoDifere(a.nome, b.nome, palavrasDoNome) || numeracaoDifere(a.subassunto, b.subassunto, palavrasAssunto(a.subassunto).size);
+}
+
+function numeracaoDifere(a, b, qtdPalavras) {
+  const [na, nb] = [numeracao(a), numeracao(b)];
   if (!na || !nb || na === nb) return false;
   if (/^[a-z]/.test(na) || /^[a-z]/.test(nb)) return true;
-  const palavrasDoNome = palavrasAssunto(`${a.nome} ${a.subassunto || ''}`).size;
   const solta = (s) => /^\s*\d+\s+[^\s.):\-–—]/.test(s); // "10 Windows": pode ser o item 10 ou a versão
-  return palavrasDoNome <= (solta(a.nome) || solta(b.nome) ? 2 : 0);
+  return qtdPalavras <= (solta(a) || solta(b) ? 2 : 0);
 }
+
+// Mesmo nome, conteúdo de cada lugar ou órgão: a Lei Orgânica do Recife não é a de Olinda.
+const LOCAL = /^(?:(?:lei organica|plano diretor|codigo de posturas|codigo tributario|historia|geografia)(?: (?:do|de) municipio| municipal)|lei organica|plano diretor|codigo de posturas|regimento interno|legislacao (?:municipal|estadual|local|especifica|institucional)|atribuicoes do cargo|(?:estatuto|regime juridico)(?: unico)? d[oa]s? (?:servidor(?:es)?(?: publicos?)?(?: civis)?|guarda)(?: municipa(?:l|is)| estadua(?:l|is)| do municipio| do estado)?)$/;
+const dependeDoLugar = (a) => LOCAL.test(normalizarNome(a.nome));
 
 /** Nome com poucas palavras que digam algo ("Disposições gerais", "Conceito"): sozinho não identifica o assunto. */
 export const nomeGenerico = (x, minimo = 2) => palavrasAssunto(`${x.nome} ${x.subassunto || ''}`).size < minimo;
@@ -235,11 +262,14 @@ export function buscarCorrespondencias(dados, destinoId, origemId = null) {
 }
 
 /* ------------------------------ Sincronia ------------------------------ */
-// Assuntos equivalentes são concluídos juntos. Equivalente = mesmo nome de disciplina e assunto, ou um par que a
-// pessoa confirmou. As decisões ficam em dados.vinculos: { id, a, b, ligado, em } (ligado: false = "não são o mesmo").
+// Assuntos equivalentes são concluídos juntos. Equivalente = mesma disciplina (chaveDisciplina) e mesmo nome de assunto, ou
+// um par que a pessoa confirmou. As decisões ficam em dados.vinculos: { id, a, b, ligado, em } (ligado: false = "não são o mesmo").
 
 /** Id igual nos dois sentidos e em qualquer aparelho: a mesma decisão tomada em dois lugares vira uma só. */
 export const idVinculo = (a, b) => [a, b].sort().join('~');
+
+const chaveNoConcurso = (x) => `${x.concurso.id}|${x.chave}`;
+const nomeEscrito = (x) => `${normalizarNome(x.disciplina.nome)}|${nomeLiteral(x.assunto)}`;
 
 function indexar(dados) {
   const discs = new Map(dados.disciplinas.map((d) => [d.id, d]));
@@ -251,7 +281,7 @@ function indexar(dados) {
     const concurso = concursos.get(disciplina?.concursoId);
     if (!concurso) continue;
     const nome = completo(assunto);
-    const item = { assunto, disciplina, concurso, chave: nome && `${normalizarNome(disciplina.nome)}|${nome}` };
+    const item = { assunto, disciplina, concurso, chave: nome && `${chaveDisciplina(disciplina.nome)}|${nome}` };
     itens.set(assunto.id, item);
     if (!nome) continue;
     if (!porChave.has(item.chave)) porChave.set(item.chave, []);
@@ -263,29 +293,30 @@ function indexar(dados) {
     if (!v.ligado) continue;
     for (const [de, para] of [[v.a, v.b], [v.b, v.a]]) ligados.set(de, [...(ligados.get(de) || []), para]);
   }
-  // Nomes que servem a mais de um assunto do mesmo concurso: chave -> nomes escritos exatamente iguais mais de uma vez.
+  // Nomes que servem a mais de um assunto do mesmo concurso: "concurso|chave" -> nomes escritos exatamente iguais mais de
+  // uma vez. É por concurso: a repetição em um edital não atrapalha os outros.
   const ambiguos = new Map();
-  for (const [chave, lista] of porChave) {
-    const vistos = new Set();
-    const escritos = new Set();
-    for (const x of lista) {
-      const nome = nomeLiteral(x.assunto);
-      if (vistos.has(x.concurso.id) && !ambiguos.has(chave)) ambiguos.set(chave, new Set());
-      if (escritos.has(`${x.concurso.id}|${nome}`)) ambiguos.get(chave).add(nome);
-      vistos.add(x.concurso.id);
-      escritos.add(`${x.concurso.id}|${nome}`);
-    }
+  const vistos = new Set();
+  const escritos = new Set();
+  for (const x of itens.values()) {
+    if (!x.chave || x.assunto.foraDoEdital) continue; // o que saiu do edital não disputa o nome com o que está nele
+    const k = chaveNoConcurso(x);
+    const nome = nomeEscrito(x);
+    if (vistos.has(k) && !ambiguos.has(k)) ambiguos.set(k, new Set());
+    if (escritos.has(`${k}|${nome}`)) ambiguos.get(k).add(nome);
+    vistos.add(k);
+    escritos.add(`${k}|${nome}`);
   }
   return { itens, porChave, ambiguos, decisoes, ligados };
 }
 
 /** Mesmo assunto sem precisar perguntar. Se o nome serve a mais de um, só vale o escrito igual e sem repetição. */
 function mesmoAssunto(x, y, ambiguos) {
-  if (!x?.chave || x.chave !== y?.chave || marcasDiferem(x.assunto, y.assunto)) return false;
-  const repetidos = ambiguos.get(x.chave);
-  if (!repetidos) return true;
-  const nome = nomeLiteral(x.assunto);
-  return nome === nomeLiteral(y.assunto) && !repetidos.has(nome);
+  if (!x?.chave || x.chave !== y?.chave || marcasDiferem(x.assunto, y.assunto) || dependeDoLugar(x.assunto)) return false;
+  const repetidos = [x, y].map((z) => ambiguos.get(chaveNoConcurso(z))).filter(Boolean);
+  if (!repetidos.length) return true;
+  const nome = nomeEscrito(x);
+  return nome === nomeEscrito(y) && !repetidos.some((r) => r.has(nome));
 }
 
 /**
@@ -353,7 +384,7 @@ export function assuntosEmComum(dados, concursoId) {
           if (!nota && !decidiu) continue;
           const decisao = (decidiu ? decisoes.get(idVinculo(x.assunto.id, y.assunto.id)) : null) ?? null;
           if (!nota && decisao === null) continue;
-          const par = { assunto: x.assunto, disciplina: x.disciplina, outro: { assunto: y.assunto, disciplina: y.disciplina, concurso: y.concurso }, mesmoNome: nota === 2 && !ambiguos.has(x.chave) && !ambiguos.has(y.chave) && !marcasDiferem(x.assunto, y.assunto) };
+          const par = { assunto: x.assunto, disciplina: x.disciplina, outro: { assunto: y.assunto, disciplina: y.disciplina, concurso: y.concurso }, mesmoNome: nota === 2 && !ambiguos.has(chaveNoConcurso(x)) && !ambiguos.has(chaveNoConcurso(y)) && !marcasDiferem(x.assunto, y.assunto) && !dependeDoLugar(x.assunto) };
           if (mesmoAssunto(x, y, ambiguos)) {
             temIgual = true;
             res.iguais.push({ ...par, ligado: decisao !== false });
@@ -372,11 +403,28 @@ export function assuntosEmComum(dados, concursoId) {
   return res;
 }
 
+/** `a` passa a ter a conclusão de `origem`. herdado: já estava concluído antes, então não conta como ritmo de estudo. */
+function receber(a, origem, { agora, herdado }) {
+  const deAntes = isConcluido(a.status) && a.progressoDe; // o que já era de antes segue fora do ritmo
+  const importado = deAntes && (!a.progressoDe.auto || a.progressoDe.importado);
+  a.progressoDe = {
+    concursoId: origem.concurso.id, concursoNome: origem.concurso.nome, assuntoId: origem.assunto.id,
+    status: origem.assunto.status, em: agora, auto: true,
+    antes: daSincronia(a) ? a.progressoDe.antes : a.status, // o que a pessoa tinha, antes de qualquer sincronia
+    passo: a.status, // de onde saiu agora: é para onde o "Desfazer" volta
+    ...(importado || (deAntes ? a.progressoDe.herdado : herdado) ? { herdado: true } : {}),
+    ...(importado ? { importado: true } : {}),
+  };
+  a.status = origem.assunto.status;
+  a.concluidoEm ||= origem.assunto.concluidoEm || agora;
+}
+
 /**
  * Leva a conclusão dos assuntos para os equivalentes nos outros concursos. Altera `d`; nunca rebaixa nada.
+ * @param opcoes.vale (alvoId, origemId) => boolean limita os alvos · opcoes.herdado: ver receber()
  * @returns {{assuntoId, concursoId, concursoNome}[]} o que foi concluído
  */
-export function propagarConclusao(d, assuntoIds, agora = Date.now()) {
+export function propagarConclusao(d, assuntoIds, agora = Date.now(), { vale = null, herdado = false } = {}) {
   const feitos = [];
   if (!assuntoIds.length) return feitos;
   const indice = indexar(d);
@@ -384,20 +432,88 @@ export function propagarConclusao(d, assuntoIds, agora = Date.now()) {
     const origem = indice.itens.get(id);
     if (!origem || !isConcluido(origem.assunto.status)) continue;
     for (const { assunto: a, concurso } of equivalentes(d, id, indice)) {
-      if (nivelStatus(a.status) >= nivelStatus(origem.assunto.status)) continue;
-      const importado = isConcluido(a.status) && a.progressoDe && !a.progressoDe.auto; // já era de antes: segue fora do ritmo
-      a.progressoDe = {
-        concursoId: origem.concurso.id, concursoNome: origem.concurso.nome, assuntoId: id,
-        status: origem.assunto.status, em: agora, auto: !importado,
-        antes: daSincronia(a) ? a.progressoDe.antes : a.status, // o que a pessoa tinha, antes de qualquer sincronia
-        passo: a.status, // de onde saiu agora: é para onde o "Desfazer" volta
-      };
-      a.status = origem.assunto.status;
-      a.concluidoEm ||= origem.assunto.concluidoEm || agora;
+      if (nivelStatus(a.status) >= nivelStatus(origem.assunto.status) || (vale && !vale(a.id, id))) continue;
+      receber(a, origem, { agora, herdado });
       feitos.push({ assuntoId: a.id, concursoId: concurso.id, concursoNome: concurso.nome });
     }
   }
   return feitos;
+}
+
+/**
+ * O contrário de propagarConclusao: assuntos que acabaram de entrar no edital recebem o que já está concluído em outro
+ * concurso. Altera `d`. @returns {{assuntoId, concursoId, concursoNome}[]} o que veio e de qual concurso
+ */
+export function herdarConclusao(d, assuntoIds, agora = Date.now(), vale = null) {
+  const feitos = [];
+  if (!assuntoIds.length) return feitos;
+  const indice = indexar(d);
+  for (const id of assuntoIds) {
+    const eu = indice.itens.get(id);
+    if (!eu) continue;
+    // Quem a pessoa concluiu de verdade vem antes de quem só recebeu a sincronia: é dele que a conclusão depende.
+    const origem = equivalentes(d, id, indice)
+      .filter((x) => isConcluido(x.assunto.status) && nivelStatus(x.assunto.status) > nivelStatus(eu.assunto.status) && (!vale || vale(id, x.assunto.id)))
+      .sort((x, y) => nivelStatus(y.assunto.status) - nivelStatus(x.assunto.status) || daSincronia(x.assunto) - daSincronia(y.assunto))[0];
+    if (!origem) continue;
+    receber(eu.assunto, origem, { agora, herdado: true });
+    if (daSincronia(origem.assunto)) {
+      const { concursoId, concursoNome, assuntoId } = origem.assunto.progressoDe;
+      Object.assign(eu.assunto.progressoDe, { concursoId, concursoNome, assuntoId });
+    }
+    feitos.push({ assuntoId: id, concursoId: origem.concurso.id, concursoNome: origem.concurso.nome });
+  }
+  return feitos;
+}
+
+/** Com quem cada assunto sincroniza agora (id -> ids). Tire esta foto antes de mudar nomes; ver aposRenomear. */
+export function parceiros(d, assuntoIds) {
+  if (!assuntoIds.length) return new Map();
+  const indice = indexar(d);
+  return new Map(assuntoIds.map((id) => [id, new Set(equivalentes(d, id, indice).map((x) => x.assunto.id))]));
+}
+
+/**
+ * Depois de mudar nomes: quem sincronizava continua ligado (`mesmo`: sempre; senão, só se os nomes ainda se parecem, porque
+ * a pessoa pode ter trocado o assunto por outro), e os pares que passaram a existir ficam em dia. Altera `d`.
+ * @param antes o que parceiros() devolveu antes da mudança
+ * @returns {{herdados, levados}} como herdarConclusao e propagarConclusao
+ */
+export function aposRenomear(d, antes, { mesmo = false, agora = Date.now() } = {}) {
+  if (!antes.size) return { herdados: [], levados: [] };
+  manterPares(d, antes, mesmo, agora);
+  // Só os pares novos: num par antigo, o que está diferente é escolha da pessoa ("Desfazer", por exemplo).
+  const ids = [...antes.keys()];
+  const herdados = herdarConclusao(d, ids, agora, (id, origem) => !antes.get(id).has(origem));
+  const levados = propagarConclusao(d, ids, agora, { herdado: true, vale: (alvo, id) => !antes.get(id).has(alvo) });
+  return { herdados, levados };
+}
+
+function manterPares(d, antes, mesmo, agora = Date.now()) {
+  const ids = [...antes.keys()];
+  const depois = parceiros(d, ids);
+  const { itens, decisoes } = indexar(d);
+  const novos = [];
+  for (const id of ids) {
+    for (const outro of antes.get(id)) {
+      if (depois.get(id).has(outro) || decisoes.has(idVinculo(id, outro))) continue;
+      const [x, y] = [itens.get(id), itens.get(outro)];
+      if (!x || !y) continue;
+      const parece = () => compararDisciplinas(x.disciplina.nome, y.disciplina.nome) && compararAssuntos(x.assunto, y.assunto) && !marcasDiferem(x.assunto, y.assunto);
+      if (mesmo || parece()) novos.push({ id: idVinculo(id, outro), a: id, b: outro, ligado: true, em: agora });
+    }
+  }
+  if (novos.length) d.vinculos = [...new Map([...(d.vinculos || []), ...novos].map((v) => [v.id, v])).values()];
+}
+
+/** Executa `remover` (que tira os assuntos `ids` de `d`) sem separar quem só estava ligado por meio deles. */
+export function semSeparar(d, ids, remover) {
+  const ponte = (d.vinculos || []).some((v) => v.ligado && (ids.has(v.a) || ids.has(v.b)));
+  const vizinhos = new Set(ponte ? [...parceiros(d, [...ids]).values()].flatMap((s) => [...s]).filter((id) => !ids.has(id)) : []);
+  const antes = parceiros(d, [...vizinhos]);
+  remover();
+  if (antes.size) manterPares(d, antes, true);
+  limparVinculos(d);
 }
 
 /** O status veio da sincronia e a pessoa não mexeu nele depois. */
@@ -410,14 +526,25 @@ function voltarPara(a, status) {
   if (!isConcluido(status)) a.concluidoEm = null;
 }
 
+/** A sincronia não vale mais neste assunto. Se antes dela ele tinha sido importado, volta a ser só importado. */
+function largarSincronia(a) {
+  const { concursoId, concursoNome, assuntoId, em, importado } = a.progressoDe;
+  if (importado && isConcluido(a.status)) a.progressoDe = { concursoId, concursoNome, assuntoId, status: a.status, em };
+  else delete a.progressoDe;
+}
+
 /**
  * O assunto foi rebaixado: desfaz nos outros só o que tinha sido concluído por causa dele. Se outro concurso ainda
  * sustenta a conclusão (a pessoa concluiu lá também), ela fica. @returns quantos mudaram
  */
 export function recolherConclusao(d, assuntoId) {
-  const alvos = d.assuntos.filter((a) => a.progressoDe?.assuntoId === assuntoId && daSincronia(a));
-  if (!alvos.length) return 0;
+  if (!d.assuntos.some((a) => a.id !== assuntoId && daSincronia(a))) return 0;
   const indice = indexar(d);
+  const iguais = new Set(equivalentes(d, assuntoId, indice).map((x) => x.assunto.id));
+  const existe = new Set(d.assuntos.map((a) => a.id));
+  // Se quem concluiu foi excluído, a conclusão passa a depender de quem ainda é o mesmo assunto.
+  const alvos = d.assuntos.filter((a) => a.id !== assuntoId && daSincronia(a)
+    && (a.progressoDe.assuntoId === assuntoId || (iguais.has(a.id) && !existe.has(a.progressoDe.assuntoId))));
   let n = 0;
   for (const a of alvos) {
     const proprio = statusProprio(a);
@@ -425,14 +552,15 @@ export function recolherConclusao(d, assuntoId) {
       .map((x) => ({ ...x, status: statusProprio(x.assunto) }))
       .filter((x) => isConcluido(x.status) && nivelStatus(x.status) > nivelStatus(proprio))
       .sort((x, y) => nivelStatus(y.status) - nivelStatus(x.status))[0];
-    const novo = apoio?.status ?? proprio;
+    // Quem sustenta pode estar mais adiantado (a pessoa desfez a revisão aqui): desmarcar lá nunca sobe este.
+    const novo = apoio && nivelStatus(apoio.status) < nivelStatus(a.status) ? apoio.status : apoio ? a.status : proprio;
     if (novo !== a.status) n++;
     voltarPara(a, novo);
     if (apoio) {
       a.progressoDe = {
         ...a.progressoDe, concursoId: apoio.concurso.id, concursoNome: apoio.concurso.nome, assuntoId: apoio.assunto.id, status: novo, passo: proprio,
       };
-    } else delete a.progressoDe;
+    } else largarSincronia(a);
   }
   return n;
 }
@@ -443,7 +571,7 @@ export function devolverConclusao(d, ids) {
   for (const a of alvos) {
     const { antes, passo = antes } = a.progressoDe;
     voltarPara(a, passo || 'nao_iniciado');
-    if (passo === antes) delete a.progressoDe;
+    if (passo === antes) largarSincronia(a);
     else a.progressoDe = { ...a.progressoDe, status: passo, passo: antes };
   }
   return alvos.length;

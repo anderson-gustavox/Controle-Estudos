@@ -166,8 +166,8 @@ export function ritmo(c) {
   if (restantes === 0) res.projecao = hoje;
   else {
     // O que foi importado de outro concurso conta no progresso, mas não como velocidade de estudo neste.
-    // O que a sincronização concluiu (auto) conta: foi estudado agora e vale para os dois.
-    const proprios = assuntosDoConcurso(c.id).filter((a) => !a.foraDoEdital && isConcluido(a.status) && (a.progressoDe?.auto || !isConcluido(a.progressoDe?.status))).length;
+    // O que a sincronização concluiu (auto) conta: foi estudado agora e vale para os dois. O herdado já vinha de antes.
+    const proprios = assuntosDoConcurso(c.id).filter((a) => !a.foraDoEdital && isConcluido(a.status) && ((a.progressoDe?.auto && !a.progressoDe.herdado) || !isConcluido(a.progressoDe?.status))).length;
     if (proprios > 0) {
       const porDia = proprios / Math.max(1, passados || 1);
       res.projecao = addDaysISO(hoje, Math.ceil(restantes / porDia));

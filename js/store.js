@@ -149,6 +149,7 @@ const infos = (v) => {
 };
 
 const pausas = objeto({ inicio: numero, fim: numero });
+const progressoDe = objeto({ concursoId: ref, concursoNome: texto, assuntoId: ref, status: opcao, em: numero, auto: numero, herdado: numero, importado: numero, antes: opcao, passo: opcao });
 const TABELAS = {
   concursos: registro({
     nome: texto, orgao: texto, banca: texto, cargo: texto, metodo: opcao, situacao: opcao, dataProva: data, dataMetaZerar: data,
@@ -161,7 +162,7 @@ const TABELAS = {
   assuntos: registro({
     disciplinaId: ref, nome: texto, subassunto: texto, incidencia: opcao, status: simples('nao_iniciado'),
     legislacao: texto, observacoes: texto, ordem: numero, concluidoEm: numero, foraDoEdital: numero,
-    progressoDe: objeto({ concursoId: ref, concursoNome: texto, assuntoId: ref, status: opcao, em: numero, auto: numero, antes: opcao, passo: opcao }),
+    progressoDe,
   }),
   ciclos: registro({
     concursoId: ref, numero, horasDia: numero, diasSemana: numero, horasTotal: numero, duracaoBlocoMin: numero,
@@ -183,7 +184,7 @@ const TABELAS = {
 const sessaoAtiva = registro({
   concursoId: ref, disciplinaId: ref, assuntoId: ref, blocoId: ref, cicloId: ref, foraDoCiclo: numero, limiteSeg: numero,
   alvoSeg: numero, inicio: numero, pausas: lista(pausas), pausadoEm: numero, avisado: numero, avisadoLimite: numero,
-  marcados: listaOpcional(registro({ antes: opcao })),
+  marcados: listaOpcional(registro({ antes: opcao, de: progressoDe })),
 });
 
 /** Completa e limpa dados vindos de fora (backup, nuvem, outra aba, versão antiga). Não altera o argumento. */

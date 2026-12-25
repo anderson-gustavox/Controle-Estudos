@@ -4,7 +4,7 @@
 import { update } from './store.js';
 import { novaDisciplina, novoAssunto } from './actions.js';
 import { disciplinasDe, assuntosDe } from './selectors.js';
-import { normalizarNome, limparVinculos, ehExemplo } from './cruzamento.js';
+import { normalizarNome, limparVinculos, herdarConclusao, ehExemplo } from './cruzamento.js';
 import { normKey, norm, isBlank, parseDate, parseIncidencia, parseNumberBR } from './utils.js';
 
 const X = () => {
@@ -230,9 +230,11 @@ export function camposConcurso(c) {
 /**
  * Grava a prévia no concurso.
  * modo: 'adicionar' (mescla por nome) | 'substituir' (apaga edital atual e ciclo aberto)
+ * O que já está concluído em outro concurso entra concluído (`herdados`).
  */
 export function aplicarImportacao(concursoId, previa, modo = 'adicionar') {
-  let res = { disciplinas: 0, assuntos: 0 };
+  const res = { disciplinas: 0, assuntos: 0, herdados: [] };
+  const novos = [];
   update((d) => {
     const conc = d.concursos.find((c) => c.id === concursoId);
     const campos = camposConcurso(previa.concurso);
@@ -276,14 +278,15 @@ export function aplicarImportacao(concursoId, previa, modo = 'adicionar') {
       if (modo === 'adicionar' && chaves.has(chave)) continue;
       chaves.add(chave);
       ordemPorDisc[disc.id] ??= Math.max(-1, ...d.assuntos.filter((a) => a.disciplinaId === disc.id).map((a) => a.ordem)) + 1;
-      d.assuntos.push(
-        novoAssunto(disc.id, {
-          nome: pa.nome, subassunto: pa.subassunto, incidencia: pa.incidencia,
-          legislacao: pa.legislacao, observacoes: pa.observacoes,
-        }, ordemPorDisc[disc.id]++),
-      );
+      const novo = novoAssunto(disc.id, {
+        nome: pa.nome, subassunto: pa.subassunto, incidencia: pa.incidencia,
+        legislacao: pa.legislacao, observacoes: pa.observacoes,
+      }, ordemPorDisc[disc.id]++);
+      d.assuntos.push(novo);
+      novos.push(novo.id);
       res.assuntos++;
     }
+    res.herdados = herdarConclusao(d, novos);
   });
   return res;
 }
