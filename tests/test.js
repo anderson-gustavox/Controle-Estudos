@@ -672,6 +672,20 @@ for (const [nome, dia, diaSemana, dica] of [
     ok(n('x') + n('width') + 2 <= w && n('y') + n('height') + 2 <= h, 'o contorno de hoje seria cortado');
   }));
 }
+await ta('constância: a cor acompanha as horas e a legenda explica cada tom', () => comRelogio('2026-12-26T12:00:00', async () => {
+  const h = 3600;
+  const tempos = [0, 60, h - 1, h, 2 * h, 11760, 3.5 * h, 5 * h - 1, 19200, 10 * h];
+  render(null, palco);
+  render(html`<${Heatmap} porDia=${Object.fromEntries(tempos.map((s, i) => [addDaysISO('2026-12-26', -i), s]))} />`, palco);
+  const niveis = [...palco.querySelectorAll('rect.heat')].slice(-tempos.length).reverse().map((x) => Number(x.getAttribute('class').match(/heat-(\d)/)[1]));
+  eq(niveis, [0, 1, 1, 2, 3, 3, 4, 4, 5, 5], '3h16 = 3 e 5h20 = 5');
+  eq(palco.querySelectorAll('.heat-anel').length, 1, 'anel de hoje');
+  const legenda = [...palco.querySelectorAll('.legenda-heat > .heat-q')];
+  eq(legenda.map((x) => x.title), ['sem estudo', 'menos de 1h', 'de 1h a 2h', 'de 2h a 3h30', 'de 3h30 a 5h', '5h ou mais'].map((x) => `Esta cor: ${x}`));
+  legenda[5].click();
+  await espera();
+  ok(palco.querySelector('.heatmap-wrap').nextElementSibling.textContent.includes('Esta cor: 5h ou mais'), 'tocar na legenda não explicou a cor');
+}));
 await ta('constância: a tela aberta vira o dia (e o ano) sozinha', () => comRelogio('2026-12-31T23:59:59.500', async () => {
   const { cp } = cenarioPequeno();
   render(null, palco);

@@ -122,7 +122,6 @@ export function EstatisticasPage({ concurso }) {
     <section class="card">
       <h2 class="card-titulo"><${Termo} dica="constancia">Constância<//></h2>
       <${Heatmap} porDia=${porDia} />
-      <div class="legenda-heat texto-suave pequeno">menos ${[0, 1, 2, 3, 4].map((n) => html`<span class="heat-q heat-${n}"></span>`)} mais <span class="heat-legenda-hoje"><span class="heat-q heat-q-hoje"></span> hoje</span></div>
     </section>
 
     <section class="card">
