@@ -523,8 +523,13 @@ textarea { resize: vertical; }
 .heat-2 { fill: rgba(225, 29, 46, 0.55); background: rgba(225, 29, 46, 0.55); }
 .heat-3 { fill: rgba(225, 29, 46, 0.8); background: rgba(225, 29, 46, 0.8); }
 .heat-4 { fill: #ff3346; background: #ff3346; }
-.legenda-heat { display: flex; gap: 4px; align-items: center; margin-top: 0.5rem; }
+/* Contorno transparente: o toque também vale nos vãos entre os quadradinhos. */
+.heat { stroke: transparent; stroke-width: 3; pointer-events: all; }
+.heat-hoje { stroke: var(--texto); stroke-width: 2; }
+.legenda-heat { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 0.5rem; }
 .heat-q { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.heat-q-hoje { box-shadow: 0 0 0 1.5px var(--texto); }
+.heat-legenda-hoje { display: inline-flex; align-items: center; gap: 6px; margin-left: 0.75rem; white-space: nowrap; }
 .hbarras { display: flex; flex-direction: column; gap: 0.6rem; }
 .hbarra { display: grid; grid-template-columns: minmax(120px, 1fr) 1.4fr 88px; gap: 0.75rem; align-items: center; font-size: 0.87rem; }
 .hbarra b { text-align: right; white-space: nowrap; }
