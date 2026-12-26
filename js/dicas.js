@@ -16,7 +16,7 @@ export const GLOSSARIO = {
   notaLiquida: 'Sua nota quando cada erro desconta um acerto: acertos menos erros, dividido pelo total de questões.',
   editalConcluido: 'Assuntos marcados como concluídos ou revisados, em relação ao total do edital.',
   fracos: 'Os assuntos com menor percentual de acerto. Só entram os que já têm questões suficientes para dar uma ideia.',
-  constancia: 'Cada quadradinho é um dia. Quanto mais forte a cor, mais você estudou.',
+  constancia: 'Cada quadradinho é um dia. Quanto mais forte a cor, mais você estudou. O que tem contorno é o dia de hoje.',
   minimo: 'A nota mínima que o edital exige na disciplina para não ser eliminado.',
   corte: 'A nota de quem passou em último lugar no concurso anterior. Serve de referência.',
   penalidade: 'Quanto cada resposta errada tira da sua nota.',

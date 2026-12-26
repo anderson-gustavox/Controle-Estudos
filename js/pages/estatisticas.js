@@ -5,7 +5,7 @@ import {
   assuntosMaisFracos, corDisciplina, nomeDisciplina, sessoesDe, getAssunto, labelAssunto, ciclosDe, sequencia,
   temPenalidade, editalProgresso,
 } from '../selectors.js';
-import { LineChart, BarChart, Heatmap } from '../charts.js';
+import { LineChart, BarChart, Heatmap, useHoje } from '../charts.js';
 import { Icon, Modal, Field, toast, ProgressBar } from '../ui.js';
 import { Termo } from '../dicas.js';
 import {
@@ -39,6 +39,7 @@ function SessaoManualModal({ concurso, onClose }) {
 
 export function EstatisticasPage({ concurso }) {
   const cid = concurso.id;
+  const hoje = useHoje();
   const [manual, setManual] = useState(false);
   const [limite, setLimite] = useState(10);
   const porDia = horasPorDia(cid);
@@ -58,7 +59,6 @@ export function EstatisticasPage({ concurso }) {
   const minGeral = parseNumberBR(concurso.infos?.nota_minima_geral);
   const refMin = minGeral !== null ? (String(concurso.infos.nota_minima_geral).includes('%') || minGeral > 1 ? minGeral / 100 : minGeral) : null;
 
-  const hoje = todayISO();
   const ultimos30 = Array.from({ length: 30 }, (_, i) => addDaysISO(hoje, i - 29)).map((d) => ({
     label: fmtDateShort(d), value: (porDia[d] || 0) / 3600, tip: `${weekdayShort(d)} ${fmtDate(d)}: ${fmtHM(porDia[d] || 0)}`,
   }));
@@ -122,7 +122,7 @@ export function EstatisticasPage({ concurso }) {
     <section class="card">
       <h2 class="card-titulo"><${Termo} dica="constancia">Constância<//></h2>
       <${Heatmap} porDia=${porDia} />
-      <div class="legenda-heat texto-suave pequeno">menos ${[0, 1, 2, 3, 4].map((n) => html`<span class="heat-q heat-${n}"></span>`)} mais</div>
+      <div class="legenda-heat texto-suave pequeno">menos ${[0, 1, 2, 3, 4].map((n) => html`<span class="heat-q heat-${n}"></span>`)} mais <span class="heat-legenda-hoje"><span class="heat-q heat-q-hoje"></span> hoje</span></div>
     </section>
 
     <section class="card">

@@ -16,6 +16,7 @@ import { CicloPage } from '../js/pages/ciclo.js';
 import { QuestoesPage } from '../js/pages/questoes.js';
 import { EstatisticasPage } from '../js/pages/estatisticas.js';
 import { MetaPage } from '../js/pages/meta.js';
+import { Heatmap } from '../js/charts.js';
 import { IniciarModal, SessaoOverlay } from '../js/session.js';
 import { Modal } from '../js/ui.js';
 import { testesNuvem } from './nuvem.test.js';
@@ -624,6 +625,113 @@ await ta('janela: "perguntar" decide no lugar da detecção', async () => {
   eq(nunca.fechar('[data-fechar]', false), '0/1');
   const sempre = await janelaTeste({ perguntar: true });
   eq(sempre.fechar('[data-fechar]', false), '1/0');
+});
+/* ------------------------- constância: hoje e virada do dia ------------------------- */
+/** Roda `fn` com o relógio partindo de `inicio` (ele continua andando); `pular` avança o relógio, como o aparelho suspenso. */
+async function comRelogio(inicio, fn) {
+  const Real = Date;
+  let salto = new Real(inicio) - Real.now();
+  const agora = () => Real.now() + salto;
+  window.Date = class extends Real {
+    constructor(...a) { super(...(a.length ? a : [agora()])); }
+    static now() { return agora(); }
+  };
+  try {
+    await fn((ms) => { salto += ms; });
+  } finally {
+    render(null, palco);
+    window.Date = Real;
+  }
+}
+const DIA_MS = 86400000;
+const dicaDe = (el) => el.querySelector('title').textContent;
+const quadroHoje = () => {
+  const dias = [...palco.querySelectorAll('rect.heat')];
+  const hoje = palco.querySelectorAll('.heat-hoje');
+  eq(hoje.length, 1, 'quadrados de hoje');
+  ok(hoje[0] === dias[dias.length - 1], 'hoje não é o último quadrado');
+  eq(dias.filter((x) => dicaDe(x).startsWith('Hoje, ')).length, 1, 'dicas "Hoje"');
+  return { dica: dicaDe(hoje[0]), total: dias.length, rect: hoje[0] };
+};
+for (const [nome, dia, diaSemana, dica] of [
+  ['sábado', '2026-12-26', 6, '26/12/2026'],
+  ['domingo fecha a coluna', '2026-12-27', 7, '27/12/2026'],
+  ['segunda abre coluna nova', '2026-12-28', 1, '28/12/2026'],
+  ['último dia do ano', '2026-12-31', 4, '31/12/2026'],
+  ['ano novo', '2027-01-01', 5, '01/01/2027'],
+  ['29 de fevereiro', '2028-02-29', 2, '29/02/2028'],
+  ['dia depois do 29 de fevereiro', '2028-03-01', 3, '01/03/2028'],
+]) {
+  await ta(`constância: ${nome}`, () => comRelogio(`${dia}T12:00:00`, () => {
+    render(null, palco);
+    render(html`<${Heatmap} porDia=${{ [dia]: 4800 }} />`, palco);
+    const q = quadroHoje();
+    eq([q.dica, q.total], [`Hoje, ${dica}: 1h 20min`, 25 * 7 + diaSemana]);
+    const n = (a) => Number(q.rect.getAttribute(a));
+    const [, , w, h] = palco.querySelector('.heatmap').getAttribute('viewBox').split(' ').map(Number);
+    ok(n('x') + n('width') + 2 <= w && n('y') + n('height') + 2 <= h, 'o contorno de hoje seria cortado');
+  }));
+}
+await ta('constância: a tela aberta vira o dia (e o ano) sozinha', () => comRelogio('2026-12-31T23:59:59.500', async () => {
+  const { cp } = cenarioPequeno();
+  render(null, palco);
+  render(html`<${EstatisticasPage} concurso=${cp} />`, palco);
+  await espera();
+  const antes = quadroHoje();
+  eq(antes.dica, 'Hoje, 31/12/2026: sem estudo');
+  antes.rect.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  await espera();
+  ok(palco.textContent.includes('Hoje, 31/12/2026: sem estudo'), 'tocar no quadrado não escreveu a dica');
+  await espera(900);
+  const depois = quadroHoje();
+  eq([depois.dica, depois.total], ['Hoje, 01/01/2027: sem estudo', antes.total + 1]);
+  ok(!palco.textContent.includes('Hoje, 31/12'), 'a dica tocada ainda chama ontem de hoje');
+  ok(palco.textContent.includes('sex 01/01/2027'), 'horas por dia não avançou');
+  ok(palco.querySelector('.legenda-heat > .heat-legenda-hoje:last-child > .heat-q-hoje'), 'sem legenda de hoje');
+}));
+await ta('constância: ao voltar para a aba o dia é conferido, e a rolagem só volta para hoje se o dia mudou', () => comRelogio('2026-12-27T12:00:00', async (pular) => {
+  const { cp } = cenarioPequeno();
+  const tela = () => render(html`<${EstatisticasPage} concurso=${cp} />`, palco);
+  render(null, palco);
+  tela();
+  await espera();
+  const rolagem = palco.querySelector('.heatmap-wrap');
+  rolagem.style.cssText = 'overflow-x:auto;width:200px';
+  const voltar = async () => { document.dispatchEvent(new Event('visibilitychange')); tela(); await espera(); };
+  rolagem.scrollLeft = 0;
+  await voltar();
+  eq(rolagem.scrollLeft, 0, 'puxou a rolagem no mesmo dia');
+  pular(DIA_MS);
+  document.dispatchEvent(new Event('visibilitychange'));
+  await espera();
+  eq(quadroHoje().dica, 'Hoje, 28/12/2026: sem estudo');
+  ok(rolagem.scrollLeft > 0 && rolagem.scrollLeft + rolagem.clientWidth >= rolagem.scrollWidth - 1, 'hoje ficou fora da vista');
+}));
+await ta('constância: sair da tela limpa o timer e o aviso de aba visível', async () => {
+  const { cp } = cenarioPequeno();
+  const { setTimeout: st, clearTimeout: ct } = window;
+  const { addEventListener: ad, removeEventListener: rm } = document;
+  const vivos = new Set(); // timers longos: os curtos são do Preact
+  const ouvintes = new Set();
+  window.setTimeout = (f, ms, ...a) => { const id = st(f, ms, ...a); if (ms > 1000) vivos.add(id); return id; };
+  window.clearTimeout = (id) => { vivos.delete(id); ct(id); };
+  document.addEventListener = function (tipo, f, ...a) { if (tipo === 'visibilitychange') ouvintes.add(f); return ad.call(this, tipo, f, ...a); };
+  document.removeEventListener = function (tipo, f, ...a) { if (tipo === 'visibilitychange') ouvintes.delete(f); return rm.call(this, tipo, f, ...a); };
+  try {
+    await comRelogio('2026-12-26T12:00:00', async () => {
+      render(null, palco);
+      render(html`<${EstatisticasPage} concurso=${cp} />`, palco);
+      await espera();
+      document.dispatchEvent(new Event('visibilitychange'));
+      eq([vivos.size, ouvintes.size], [1, 1], 'com a tela aberta');
+      render(null, palco);
+      eq([vivos.size, ouvintes.size], [0, 0], 'depois de sair');
+    });
+  } finally {
+    Object.assign(window, { setTimeout: st, clearTimeout: ct });
+    delete document.addEventListener;
+    delete document.removeEventListener;
+  }
 });
 render(null, palco);
 store.data = dadosDoFluxo;

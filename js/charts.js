@@ -165,22 +165,46 @@ export function BarChart({ data, height = 200, yFmt = (v) => v, labelEvery = 1 }
   </svg><${DicaToque} texto=${data[sel] && dica(data[sel])} /></div>`;
 }
 
+/** Dia de hoje (AAAA-MM-DD); redesenha a tela sozinho quando o dia vira. */
+export function useHoje() {
+  const [, setDia] = useState(todayISO);
+  useEffect(() => {
+    let timer;
+    const conferir = () => {
+      clearTimeout(timer);
+      setDia(todayISO()); // mesmo dia: não redesenha
+      const d = new Date();
+      const falta = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - d;
+      // No máximo 1 min por vez: com o aparelho suspenso o timer para, e um único até a meia-noite dispararia horas atrasado.
+      timer = setTimeout(conferir, Math.min(falta, 60000));
+    };
+    conferir();
+    document.addEventListener('visibilitychange', conferir);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', conferir);
+    };
+  }, []);
+  return todayISO();
+}
+
 /** Heatmap de constância (estilo calendário de contribuições). porDia: { 'AAAA-MM-DD': segundos } */
 export function Heatmap({ porDia, semanas = 26 }) {
   const rolagem = useRef();
   const [sel, setSel] = useState(null);
-  // No celular o calendário não cabe inteiro: começa mostrando as semanas mais recentes.
+  const hoje = todayISO();
+  // No celular o calendário não cabe inteiro: mostra as semanas mais recentes ao abrir e quando o dia vira.
   useEffect(() => {
     const el = rolagem.current;
     if (el) el.scrollLeft = el.scrollWidth;
-  }, []);
-  const hoje = todayISO();
+  }, [hoje]);
   const inicio = addDaysISO(weekStartISO(hoje), -7 * (semanas - 1));
   const cel = 13;
   const gap = 3;
   const W = 28 + semanas * (cel + gap);
   const H = 18 + 7 * (cel + gap);
   const nivel = (s) => (!s ? 0 : s < 1800 ? 1 : s < 3600 * 1.5 ? 2 : s < 3600 * 3 ? 3 : 4);
+  const dica = (dia) => `${dia === hoje ? 'Hoje, ' : ''}${fmtDate(dia)}: ${porDia[dia] ? fmtHM(porDia[dia]) : 'sem estudo'}`;
   const cells = [];
   const meses = [];
   let ultimoMes = -1;
@@ -188,10 +212,8 @@ export function Heatmap({ porDia, semanas = 26 }) {
     for (let d = 0; d < 7; d++) {
       const dia = addDaysISO(inicio, w * 7 + d);
       if (dia > hoje) continue;
-      const s = porDia[dia] || 0;
-      const dica = `${fmtDate(dia)}: ${s ? fmtHM(s) : 'sem estudo'}`;
       cells.push(html`<rect x=${28 + w * (cel + gap)} y=${18 + d * (cel + gap)} width=${cel} height=${cel} rx="3"
-        class="heat heat-${nivel(s)}" onClick=${() => setSel(dica)}><title>${dica}</title></rect>`);
+        class="heat heat-${nivel(porDia[dia])}${dia === hoje ? ' heat-hoje' : ''}" onClick=${() => setSel(dia)}><title>${dica(dia)}</title></rect>`);
       if (d === 0) {
         const mes = isoToDate(dia).getMonth();
         if (mes !== ultimoMes) {
@@ -207,5 +229,5 @@ export function Heatmap({ porDia, semanas = 26 }) {
     ${meses}
     ${['seg', '', 'qua', '', 'sex', '', 'dom'].map((t, i) => t && html`<text x="0" y=${18 + i * (cel + gap) + 10} class="eixo">${t}</text>`)}
     ${cells}
-  </svg></div><${DicaToque} texto=${sel} />`;
+  </svg></div><${DicaToque} texto=${sel && dica(sel)} />`;
 }
