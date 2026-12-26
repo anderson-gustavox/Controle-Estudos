@@ -209,37 +209,39 @@ function EscolhaTopico({ assuntos, valor, onChange, sugeridoId }) {
   </div>`;
 }
 
-/** Lista de assuntos com caixa "estudei" e, para os marcados, "concluí a teoria". */
-function ChecklistAssuntos({ assuntos, sel, setSel, concluir, setConcluir }) {
+/** Estudar não é terminar: o tempo conta nos dois casos, e só "Sim, terminei" conclui o assunto no edital. */
+function PerguntaTerminou({ a, terminou, onResponder, explicar }) {
+  return html`<div class="terminou">
+    <span>Terminou este assunto?</span>
+    <div class="abas-mini" role="group" aria-label=${`Terminou ${labelAssunto(a)}?`}>
+      ${[[false, 'Ainda não'], [true, 'Sim, terminei']].map(([v, rotulo]) => html`<button type="button" key=${rotulo} class=${terminou === v ? 'ativo' : ''} aria-pressed=${terminou === v} onClick=${() => onResponder(v)}>${rotulo}</button>`)}
+    </div>
+    ${explicar && html`<small class="texto-suave" role="status">${terminou ? 'O tempo conta e o assunto fica concluído no edital.' : 'O tempo conta e o assunto fica em andamento.'}</small>`}
+  </div>`;
+}
+
+/** Lista de assuntos com caixa "estudei" e, para os marcados, "terminou este assunto?". */
+function ChecklistAssuntos({ assuntos, sel, onMarcar, terminouDe, onTerminou }) {
   const [busca, setBusca] = useState('');
   const termo = norm(busca);
   const visiveis = assuntos.filter((a) => !termo || norm(labelAssunto(a)).includes(termo) || sel.includes(a.id));
-  const alternar = (id) => {
-    if (sel.includes(id)) {
-      setSel(sel.filter((x) => x !== id));
-      setConcluir(concluir.filter((x) => x !== id));
-    } else setSel([...sel, id]);
-  };
   return html`<div>
     ${assuntos.length > 8 && html`<input class="busca-topico" placeholder="Buscar assunto…" value=${busca} onInput=${(e) => setBusca(e.target.value)} />`}
     <div class="lista-check">
-      ${visiveis.map((a) => html`<${LinhaAssunto} key=${a.id} a=${a} marcado=${sel.includes(a.id)} onMarcar=${() => alternar(a.id)}
-        concluido=${concluir.includes(a.id)} onConcluir=${() => setConcluir(concluir.includes(a.id) ? concluir.filter((x) => x !== a.id) : [...concluir, a.id])} />`)}
+      ${visiveis.map((a) => html`<${LinhaAssunto} key=${a.id} a=${a} marcado=${sel.includes(a.id)} onMarcar=${() => onMarcar(a.id)}
+        terminou=${terminouDe(a)} onTerminou=${(v) => onTerminou(a.id, v)} />`)}
       ${!visiveis.length && html`<p class="texto-suave pequeno">Nenhum assunto encontrado.</p>`}
     </div>
   </div>`;
 }
 
-function LinhaAssunto({ a, marcado, onMarcar, concluido, onConcluir, rotulo }) {
+function LinhaAssunto({ a, marcado, onMarcar, terminou, onTerminou, rotulo, explicar }) {
   return html`<div class="linha-check ${marcado ? 'sel' : ''}">
     <label class="check">
       <input type="checkbox" checked=${marcado} onChange=${onMarcar} />
       <span>${rotulo || labelAssunto(a)} <small class="texto-suave">· ${STATUS[a.status]}</small></span>
     </label>
-    ${marcado && !isConcluido(a.status) && html`<label class="check check-mini">
-      <input type="checkbox" checked=${concluido} onChange=${onConcluir} />
-      <span>Concluí a teoria</span>
-    </label>`}
+    ${marcado && !isConcluido(a.status) && html`<${PerguntaTerminou} a=${a} terminou=${terminou} onResponder=${onTerminou} explicar=${explicar} />`}
   </div>`;
 }
 
@@ -422,7 +424,7 @@ export function SessaoOverlay() {
 /* ------------------------------ Finalizar ------------------------------ */
 
 /** Um assunto marcado no edital com o relógio ligado: foi estudo desta sessão, só uma atualização ou um engano? */
-function MarcadoNaSessao({ assunto, daMateria, resposta, onResponder, concluido, onConcluir }) {
+function MarcadoNaSessao({ assunto, antes, daMateria, resposta, onResponder, terminou, onTerminou }) {
   const opcoes = daMateria
     ? [['estudei', 'Estudei agora'], ['manter', 'Só marquei'], ['desfazer', 'Foi sem querer']]
     : [['manter', 'Manter marcado'], ['desfazer', 'Foi sem querer']];
@@ -431,10 +433,7 @@ function MarcadoNaSessao({ assunto, daMateria, resposta, onResponder, concluido,
     <div class="abas-mini" role="group" aria-label=${labelAssunto(assunto)}>
       ${opcoes.map(([v, rotulo]) => html`<button type="button" key=${v} class=${resposta === v ? 'ativo' : ''} aria-pressed=${resposta === v} onClick=${() => onResponder(v)}>${rotulo}</button>`)}
     </div>
-    ${resposta === 'estudei' && !isConcluido(assunto.status) && html`<label class="check check-mini">
-      <input type="checkbox" checked=${concluido} onChange=${onConcluir} />
-      <span>Concluí a teoria</span>
-    </label>`}
+    ${resposta === 'estudei' && !isConcluido(antes) && html`<${PerguntaTerminou} a=${assunto} terminou=${terminou} onResponder=${onTerminou} explicar />`}
   </div>`;
 }
 
@@ -443,7 +442,10 @@ function FinalizarModal({ sessao, bloco, onClose }) {
   const assuntos = assuntosDe(sessao.disciplinaId);
   const conc = getConcurso(sessao.concursoId);
   const [sel, setSel] = useState(sessao.assuntoId ? [sessao.assuntoId] : []);
-  const [concluir, setConcluir] = useState([]);
+  const [terminou, setTerminou] = useState({}); // só o que a pessoa respondeu
+  // Sem resposta, vale o que está no edital: quem marcou como concluído durante a sessão já disse que terminou
+  const terminouDe = (a) => terminou[a.id] ?? isConcluido(a.status);
+  const responderTerminou = (id, v) => setTerminou((t) => ({ ...t, [id]: v }));
   const [blocoFeito, setBlocoFeito] = useState(bloco ? (bloco.segundosFeitos || 0) + seg >= bloco.duracaoMin * 60 * 0.8 : false);
   const [minutos, setMinutos] = useState(Math.round(seg / 60));
   const [q, setQ] = useState({ feitas: '', acertos: '', fonte: conc?.banca || '' });
@@ -464,21 +466,14 @@ function FinalizarModal({ sessao, bloco, onClose }) {
   const jaTemAssunto = !!planejado || marcados.some((m) => daMateria(m.assunto));
   const [outros, setOutros] = useState(false);
 
-  const toggle = (lista, set, id) => set(lista.includes(id) ? lista.filter((x) => x !== id) : [...lista, id]);
-  function marcar(id) {
-    if (sel.includes(id)) {
-      setSel(sel.filter((x) => x !== id));
-      setConcluir(concluir.filter((x) => x !== id));
-    } else setSel([...sel, id]);
+  function desmarcar(ids) {
+    setSel(sel.filter((x) => !ids.includes(x)));
+    setTerminou((t) => Object.fromEntries(Object.entries(t).filter(([id]) => !ids.includes(id))));
   }
+  const marcar = (id) => (sel.includes(id) ? desmarcar([id]) : setSel([...sel, id]));
   function definirOutros(v) {
     setOutros(v);
-    if (!v) {
-      // "Não": desmarca os extras, mantém só o planejado
-      const manter = (l) => l.filter((x) => x === planejado?.id || idsMarcados.has(x));
-      setSel(manter(sel));
-      setConcluir(manter(concluir));
-    }
+    if (!v) desmarcar(demais.map((a) => a.id)); // "Não": desmarca os extras, mantém só o planejado
   }
 
   function salvar() {
@@ -492,8 +487,9 @@ function FinalizarModal({ sessao, bloco, onClose }) {
     if (!(min >= 0)) return setErro('Tempo inválido.');
     // Usa o tempo exato do relógio se não foi editado
     const segundosAjustados = min === Math.round(seg / 60) ? seg : min * 60;
+    const terminados = assuntos.filter((a) => estudados.includes(a.id) && terminouDe(a)).map((a) => a.id);
     const sincronizados = finalizarSessao({
-      assuntoIds: estudados, concluirIds: concluir.filter((id) => estudados.includes(id)), desfazerIds: marcadosCom('desfazer'), marcarBlocoFeito: blocoFeito,
+      assuntoIds: estudados, concluirIds: terminados, incompletosIds: estudados.filter((id) => !terminados.includes(id)), desfazerIds: marcadosCom('desfazer'), marcarBlocoFeito: blocoFeito,
       questoes: feitas > 0 ? { feitas, acertos, fonte: q.fonte } : null, segundosAjustados,
     });
     setUi({ finalizar: false, sessaoMinimizada: false });
@@ -509,6 +505,7 @@ function FinalizarModal({ sessao, bloco, onClose }) {
   }
 
   return html`<${Modal} title="Finalizar sessão" onClose=${onClose}
+    perguntar=${Object.keys(terminou).length + Object.keys(respostas).length > 0 || undefined /* botões não são campos: a janela não os percebe */}
     footer=${html`<button class="btn btn-texto-perigo" onClick=${descartar}><${Icon} name="trash" /> Descartar</button>
       <span class="espaco"></span>
       <button class="btn" data-fechar>Voltar ao relógio</button>
@@ -526,9 +523,9 @@ function FinalizarModal({ sessao, bloco, onClose }) {
     ${marcados.length > 0 && html`<div class="marcados-sessao">
       <h3 class="subtitulo">Você marcou no edital durante esta sessão</h3>
       <p class="texto-suave pequeno">Confirme cada um. “Foi sem querer” devolve o assunto ao que era antes.</p>
-      ${marcados.map(({ assunto: a }) => html`<${MarcadoNaSessao} key=${a.id} assunto=${a} daMateria=${daMateria(a)}
+      ${marcados.map(({ assunto: a, antes }) => html`<${MarcadoNaSessao} key=${a.id} assunto=${a} antes=${antes} daMateria=${daMateria(a)}
         resposta=${respostaDe(a)} onResponder=${(v) => setRespostas((r) => ({ ...r, [a.id]: v }))}
-        concluido=${concluir.includes(a.id)} onConcluir=${() => toggle(concluir, setConcluir, a.id)} />`)}
+        terminou=${terminouDe(a)} onTerminou=${(v) => responderTerminou(a.id, v)} />`)}
     </div>`}
 
     ${assuntos.length === 0
@@ -538,7 +535,7 @@ function FinalizarModal({ sessao, bloco, onClose }) {
         ? html`${planejado && html`<h3 class="subtitulo">Tópico que você pretendia estudar</h3>
           <div class="lista-check lista-planejado">
             <${LinhaAssunto} a=${planejado} marcado=${sel.includes(planejado.id)} rotulo=${html`Estudei <b>${labelAssunto(planejado)}</b>`}
-              onMarcar=${() => marcar(planejado.id)} concluido=${concluir.includes(planejado.id)} onConcluir=${() => toggle(concluir, setConcluir, planejado.id)} />
+              onMarcar=${() => marcar(planejado.id)} terminou=${terminouDe(planejado)} onTerminou=${(v) => responderTerminou(planejado.id, v)} explicar />
           </div>`}
           ${demais.length > 0 && html`<div class="pergunta-extra">
             <span>Você estudou mais algum assunto além ${marcados.length + (planejado ? 1 : 0) > 1 ? 'desses' : 'desse'}?</span>
@@ -547,11 +544,11 @@ function FinalizarModal({ sessao, bloco, onClose }) {
               <button type="button" class=${outros ? 'ativo' : ''} onClick=${() => definirOutros(true)}>Sim</button>
             </div>
           </div>`}
-          ${outros && html`<p class="texto-suave pequeno">Marque os assuntos do edital que você também estudou — eles já são atualizados no edital.</p>
-            <${ChecklistAssuntos} assuntos=${demais} sel=${sel} setSel=${setSel} concluir=${concluir} setConcluir=${setConcluir} />`}`
+          ${outros && html`<p class="texto-suave pequeno">Marque o que você também estudou, mesmo que só uma parte. O que não terminou fica em andamento.</p>
+            <${ChecklistAssuntos} assuntos=${demais} sel=${sel} onMarcar=${marcar} terminouDe=${terminouDe} onTerminou=${responderTerminou} />`}`
         : html`<h3 class="subtitulo">Quais assuntos você estudou?</h3>
-          <p class="texto-suave pequeno">Marque os assuntos do edital — eles já são atualizados no edital (em andamento ou concluídos).</p>
-          <${ChecklistAssuntos} assuntos=${demais} sel=${sel} setSel=${setSel} concluir=${concluir} setConcluir=${setConcluir} />`}
+          <p class="texto-suave pequeno">Marque o que você estudou, mesmo que só uma parte. O que não terminou fica em andamento.</p>
+          <${ChecklistAssuntos} assuntos=${demais} sel=${sel} onMarcar=${marcar} terminouDe=${terminouDe} onTerminou=${responderTerminou} />`}
 
     <h3 class="subtitulo">Questões (opcional)</h3>
     <div class="grade-form grade-3">

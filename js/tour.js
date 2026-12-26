@@ -447,7 +447,7 @@ export const CENAS = [
       else descartarTeste(c);
     },
     titulo: 'Registre o que estudou',
-    texto: 'Os assuntos que você marcar mudam sozinhos no edital. Se fez questões, lance quantas fez e quantas acertou (também dá para lançar depois, na aba Questões).',
+    texto: 'Marque o que estudou e diga se terminou: o que falta fica em andamento no edital. Se fez questões, lance quantas fez e quantas acertou (também dá para lançar depois, na aba Questões).',
     dica: (c) => (ehExemplo(c) ? 'Preencha se quiser e clique em “Salvar”.' : 'Como foi um teste, ao continuar eu descarto este registro.'),
   },
   {

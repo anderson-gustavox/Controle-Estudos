@@ -422,7 +422,8 @@ export function descartarSessao() {
 
 /**
  * Finaliza a sessão ativa.
- * @param {object} r { assuntoIds, concluirIds, desfazerIds?, marcarBlocoFeito, questoes: {feitas, acertos, fonte} | null, segundosAjustados? }
+ * @param {object} r { assuntoIds, concluirIds, incompletosIds?, desfazerIds?, marcarBlocoFeito, questoes: {feitas, acertos, fonte} | null, segundosAjustados? }
+ *   incompletosIds: estudados sem terminar; o que foi concluído nesta sessão volta para em andamento
  *   desfazerIds: marcados sem querer durante a sessão; voltam ao status de antes
  * @returns o que foi concluído também nos outros concursos (como em definirStatus)
  */
@@ -437,6 +438,7 @@ export function finalizarSessao(r) {
     if (!s) return;
     const agora = Date.now();
     for (const { assunto, antes, de } of marcadosNaSessao(d)) {
+      if (r.incompletosIds?.includes(assunto.id) && isConcluido(assunto.status) && !isConcluido(antes)) mudarStatus(d, assunto, 'andamento');
       if (!r.desfazerIds?.includes(assunto.id)) continue;
       mudarStatus(d, assunto, antes);
       if (de) assunto.progressoDe = { ...de }; // se tinha vindo de outro concurso, continua dependendo dele

@@ -470,6 +470,19 @@ export function testesCruzamento(t, eq, ok) {
     A.definirStatus(b.ids.Crase, 'nao_iniciado');
     eq(st(a.ids.Crase), 'nao_iniciado');
   });
+  caso('sessão: "ainda não terminei" recolhe nos outros concursos, menos o que já era deles', () => {
+    const [a, b, c] = ['A', 'B', 'C'].map((n) => criar(n, { Port: ['Crase', 'Verbos'] }));
+    A.definirStatus(c.ids.Verbos, 'concluido');
+    A.definirStatus(a.ids.Verbos, 'nao_iniciado');
+    A.iniciarSessao({ concursoId: a.id, disciplinaId: S.disciplinasDe(a.id)[0].id, duracaoMin: 30 });
+    A.definirStatus(a.ids.Crase, 'concluido');
+    A.definirStatus(a.ids.Verbos, 'concluido');
+    eq(st(b.ids.Crase), 'concluido');
+    const ids = [a.ids.Crase, a.ids.Verbos];
+    A.finalizarSessao({ assuntoIds: ids, concluirIds: [], incompletosIds: ids });
+    eq([a, b, c].map((x) => st(x.ids.Crase)), ['andamento', 'nao_iniciado', 'nao_iniciado']);
+    eq([st(a.ids.Verbos), st(c.ids.Verbos)], ['andamento', 'concluido'], 'conclusão própria do outro fica');
+  });
   caso('sincronia: desmarcar em um nunca sobe o status em outro', () => {
     const [a, b, c] = ['A', 'B', 'C'].map((n) => criar(n, { Port: ['Crase'] }));
     A.definirStatus(a.ids.Crase, 'concluido');

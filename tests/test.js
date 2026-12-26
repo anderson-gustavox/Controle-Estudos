@@ -398,6 +398,63 @@ await ta('marcados com o cronômetro ligado: confirma ao finalizar e desfaz o en
   eq(store.data.sessaoAtiva, null);
   A.excluirConcurso(cx.id);
 });
+await ta('finalizar: "Ainda não" guarda o tempo e deixa em andamento', async () => {
+  const cx = A.criarConcurso({ nome: 'Terminou' });
+  A.salvarDisciplina(cx.id, null, { nome: 'Português' });
+  const [p] = S.disciplinasDe(cx.id);
+  A.salvarAssunto(p.id, null, {}, ['Morfologia', 'Crase', 'Verbos']);
+  const [mor, crase, verbos] = S.assuntosDe(p.id).map((a) => a.id);
+  const st = (id) => S.getAssunto(id).status;
+  const tocar = async (el, texto) => {
+    [...el.querySelectorAll('button')].find((b) => b.textContent.trim() === texto).click();
+    await new Promise((f) => setTimeout(f, 50));
+  };
+  const abrir = (assuntoId, antes) => {
+    A.iniciarSessao({ concursoId: cx.id, disciplinaId: p.id, assuntoId, duracaoMin: 30 });
+    antes?.();
+    ui.finalizar = true;
+    render(null, palco);
+    render(html`<${SessaoOverlay} />`, palco);
+  };
+  const salvar = async () => {
+    await tocar(palco.querySelector('.modal-rodape'), 'Salvar');
+    render(null, palco);
+    return store.data.sessoes.at(-1).assuntoIds;
+  };
+  const resposta = () => palco.querySelector('.terminou .ativo')?.textContent;
+
+  abrir(mor);
+  eq(resposta(), 'Ainda não', 'padrão');
+  eq(await salvar(), [mor], 'o tempo fica no assunto');
+  eq([st(mor), S.getAssunto(mor).concluidoEm], ['andamento', null]);
+
+  abrir(mor);
+  await tocar(palco.querySelector('.terminou'), 'Sim, terminei');
+  const confirmar = window.confirm;
+  let perguntas = 0;
+  window.confirm = () => { perguntas += 1; return false; };
+  try { await tocar(palco.querySelector('.modal-rodape'), 'Voltar ao relógio'); } finally { window.confirm = confirmar; }
+  eq(perguntas, 1, 'fechar com resposta dada pergunta antes');
+  await salvar();
+  eq(st(mor), 'concluido');
+
+  abrir(mor);
+  eq(resposta(), undefined, 'já concluído antes: não pergunta');
+  await salvar();
+  eq(st(mor), 'concluido');
+
+  abrir(mor, () => A.definirStatus(mor, 'revisado'));
+  eq(resposta(), undefined, 'revisado agora: não pergunta');
+  await salvar();
+  eq(st(mor), 'revisado');
+
+  abrir('', () => { A.definirStatus(crase, 'concluido'); A.definirStatus(verbos, 'concluido'); });
+  eq([...palco.querySelectorAll('.terminou .ativo')].map((x) => x.textContent), ['Sim, terminei', 'Sim, terminei'], 'marcado na sessão');
+  await tocar(palco.querySelector('.terminou'), 'Ainda não');
+  eq(await salvar(), [crase, verbos]);
+  eq([st(crase), S.getAssunto(crase).concluidoEm, st(verbos)], ['andamento', null, 'concluido']);
+  A.excluirConcurso(cx.id);
+});
 t('render: wizard do ciclo (novo concurso sem ciclo)', () => {
   const c2 = A.criarConcurso({ nome: 'Outro' });
   aplicarImportacao(c2.id, previa, 'adicionar');
