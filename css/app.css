@@ -587,7 +587,10 @@ textarea { resize: vertical; }
 .lista-check { display: flex; flex-direction: column; gap: 0.25rem; max-height: 280px; overflow-y: auto; border: 1px solid var(--borda); border-radius: var(--raio-p); padding: 0.4rem; }
 .linha-check { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.4rem 0.5rem; border-radius: 6px; flex-wrap: wrap; }
 .linha-check.sel { background: var(--primaria-fundo); }
-.check-mini { font-size: 0.8rem; color: var(--ok-texto); font-weight: 600; }
+.terminou { display: flex; align-items: center; justify-content: space-between; gap: 0.3rem 0.8rem; flex-wrap: wrap; flex: 1 1 100%; font-size: 0.85rem; font-weight: 600; }
+.terminou .abas-mini { margin: 0; flex: 0 1 250px; }
+.terminou .abas-mini button { padding-inline: 0.4rem; white-space: nowrap; }
+.terminou small { flex-basis: 100%; font-weight: 400; }
 
 /* --------------------------------- Modal --------------------------------- */
 .modal-fundo {
@@ -719,7 +722,7 @@ textarea { resize: vertical; }
 .marcado-sessao p { margin: 0 0 0.5rem; overflow-wrap: anywhere; }
 .marcado-sessao .abas-mini { margin: 0; }
 .marcado-sessao .abas-mini button { padding-inline: 0.4rem; }
-.marcado-sessao .check-mini { margin-top: 0.6rem; }
+.marcado-sessao .terminou { margin-top: 0.6rem; }
 
 /* Cancelar sessão */
 .btn-cancelar { color: var(--texto-suave); }
@@ -789,7 +792,8 @@ textarea { resize: vertical; }
   .linha-check { padding: 0.2rem 0.5rem; }
   .linha-check .check { align-items: flex-start; padding: 0.6rem 0; line-height: 1.45; }
   .linha-check .check > span { min-width: 0; overflow-wrap: anywhere; }
-  .linha-check .check-mini { padding-left: 1.8rem; }
+  .terminou .abas-mini { flex: 1 1 210px; }
+  .linha-check .terminou { padding-bottom: 0.5rem; }
   .wizard-passo { width: 44px; height: 44px; }
   .disc-toggle { min-height: 44px; }
 
