@@ -188,10 +188,16 @@ export function useHoje() {
   return todayISO();
 }
 
+/** Cor do dia pelo tempo estudado: [a partir de (horas), legenda]. Limites fixos: a cor de um dia não muda depois. */
+const NIVEIS = [
+  [0, 'sem estudo'], [0, 'menos de 1h'], [1, 'de 1h a 2h'], [2, 'de 2h a 3h30'], [3.5, 'de 3h30 a 5h'], [5, '5h ou mais'],
+];
+const nivelDoDia = (s) => (s > 0 ? NIVEIS.findLastIndex(([h]) => s >= h * 3600) : 0);
+
 /** Heatmap de constância (estilo calendário de contribuições). porDia: { 'AAAA-MM-DD': segundos } */
 export function Heatmap({ porDia, semanas = 26 }) {
   const rolagem = useRef();
-  const [sel, setSel] = useState(null);
+  const [sel, setSel] = useState(null); // { dia } ou { nivel } (tocado na legenda)
   const hoje = todayISO();
   // No celular o calendário não cabe inteiro: mostra as semanas mais recentes ao abrir e quando o dia vira.
   useEffect(() => {
@@ -199,21 +205,27 @@ export function Heatmap({ porDia, semanas = 26 }) {
     if (el) el.scrollLeft = el.scrollWidth;
   }, [hoje]);
   const inicio = addDaysISO(weekStartISO(hoje), -7 * (semanas - 1));
-  const cel = 13;
-  const gap = 3;
+  // Na tela (x1,25) tudo cai em pixel inteiro: 16px, vão de 4px, topo de 25px
+  const cel = 12.8;
+  const gap = 3.2;
+  const topo = 20;
   const W = 28 + semanas * (cel + gap);
-  const H = 18 + 7 * (cel + gap);
-  const nivel = (s) => (!s ? 0 : s < 1800 ? 1 : s < 3600 * 1.5 ? 2 : s < 3600 * 3 ? 3 : 4);
+  const H = topo + 7 * (cel + gap);
   const dica = (dia) => `${dia === hoje ? 'Hoje, ' : ''}${fmtDate(dia)}: ${porDia[dia] ? fmtHM(porDia[dia]) : 'sem estudo'}`;
+  const dicaNivel = (n) => `Esta cor: ${NIVEIS[n][1]}`;
   const cells = [];
+  let anel = null;
   const meses = [];
   let ultimoMes = -1;
   for (let w = 0; w < semanas; w++) {
     for (let d = 0; d < 7; d++) {
       const dia = addDaysISO(inicio, w * 7 + d);
       if (dia > hoje) continue;
-      cells.push(html`<rect x=${28 + w * (cel + gap)} y=${18 + d * (cel + gap)} width=${cel} height=${cel} rx="3"
-        class="heat heat-${nivel(porDia[dia])}${dia === hoje ? ' heat-hoje' : ''}" onClick=${() => setSel(dia)}><title>${dica(dia)}</title></rect>`);
+      const x = 28 + w * (cel + gap);
+      const y = topo + d * (cel + gap);
+      if (dia === hoje) anel = html`<rect class="heat-anel" x=${x - 1.2} y=${y - 1.2} width=${cel + 2.4} height=${cel + 2.4} rx="4.2" />`;
+      cells.push(html`<rect x=${x} y=${y} width=${cel} height=${cel} rx="3"
+        class="heat heat-${nivelDoDia(porDia[dia])}${dia === hoje ? ' heat-hoje' : ''}" onClick=${() => setSel({ dia })}><title>${dica(dia)}</title></rect>`);
       if (d === 0) {
         const mes = isoToDate(dia).getMonth();
         if (mes !== ultimoMes) {
@@ -227,7 +239,9 @@ export function Heatmap({ porDia, semanas = 26 }) {
   }
   return html`<div class="heatmap-wrap" ref=${rolagem}><svg class="grafico heatmap" viewBox="0 0 ${W} ${H}" width=${W * 1.25} height=${H * 1.25} role="img" aria-label="Constância de estudo">
     ${meses}
-    ${['seg', '', 'qua', '', 'sex', '', 'dom'].map((t, i) => t && html`<text x="0" y=${18 + i * (cel + gap) + 10} class="eixo">${t}</text>`)}
+    ${['seg', '', 'qua', '', 'sex', '', 'dom'].map((t, i) => t && html`<text x="0" y=${topo + i * (cel + gap) + 10} class="eixo">${t}</text>`)}
     ${cells}
-  </svg></div><${DicaToque} texto=${sel && dica(sel)} />`;
+    ${anel}
+  </svg></div><${DicaToque} texto=${sel && (sel.dia ? dica(sel.dia) : dicaNivel(sel.nivel))} />
+  <div class="legenda-heat texto-suave pequeno">menos ${NIVEIS.map((_, n) => html`<span class="heat-q heat-${n}" title=${dicaNivel(n)} onClick=${() => setSel({ nivel: n })}></span>`)} mais <span class="heat-legenda-hoje"><span class="heat-q heat-q-hoje"></span> hoje</span></div>`;
 }
