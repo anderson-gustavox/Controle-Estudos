@@ -326,14 +326,19 @@ textarea { resize: vertical; }
 .ritmo-ritmo { background: rgba(245, 158, 11, 0.12); color: var(--aviso-texto); }
 .ritmo-ritmo .ritmo-ponto { background: var(--aviso); }
 .ritmo-atrasado { background: var(--primaria-fundo); color: var(--primaria-texto); }
-.ritmo-atrasado .ritmo-ponto { background: var(--primaria); animation: pulso 1.6s infinite; }
+.ritmo-atrasado .ritmo-ponto { background: var(--primaria); }
 .ritmo-barras { display: flex; flex-direction: column; gap: 0.5rem; }
 .ritmo-linha { display: grid; grid-template-columns: 110px 1fr 46px; align-items: center; gap: 0.6rem; font-size: 0.85rem; }
 .ritmo-linha b { text-align: right; }
 .ritmo-info { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.88rem; color: var(--texto-suave); }
 .ritmo-info b { color: var(--texto); }
 
-@keyframes pulso { 0%, 100% { box-shadow: 0 0 0 0 rgba(225, 29, 46, 0.6); } 50% { box-shadow: 0 0 0 6px rgba(225, 29, 46, 0); } }
+/* O halo é uma cópia do ponto que cresce e some: só transform e opacity, sem repintar a tela a cada quadro (box-shadow repintava) */
+.ritmo-atrasado .ritmo-ponto, .ponto-vivo { position: relative; }
+.ritmo-atrasado .ritmo-ponto::after, .ponto-vivo::after {
+  content: ''; position: absolute; inset: 0; border-radius: 50%; background: rgb(225, 29, 46); opacity: 0; animation: pulso 1.6s infinite;
+}
+@keyframes pulso { 0%, 100% { opacity: 0.6; transform: none; } 50% { opacity: 0; transform: scale(2.3); } }
 
 /* -------------------------------- Edital -------------------------------- */
 .opcoes-cadastro { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; }
@@ -585,8 +590,9 @@ textarea { resize: vertical; }
 .pilula-sessao.pausado { border-color: var(--aviso); }
 .pilula-tempo { font-family: var(--fonte-titulo); font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .pilula-nome { font-size: 0.85rem; color: var(--texto-suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
-.ponto-vivo { width: 9px; height: 9px; border-radius: 50%; background: var(--primaria); animation: pulso 1.6s infinite; }
-.pausado .ponto-vivo { background: var(--aviso); animation: none; }
+.ponto-vivo { width: 9px; height: 9px; border-radius: 50%; background: var(--primaria); }
+.pausado .ponto-vivo { background: var(--aviso); }
+.pausado .ponto-vivo::after { content: none; }
 
 .bloco-destaque { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.9rem 1rem; border-radius: var(--raio-p); background: var(--card-2); border-left: 4px solid var(--cor); margin-bottom: 1rem; }
 .bloco-destaque strong { font-family: var(--fonte-titulo); font-size: 1.5rem; text-transform: uppercase; }
@@ -917,6 +923,7 @@ textarea { resize: vertical; }
 
   /* Modais: folha embaixo, sempre dentro da parte visível (o teclado empurra o rodapé para cima) */
   .modal-fundo {
+    backdrop-filter: none; /* sob o fundo escuro o desfoque mal aparece, e refazê-lo a cada quadro pesa no celular */
     top: var(--tela-topo, 0px); bottom: var(--teclado, 0px); padding: calc(env(safe-area-inset-top, 0px) + 0.75rem) 0 0;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr); align-items: end;
   }
@@ -962,6 +969,9 @@ textarea { resize: vertical; }
   .disc-meta .disc-contagem { margin-left: auto; }
   .assuntos { padding: 0.2rem 0.75rem 0.5rem; }
   .assunto { position: relative; flex-wrap: wrap; align-items: flex-start; gap: 0.4rem 0.75rem; padding: 0.75rem 0 0.75rem 0.2rem; }
+  /* A lista pode ter centenas de linhas: o navegador só monta as que estão perto da tela. A linha com o menu aberto sai
+     da regra, que prenderia a folha do menu (position: fixed) dentro dela. */
+  .assunto:not(:has(.menu-lista)) { content-visibility: auto; contain-intrinsic-height: auto 100px; overflow-clip-margin: 16px; }
   .assunto-texto { padding-right: 2.6rem; overflow-wrap: anywhere; }
   .assunto-meta { width: 100%; justify-content: flex-start; padding-left: 2.15rem; }
   .assunto-meta > .menu { position: absolute; top: 0.2rem; right: -0.35rem; }

@@ -1,6 +1,6 @@
 // Gráficos em SVG puro: rosca do ciclo, anel do temporizador, linha, barras e heatmap.
 
-import { html, useEffect, useRef, useState } from '../vendor/preact-htm.js';
+import { html, useEffect, useMemo, useRef, useState } from '../vendor/preact-htm.js';
 import { semAnimacao } from './movimento.js';
 import { todayISO, addDaysISO, weekStartISO, isoToDate, monthShort, fmtHM, fmtDate } from './utils.js';
 
@@ -124,21 +124,25 @@ export function Ring({ progress, size = 300, thickness = 14, cor = 'var(--primar
   const c = size / 2;
   const r = c - thickness / 2 - 4;
   const circ = TAU * r;
-  const p = Math.max(0, Math.min(1, progress));
-  const ticks = [];
-  for (let i = 0; i < 60; i++) {
+  // De meio em meio pixel: num bloco de 1 h o arco anda menos que isso por segundo, e cada mudança repinta o anel e a sombra
+  const p = Math.round(Math.max(0, Math.min(1, progress)) * circ * 2) / (circ * 2);
+  // Só desliza quando o salto aparece (bloco curto, "+5"): menos de 2px por vez, deslizar seria repintar sem ninguém ver
+  const antes = useRef(p);
+  const desliza = Math.abs(p - antes.current) * circ > 2;
+  antes.current = p;
+  const ticks = useMemo(() => Array.from({ length: 60 }, (_, i) => {
     const a = (i / 60) * TAU;
     const [x0, y0] = pt(c, c, r - thickness - 6, a);
     const [x1, y1] = pt(c, c, r - thickness - (i % 5 === 0 ? 16 : 10), a);
-    ticks.push(html`<line x1=${x0} y1=${y0} x2=${x1} y2=${y1} class=${i % 5 === 0 ? 'tick tick-forte' : 'tick'} />`);
-  }
+    return html`<line x1=${x0} y1=${y0} x2=${x1} y2=${y1} class=${i % 5 === 0 ? 'tick tick-forte' : 'tick'} />`;
+  }), [size, thickness]);
   return html`<div class="anel" style=${{ width: size + 'px', height: size + 'px' }}>
     <svg viewBox="0 0 ${size} ${size}" width=${size} height=${size} aria-hidden="true">
       ${ticks}
       <circle cx=${c} cy=${c} r=${r} fill="none" stroke="var(--trilho)" stroke-width=${thickness} />
       <circle class="anel-progresso" cx=${c} cy=${c} r=${r} fill="none" stroke=${cor} stroke-width=${thickness}
         stroke-linecap="round" stroke-dasharray=${circ} stroke-dashoffset=${circ * (1 - p)}
-        transform="rotate(-90 ${c} ${c})" />
+        transform="rotate(-90 ${c} ${c})" style=${desliza ? undefined : { transition: 'stroke 0.3s' }} />
       ${p > 0 && (() => {
         const [x, y] = pt(c, c, r, p * TAU);
         return html`<circle cx=${x} cy=${y} r=${thickness / 2 + 3} fill=${cor} class="anel-ponta" />`;

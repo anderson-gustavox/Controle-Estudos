@@ -123,8 +123,10 @@ export function fmtClock(seconds) {
   return h > 0 ? `${h}:${pad(m)}:${pad(ss)}` : `${pad(m)}:${pad(ss)}`;
 }
 
+// Montar o formato custa bem mais que usá-lo, e a tela do edital formata centenas de números de uma vez.
+const formatos = {};
 export const fmtNum = (n, dec = 0) =>
-  Number(n || 0).toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  (formatos[dec] ??= new Intl.NumberFormat('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec })).format(Number(n || 0));
 
 export const fmtPct = (ratio, dec = 0) =>
   ratio === null || ratio === undefined || isNaN(ratio) ? '—' : `${fmtNum(ratio * 100, dec)}%`;

@@ -1,7 +1,7 @@
 // Sessão de estudo: escolher o que estudar, temporizador em anel, finalizar e registrar.
 
 import { html, useState, useEffect, useLayoutEffect, useRef } from '../vendor/preact-htm.js';
-import { store, ui, setUi } from './store.js';
+import { store, ui, setUi, avisarMudanca } from './store.js';
 import {
   iniciarSessao, pausarSessao, retomarSessao, adicionarTempo, finalizarSessao, descartarSessao,
   segundosLiquidos, marcarAvisado, erroQuestoes, marcadosNaSessao,
@@ -14,7 +14,7 @@ import { Ring } from './charts.js';
 import { Modal, Icon, Field, toast, ProgressBar, Deslizante, useVoltar, ehToque } from './ui.js';
 import { semAnimacao, despedir, voarEmArco } from './movimento.js';
 import { avisarSincronia } from './vinculosModal.js';
-import { fmtClock, fmtHM, STATUS, isConcluido, norm } from './utils.js';
+import { fmtClock, fmtHM, STATUS, isConcluido, norm, todayISO } from './utils.js';
 
 /* ------------------------- Escolher o que estudar ------------------------- */
 
@@ -297,18 +297,25 @@ function avisarFim(s, limite = false) {
 
 /* ---------------------------- Relógio global ---------------------------- */
 
-/** Mantém o título da aba e o aviso de fim de bloco, mesmo com a sessão minimizada. */
+/**
+ * Mantém o título da aba e o aviso de fim de bloco, mesmo com a sessão minimizada. Não redesenha nada: quem mostra o
+ * tempo usa useSegundos. Redesenhar o app inteiro a cada meio segundo travava o celular.
+ */
 export function useRelogioSessao() {
-  const [, tick] = useState(0);
   const s = store.data.sessaoAtiva;
   useEffect(() => {
     if (!s) {
       document.title = 'Zera Edital';
       return;
     }
+    let dia = todayISO();
     const h = setInterval(() => {
       const atual = store.data.sessaoAtiva;
       if (!atual) return;
+      if (dia !== todayISO()) { // virou o dia: "hoje" e "nesta semana" mudaram nas telas abertas
+        dia = todayISO();
+        avisarMudanca();
+      }
       const seg = segundosLiquidos(atual);
       if (atual.limiteSeg && !atual.avisadoLimite && seg >= atual.limiteSeg) {
         avisarFim(atual, true);
@@ -320,10 +327,29 @@ export function useRelogioSessao() {
       }
       const resta = atual.alvoSeg - seg;
       document.title = `${atual.pausadoEm ? '⏸' : '▶'} ${resta >= 0 ? fmtClock(resta) : '+' + fmtClock(-resta)} · ${nomeDisciplina(atual.disciplinaId)}`;
-      tick((n) => n + 1);
     }, 500);
     return () => clearInterval(h);
   }, [s?.id]);
+}
+
+/** Redesenha só o componente que o usa, uma vez por segundo, no instante em que o número do relógio muda. Pausado, não redesenha. */
+function useSegundos(s) {
+  const [, tick] = useState(0);
+  const andando = !!s && !s.pausadoEm;
+  useEffect(() => {
+    if (!andando) return;
+    let h;
+    const marcar = () => {
+      const atual = store.data.sessaoAtiva;
+      const passou = atual ? segundosLiquidos(atual) % 1 : 0;
+      h = setTimeout(() => {
+        tick((n) => n + 1);
+        marcar();
+      }, (1 - passou) * 1000 + 15);
+    };
+    marcar();
+    return () => clearTimeout(h);
+  }, [s?.id, andando]);
 }
 
 /* --------------------------- Tela do temporizador --------------------------- */
@@ -351,6 +377,7 @@ export function SessaoOverlay() {
   const s = store.data.sessaoAtiva;
   const [foco, setFoco] = useState(false);
   const ref = useRef();
+  useSegundos(s);
   useVoltar(!!s && !ui.sessaoMinimizada, () => setUi({ sessaoMinimizada: true })); // Voltar minimiza; o tempo continua
   if (!s) return null;
   const seg = segundosLiquidos(s);
