@@ -574,12 +574,35 @@ await ta('questões com o relógio ligado: pergunta o tópico, confere no fim e 
   eq(store.data.sessoes.at(-1).assuntoIds, [crase, verbos]);
   eq(S.getAssunto(crase).status, 'andamento');
 
+  const limite = store.data.questoes.length;
+  await abrir();
+  A.lancarNaSessao({ assuntoId: crase, feitas: 10, acertos: 8 });
+  ui.finalizar = true;
+  await desenhar();
+  const sim = async () => { [...palco.querySelectorAll('.abas-sim-nao')].at(-1).querySelectorAll('button')[1].click(); await espera(); };
+  await sim();
+  await digitar(0, '20');
+  await digitar(1, '15');
+  palco.querySelector('.lancadas .btn-icone').click();
+  await espera();
+  ok(!palco.querySelector('.lancadas') && palco.textContent.includes('Quer lançar alguma questão?'), 'retirou a única');
+  ok(!palco.querySelector('.linha-check.sel'), 'sem lançamento, o assunto deixa de vir marcado');
+  eq([...palco.querySelectorAll('.questoes-sessao input[type=number]')].map((e) => e.value), ['20', '15'], 'retirar não apaga o que foi digitado');
+  await tocar('Salvar');
+  eq([store.data.questoes.slice(limite).map((q) => [q.assuntoId, q.feitas]), store.data.sessoes.at(-1).assuntoIds], [[[null, 20]], []]);
+  store.data.questoes.length = limite;
+
   await abrir(mor);
   await tocar('Lançar questões');
   eq(palco.querySelector('.topico-escolhido b').textContent, 'Morfologia', 'o tópico planejado já vem escolhido');
   A.lancarNaSessao({ assuntoId: mor, feitas: 2, acertos: 1 });
   A.excluirAssunto(mor);
   eq(store.data.sessaoAtiva.questoes[0].assuntoId, null, 'assunto excluído: fica na matéria');
+  await digitar(0, '3');
+  await digitar(1, '3');
+  await palco.querySelector('.modal-rodape .btn-primario').click();
+  await espera();
+  eq([store.data.sessaoAtiva.questoes.length, !!palco.querySelector('.escolha-topico')], [1, true], 'tópico excluído com a janela aberta: pergunta de novo');
   A.descartarSessao();
   eq(lancadas().length, 3, 'descartar a sessão descarta os lançamentos');
   await espera();

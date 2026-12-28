@@ -19,10 +19,10 @@ import { fmtClock, fmtHM, fmtDateShort, fmtPct, STATUS, isConcluido, norm, today
 /* ------------------------- Escolher o que estudar ------------------------- */
 
 /** Leva a tela do modal até `el`, com o foco junto. Não mexe em nada se ele já está inteiro à vista. */
-function rolarAte(el) {
+function rolarAte(el, focar = true) {
   const corpo = el?.closest('.modal-corpo');
   if (!corpo) return;
-  el.focus({ preventScroll: true }); // tira o foco da busca (fecha o teclado) e leva o leitor de tela junto
+  if (focar) el.focus({ preventScroll: true }); // tira o foco da busca (fecha o teclado) e leva o leitor de tela junto
   const a = el.getBoundingClientRect();
   const c = corpo.getBoundingClientRect();
   if (a.top >= c.top && a.bottom <= c.bottom) return;
@@ -191,7 +191,7 @@ function EscolhaTopico({ assuntos, valor, onChange, sugeridoId, livre = ['Tópic
   const termo = norm(busca);
   const visiveis = assuntos.filter((a) => !termo || norm(labelAssunto(a)).includes(termo) || a.id === valor);
   return html`<div class="escolha-topico">
-    ${assuntos.length > 8 && html`<input class="busca-topico" placeholder="Buscar tópico…" value=${busca} onInput=${(e) => setBusca(e.target.value)} />`}
+    ${assuntos.length > 8 && html`<input class="busca-topico" placeholder="Buscar tópico…" value=${busca} onKeyDown=${(e) => e.key === 'Enter' && e.preventDefault()} onInput=${(e) => setBusca(e.target.value)} />`}
     <div class="lista-topicos ${termo ? 'buscando' : ''}" role="radiogroup" aria-label="Tópico" ref=${lista}>
       <button type="button" role="radio" aria-checked=${valor === ''} class="topico-opcao topico-livre ${valor === '' ? 'sel' : ''}" onClick=${() => onChange('')}>
         <span class="radio-marca"></span>
@@ -407,7 +407,7 @@ export function SessaoOverlay() {
     const novo = !foco;
     setFoco(novo);
     try {
-      if (novo && !document.fullscreenElement) await ref.current?.requestFullscreen?.();
+      if (novo && !document.fullscreenElement) await document.documentElement.requestFullscreen?.(); // a página toda: os avisos ficam fora da tela do relógio
       if (!novo && document.fullscreenElement) await document.exitFullscreen();
     } catch {}
   }
@@ -613,7 +613,7 @@ function QuestoesDaSessao({ q, fonte, onFonte, titulo }) {
   const erroDe = (i) => (q.conferir ? erroDaLinha(i.valor) : null);
   const lista = q.varios && q.porAssunto;
   const { feitas, acertos } = q.soma;
-  return html`<div class="questoes-sessao">
+  return html`<div class="questoes-sessao" tabindex="-1">
     <div class="questoes-topo">
       <h3 class="subtitulo">${titulo}</h3>
       ${q.varios && html`<${Deslizante} rotulo="Como lançar as questões" valor=${q.porAssunto ? 'assunto' : 'total'} onChange=${q.setModo} opcoes=${MODOS_QUESTOES} />`}
@@ -647,12 +647,17 @@ const resumoQuestoes = (lista) => {
 };
 
 /** O que já foi lançado com o relógio ligado, com a opção de tirar o que saiu errado. */
-function QuestoesLancadas({ lista, titulo }) {
+function QuestoesLancadas({ lista, titulo, onTirar }) {
+  const ref = useRef();
   function tirar(q) {
-    const devolver = tirarDaSessao(q.id);
+    const janela = ref.current.closest('.modal');
+    const aoDesfazer = onTirar?.(q);
+    const tirada = tirarDaSessao(q.id);
+    const devolver = () => { tirada(); aoDesfazer?.(); };
+    setTimeout(() => (ref.current || janela)?.focus({ preventScroll: true }), 0); // a lixeira tocada some: o foco fica por perto
     toast('Lançamento retirado.', 'ok', { rotulo: 'Desfazer', descricao: 'Devolver o lançamento', fazer: devolver });
   }
-  return html`<div class="lancadas" role="group" aria-label=${titulo}>
+  return html`<div class="lancadas" ref=${ref} tabindex="-1" role="group" aria-label=${titulo}>
     <p class="lancadas-titulo">${titulo} <span class="texto-suave">· ${resumoQuestoes(lista)}</span></p>
     <ul>
       ${lista.map((q) => {
@@ -679,7 +684,9 @@ function LancarQuestoes({ sessao, onClose }) {
     if (ultima) return existe(ultima.assuntoId) ? ultima.assuntoId : '';
     return existe(sessao.assuntoId) ? sessao.assuntoId : null;
   });
-  const [escolhendo, setEscolhendo] = useState(topico === null);
+  const [trocando, setTrocando] = useState(false);
+  const falta = () => topico === null || (topico !== '' && !getAssunto(topico)); // ou foi excluído em outro aparelho
+  const escolhendo = trocando || falta();
   const [v, setV] = useState(EM_BRANCO);
   const [fonte, setFonte] = useState(ultima?.fonte ?? (getConcurso(sessao.concursoId)?.banca || ''));
   const [erro, setErro] = useState('');
@@ -688,15 +695,19 @@ function LancarQuestoes({ sessao, onClose }) {
 
   function escolher(id) {
     setTopico(id);
-    setEscolhendo(false);
+    setTrocando(false);
     setErro('');
     // A lista some: o foco segue para o próximo passo. No toque, focar um campo abriria o teclado sem pedir
     setTimeout(() => form.current?.querySelector(ehToque() ? '.topico-escolhido' : 'input[type=number]')?.focus(), 0);
   }
+  function trocar() {
+    setTrocando(true);
+    setTimeout(() => form.current?.querySelector('.topico-opcao.sel')?.focus(), 0);
+  }
   function salvar(e) {
     e.preventDefault();
     if (salvo.current) return; // toque duplo
-    if (topico === null) return setErro('Escolha de qual tópico são as questões.');
+    if (falta()) return setErro('Escolha de qual tópico são as questões.');
     const q = { assuntoId: topico || null, feitas: Number(v.feitas), acertos: Number(v.acertos), fonte: fonte.trim() };
     const erroQ = erroQuestoes(q.feitas, q.acertos);
     if (erroQ) return setErro(erroQ);
@@ -706,7 +717,7 @@ function LancarQuestoes({ sessao, onClose }) {
     onClose();
   }
 
-  const nome = topico ? labelAssunto(getAssunto(topico)) : 'Matéria inteira';
+  const nome = topico && !falta() ? labelAssunto(getAssunto(topico)) : 'Matéria inteira';
   return html`<${Modal} title="Lançar questões" onClose=${onClose}
     footer=${html`<button type="button" class="btn" data-fechar>Voltar ao relógio</button>
       <button type="submit" form="form-lancar" class="btn btn-primario"><${Icon} name="check" /> Lançar</button>`}>
@@ -715,16 +726,17 @@ function LancarQuestoes({ sessao, onClose }) {
         ? html`<div class="campo" role="group" aria-label="Tópico das questões">
             <span class="campo-label">De qual tópico são as questões?</span>
             <${EscolhaTopico} assuntos=${assuntos} valor=${topico} onChange=${escolher} livre=${['Matéria inteira', 'questões misturadas']} />
+            ${erro && falta() && html`<p class="erro-msg" role="alert">${erro}</p>`}
           </div>`
         : assuntos.length > 0 && html`<div class="topico-escolhido" tabindex="-1" style=${{ '--cor': corDisciplina(sessao.disciplinaId) }}>
             <span><small class="campo-label">Tópico</small><b>${nome}</b></span>
-            <button type="button" class="btn-link" onClick=${() => setEscolhendo(true)}>Trocar</button>
+            <button type="button" class="btn-link" onClick=${trocar}>Trocar</button>
           </div>`}
       <div class="grade-form grade-3">
-        <${CamposQuestoes} item=${{ valor: v, mudar: (novo) => { setV({ ...v, ...novo }); setErro(''); } }} erro=${topico !== null && erro} />
+        <${CamposQuestoes} item=${{ valor: v, mudar: (novo) => { setV({ ...v, ...novo }); setErro(''); } }} erro=${!falta() && erro} />
         <${Field} label="Fonte / banca"><input value=${fonte} onInput=${(e) => setFonte(e.target.value)} /><//>
       </div>
-      ${erro && html`<p class="erro-msg" role="alert">${erro}</p>`}
+      ${erro && !falta() && html`<p class="erro-msg" role="alert">${erro}</p>`}
       <p class="texto-suave pequeno">O relógio continua contando. No fim da sessão você confere tudo antes de salvar.</p>
     </form>
     ${lancadas.length > 0 && html`<${QuestoesLancadas} lista=${lancadas} titulo="Já lançadas" />`}
@@ -737,7 +749,7 @@ function FinalizarModal({ sessao, bloco, onClose }) {
   const conc = getConcurso(sessao.concursoId);
   // Quem lançou questões de um assunto com o relógio ligado o estudou: ele já vem marcado, para confirmar
   const lancadas = sessao.questoes || [];
-  const [idsLancados] = useState(() => [...new Set(lancadas.map((q) => q.assuntoId))].filter((id) => id && id !== sessao.assuntoId && assuntos.some((a) => a.id === id)));
+  const idsLancados = [...new Set(lancadas.map((q) => q.assuntoId))].filter((id) => id && id !== sessao.assuntoId && assuntos.some((a) => a.id === id));
   const [sel, setSel] = useState([...(sessao.assuntoId ? [sessao.assuntoId] : []), ...idsLancados]);
   const [terminou, setTerminou] = useState({}); // só o que a pessoa respondeu
   // Sem resposta, vale o que está no edital: quem marcou como concluído durante a sessão já disse que terminou
@@ -765,7 +777,19 @@ function FinalizarModal({ sessao, bloco, onClose }) {
   const jaTemAssunto = !!planejado || comQuestoes.length > 0 || marcados.some((m) => daMateria(m.assunto));
   const [outros, setOutros] = useState(false);
   const [maisQuestoes, setMaisQuestoes] = useState(false);
-  const perguntarMais = lancadas.length > 0; // já lançou: só abre os campos se tiver mais
+  // Já lançou: os campos só abrem se tiver mais. Decidido ao abrir: retirar e desfazer não pode sumir com o que foi digitado
+  const [perguntarMais] = useState(lancadas.length > 0);
+  const camposQuestoes = useRef();
+  useEffect(() => {
+    if (maisQuestoes) rolarAte(camposQuestoes.current?.querySelector('.questoes-sessao'), ehToque()); // os campos nascem fora da vista
+  }, [maisQuestoes]);
+  /** Sem nenhum lançamento, o assunto que só estava marcado por causa deles deixa de estar; desfazer marca de novo. */
+  function aoTirar(q) {
+    const id = q.assuntoId;
+    if (!idsLancados.includes(id) || !sel.includes(id) || lancadas.some((x) => x.id !== q.id && x.assuntoId === id)) return undefined;
+    setSel((atual) => atual.filter((x) => x !== id));
+    return () => setSel((atual) => (atual.includes(id) ? atual : [...atual, id]));
+  }
 
   function desmarcar(ids) {
     setSel(sel.filter((x) => !ids.includes(x)));
@@ -860,14 +884,14 @@ function FinalizarModal({ sessao, bloco, onClose }) {
           <p class="texto-suave pequeno">Marque o que você estudou, mesmo que só uma parte. O que não terminou fica em andamento.</p>
           <${ChecklistAssuntos} assuntos=${demais} sel=${sel} onMarcar=${marcar} terminouDe=${terminouDe} onTerminou=${responderTerminou} />`}
 
-    ${perguntarMais && html`<h3 class="subtitulo">Questões</h3>
-      <${QuestoesLancadas} lista=${lancadas} titulo="Lançadas durante o estudo" />
-      <div class="pergunta-extra">
-        <span>Quer lançar mais alguma questão?</span>
+    ${(perguntarMais || lancadas.length > 0) && html`<h3 class="subtitulo">Questões</h3>`}
+    ${lancadas.length > 0 && html`<${QuestoesLancadas} lista=${lancadas} titulo="Lançadas durante o estudo" onTirar=${aoTirar} />`}
+    ${perguntarMais && html`<div class="pergunta-extra">
+        <span>Quer lançar ${lancadas.length ? 'mais alguma' : 'alguma'} questão?</span>
         <${Deslizante} cls="abas-mini abas-sim-nao" rotulo="Lançar mais alguma questão?" valor=${maisQuestoes} onChange=${setMaisQuestoes}
           opcoes=${[{ v: false, rotulo: 'Não' }, { v: true, rotulo: 'Sim' }]} />
       </div>`}
-    ${(!perguntarMais || maisQuestoes) && html`<${QuestoesDaSessao} q=${questoes} fonte=${fonte} onFonte=${setFonte} titulo=${perguntarMais ? 'Mais questões' : 'Questões (opcional)'} />`}
+    <div ref=${camposQuestoes}>${(!perguntarMais || maisQuestoes) && html`<${QuestoesDaSessao} q=${questoes} fonte=${fonte} onFonte=${setFonte} titulo=${lancadas.length ? 'Mais questões' : perguntarMais ? 'Novas questões' : 'Questões (opcional)'} />`}</div>
     ${sessao.limiteSeg && Number(minutos) * 60 > sessao.limiteSeg + 30 && html`<p class="alerta alerta-aviso pequeno">
       Só <b>${fmtHM(sessao.limiteSeg)}</b> entram no ciclo (limite de ${nomeDisciplina(sessao.disciplinaId)}). O restante conta apenas nas estatísticas.
     </p>`}
