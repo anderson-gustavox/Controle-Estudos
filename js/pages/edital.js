@@ -1,10 +1,10 @@
-import { html, useState, useRef, useLayoutEffect } from '../../vendor/preact-htm.js';
+import { html, Component, useState, useRef, useEffect, useLayoutEffect } from '../../vendor/preact-htm.js';
 import { setUi } from '../store.js';
 import {
   salvarDisciplina, excluirDisciplina, moverDisciplina, salvarAssunto, excluirAssunto, definirStatus,
 } from '../actions.js';
 import {
-  disciplinasDe, assuntosDe, horasPorAssunto, horasPorDisciplina, questoesStats, corDisciplina, editalProgresso,
+  getConcurso, disciplinasDe, assuntosDe, horasPorAssunto, horasPorDisciplina, questoesStats, corDisciplina, editalProgresso,
 } from '../selectors.js';
 import { baixarModelo, exportarEdital } from '../importer.js';
 import { ImportModal, PromptIAModal } from '../importModal.js';
@@ -213,6 +213,56 @@ function StatusSelect({ assunto }) {
   </select>`;
 }
 
+/** O que aparece na linha do assunto. As ações alteram o mesmo objeto, então comparar o objeto não diria que ele mudou. */
+const retrato = (a) => JSON.stringify([a.nome, a.subassunto, a.legislacao, a.incidencia, a.status, a.foraDoEdital, a.progressoDe, a.progressoDe && getConcurso(a.progressoDe.concursoId)?.nome]);
+
+/** Uma linha do edital. São centenas: a cada mudança na tela, só se redesenham as que mudaram. */
+class LinhaAssunto extends Component {
+  shouldComponentUpdate(novas) {
+    return Object.keys(novas).some((k) => novas[k] !== this.props[k]);
+  }
+
+  /** `retrato`: ver acima. `onEditar` precisa ser sempre a mesma função, senão toda linha se redesenha. */
+  render({ assunto: a, segundos, feitas, pct, discCompleta, editalCompleto, onEditar }) {
+    return html`<div class="assunto ${isConcluido(a.status) ? 'concluido' : ''}">
+      <${CheckAssunto} assunto=${a} conta=${!a.foraDoEdital} discCompleta=${discCompleta} editalCompleto=${editalCompleto} />
+      <div class="assunto-texto">
+        <span class="assunto-nome">${a.nome}</span>
+        ${a.subassunto && html`<span class="assunto-sub">${a.subassunto}</span>`}
+        ${a.legislacao && html`<span class="assunto-leg">${a.legislacao}</span>`}
+        ${a.foraDoEdital && html`<span data-dica="Este assunto não está na última planilha de edital que você enviou. Ele ficou porque você quis manter."><${Badge} tipo="aviso">Fora do edital novo<//></span>`}
+        <${OrigemProgresso} assunto=${a} />
+      </div>
+      <div class="assunto-meta">
+        ${a.incidencia && html`<span class="inc inc-${a.incidencia}" data-dica="Incidência: o quanto este assunto costuma cair em prova.">${INCIDENCIA_LABEL[a.incidencia]}</span>`}
+        ${segundos > 0 && html`<span class="texto-suave pequeno">${fmtHM(segundos)}</span>`}
+        ${feitas !== undefined && html`<span class="pequeno ${pct < 0.6 ? 'txt-perigo' : pct < 0.75 ? 'txt-aviso' : 'txt-ok'}">${fmtPct(pct)} · ${feitas}q</span>`}
+        <${StatusSelect} assunto=${a} />
+        <${Menu} trigger=${html`<button class="btn-icone btn-icone-p" aria-label="Opções do assunto"><${Icon} name="menu" size=${16} /></button>`}>
+          <button onClick=${() => setUi({ iniciar: { livre: true, disciplinaId: a.disciplinaId, assuntoId: a.id } })}><${Icon} name="play" /> Estudar agora</button>
+          <button onClick=${() => onEditar({ disciplinaId: a.disciplinaId, assunto: a })}><${Icon} name="edit" /> Editar</button>
+          <button class="perigo" onClick=${() => confirm(`Excluir "${a.nome}"?`) && excluirAssunto(a.id)}><${Icon} name="trash" /> Excluir</button>
+        <//>
+      </div>
+    </div>`;
+  }
+}
+
+const LINHAS_NA_ENTRADA = 60;
+/**
+ * Quantas linhas já podem ser montadas. Ao entrar na página, só as primeiras (bem mais do que cabe na tela); o resto vem
+ * em seguida, aos poucos, para a troca de aba responder na hora e a tela não congelar enquanto a lista é montada.
+ */
+function useLinhasAosPoucos(total) {
+  const [n, setN] = useState(LINHAS_NA_ENTRADA);
+  useEffect(() => {
+    if (n >= total) return;
+    const h = setTimeout(() => setN(n + LINHAS_NA_ENTRADA), n === LINHAS_NA_ENTRADA ? 200 : 16); // na 1ª vez, espera a animação de entrada
+    return () => clearTimeout(h);
+  }, [n, total]);
+  return n;
+}
+
 export function EditalPage({ concurso }) {
   const cid = concurso.id;
   const [discForm, setDiscForm] = useState(null); // null | 'nova' | disc
@@ -234,6 +284,9 @@ export function EditalPage({ concurso }) {
   const prog = editalProgresso(cid);
   const emComum = useAssuntosEmComum(cid);
   const termo = norm(busca);
+  const todosPorDisc = discs.map((d) => assuntosDe(d.id));
+  const podeMontar = useLinhasAosPoucos(todosPorDisc.reduce((t, l) => t + l.length, 0));
+  let linhasAntes = 0;
 
   const filtrar = (lista) =>
     lista.filter((a) =>
@@ -300,7 +353,9 @@ export function EditalPage({ concurso }) {
         </div>
         <div class="lista-disc">
           ${discs.map((d, i) => {
-            const todos = assuntosDe(d.id);
+            const todos = todosPorDisc[i];
+            const montar = linhasAntes < podeMontar || !!termo;
+            linhasAntes += todos.length;
             const lista = filtrar(todos);
             const noEdital = todos.filter((a) => !a.foraDoEdital); // o que saiu do edital não conta
             const concl = noEdital.filter((a) => isConcluido(a.status)).length;
@@ -336,31 +391,13 @@ export function EditalPage({ concurso }) {
                 <//>
               </header>
               <${ProgressBar} value=${noEdital.length ? concl / noEdital.length : 0} cor="var(--cor)" />
-              ${!fechada && html`<${Assuntos} disciplinaId=${d.id}>
+              ${!fechada && !montar && html`<div class="assuntos" style=${{ height: `${lista.length * 100}px` }}></div>`}
+              ${!fechada && montar && html`<${Assuntos} disciplinaId=${d.id}>
                 ${lista.length === 0 && html`<p class="texto-suave pequeno assunto-vazio">${todos.length ? 'Nenhum assunto com esse filtro.' : 'Nenhum assunto ainda.'}</p>`}
                 ${lista.map((a) => {
                   const qa = qs.porAssunto[a.id];
-                  return html`<div class="assunto ${isConcluido(a.status) ? 'concluido' : ''}" key=${a.id}>
-                    <${CheckAssunto} assunto=${a} conta=${!a.foraDoEdital} discCompleta=${completa} editalCompleto=${prog.total > 0 && prog.concluidos === prog.total} />
-                    <div class="assunto-texto">
-                      <span class="assunto-nome">${a.nome}</span>
-                      ${a.subassunto && html`<span class="assunto-sub">${a.subassunto}</span>`}
-                      ${a.legislacao && html`<span class="assunto-leg">${a.legislacao}</span>`}
-                      ${a.foraDoEdital && html`<span data-dica="Este assunto não está na última planilha de edital que você enviou. Ele ficou porque você quis manter."><${Badge} tipo="aviso">Fora do edital novo<//></span>`}
-                      <${OrigemProgresso} assunto=${a} />
-                    </div>
-                    <div class="assunto-meta">
-                      ${a.incidencia && html`<span class="inc inc-${a.incidencia}" data-dica="Incidência: o quanto este assunto costuma cair em prova.">${INCIDENCIA_LABEL[a.incidencia]}</span>`}
-                      ${hA[a.id] > 0 && html`<span class="texto-suave pequeno">${fmtHM(hA[a.id])}</span>`}
-                      ${qa && html`<span class="pequeno ${qa.pct < 0.6 ? 'txt-perigo' : qa.pct < 0.75 ? 'txt-aviso' : 'txt-ok'}">${fmtPct(qa.pct)} · ${qa.feitas}q</span>`}
-                      <${StatusSelect} assunto=${a} />
-                      <${Menu} trigger=${html`<button class="btn-icone btn-icone-p" aria-label="Opções do assunto"><${Icon} name="menu" size=${16} /></button>`}>
-                        <button onClick=${() => setUi({ iniciar: { livre: true, disciplinaId: d.id, assuntoId: a.id } })}><${Icon} name="play" /> Estudar agora</button>
-                        <button onClick=${() => setAssuntoForm({ disciplinaId: d.id, assunto: a })}><${Icon} name="edit" /> Editar</button>
-                        <button class="perigo" onClick=${() => confirm(`Excluir "${a.nome}"?`) && excluirAssunto(a.id)}><${Icon} name="trash" /> Excluir</button>
-                      <//>
-                    </div>
-                  </div>`;
+                  return html`<${LinhaAssunto} key=${a.id} assunto=${a} retrato=${retrato(a)} segundos=${hA[a.id]} feitas=${qa?.feitas} pct=${qa?.pct}
+                    discCompleta=${completa} editalCompleto=${prog.total > 0 && prog.concluidos === prog.total} onEditar=${setAssuntoForm} />`;
                 })}
                 <button class="btn btn-link btn-add-assunto" onClick=${() => setAssuntoForm({ disciplinaId: d.id })}><${Icon} name="plus" size=${15} /> Adicionar assunto</button>
               <//>`}

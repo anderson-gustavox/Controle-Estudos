@@ -41,6 +41,8 @@ Os 19 princípios aplicados ao Zera Edital em 27/12/2026 ([PR #16](https://githu
 
 - Em animação, prefira `transform` e `opacity`. Largura, posição, sombra e desfoque pesam no celular.
 - Nada espera a animação terminar para funcionar.
+- O relógio da sessão redesenha só a si mesmo (`useSegundos` em `js/session.js`), nunca o app inteiro.
+- Lista longa só redesenha a linha que mudou (`LinhaAssunto` em `js/pages/edital.js`).
 - Quem pede menos movimento no aparelho (`prefers-reduced-motion`) não vê nenhuma animação.
 - Animação longa ou exagerada só no que acontece raramente.
 

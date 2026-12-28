@@ -26,7 +26,7 @@
 /* ---- Início: o próximo bloco é o único destaque ---- */
 .grade-dash .card-proximo { border-color: var(--borda-forte); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16); }
 /* O aviso de atraso chama duas vezes e para: pulsando sem fim, disputava a atenção com o próximo bloco */
-.grade-dash .ritmo-atrasado .ritmo-ponto { animation-iteration-count: 2; }
+.grade-dash .ritmo-atrasado .ritmo-ponto::after { animation-iteration-count: 2; }
 @media (hover: hover) {
   .card-proximo .btn-primario .icon, .proximo-compacto .btn-primario .icon { transition: transform var(--t-medio) var(--mola); }
   .card-proximo .btn-primario:hover .icon, .proximo-compacto .btn-primario:hover .icon { transform: translateX(-2px); }

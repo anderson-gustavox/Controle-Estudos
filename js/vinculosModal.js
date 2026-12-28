@@ -61,7 +61,7 @@ export function avisarHerdados({ herdados, levados = [] }, antes) {
 
 /* ------------------------------ Aviso no edital ------------------------------ */
 
-// Comparar editais grandes leva décimos de segundo, e a tela redesenha a cada segundo com o relógio ligado: só recalcula
+// Comparar editais grandes leva décimos de segundo, e a tela redesenha a cada mudança: só recalcula
 // quando nomes ou decisões mudam, e guarda o último resultado para quando a pessoa volta à tela.
 let ultimo = { chave: null, r: null };
 
