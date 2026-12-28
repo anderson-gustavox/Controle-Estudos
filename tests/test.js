@@ -2,7 +2,7 @@
 // Abra tests/test.html pelo servidor local (http://localhost:5173/tests/test.html).
 
 import { html, render } from '../vendor/preact-htm.js';
-import { store, emptyData, ui, entrarSemConta, logout, CONVIDADO_ID } from '../js/store.js';
+import { store, subscribe, emptyData, ui, entrarSemConta, logout, CONVIDADO_ID } from '../js/store.js';
 import { parseDate, parseIncidencia, norm, normKey, parseNumberBR, fmtHM, fmtClock, addDaysISO, todayISO } from '../js/utils.js';
 import { intercalar, distribuirHoras, contarBlocos, gerarCiclo, pesosSugeridos, blocosMinimos, resumoBlocos } from '../js/cycle.js';
 import { validarWorkbook, workbookExemplo, aplicarImportacao } from '../js/importer.js';
@@ -17,7 +17,7 @@ import { QuestoesPage } from '../js/pages/questoes.js';
 import { EstatisticasPage } from '../js/pages/estatisticas.js';
 import { MetaPage } from '../js/pages/meta.js';
 import { Heatmap } from '../js/charts.js';
-import { IniciarModal, SessaoOverlay, FechoSessao } from '../js/session.js';
+import { IniciarModal, SessaoOverlay, FechoSessao, useRelogioSessao } from '../js/session.js';
 import { Modal, Deslizante } from '../js/ui.js';
 import { testesNuvem } from './nuvem.test.js';
 import { testesCruzamento } from './cruzamento.test.js';
@@ -501,6 +501,60 @@ t('render: wizard do ciclo (novo concurso sem ciclo)', () => {
   ok(palco.textContent.includes('Sua rotina'), 'wizard');
   A.excluirConcurso(c2.id);
 });
+// As linhas do edital só se redesenham quando mudam: toda mudança que aparece nelas precisa chegar à tela
+await ta('edital: a linha acompanha status, edição, horas, questões e exclusão', async () => {
+  const cx = A.criarConcurso({ nome: 'Linhas' });
+  A.salvarDisciplina(cx.id, null, { nome: 'Matéria das linhas' });
+  const d = S.disciplinasDe(cx.id)[0];
+  A.salvarAssunto(d.id, null, {}, Array.from({ length: 150 }, (_, i) => `Assunto ${i}`));
+  const [a] = S.assuntosDe(d.id);
+  const desenhar = () => render(html`<${EditalPage} concurso=${S.getConcurso(cx.id)} />`, palco);
+  const linha = () => palco.querySelector('.assunto');
+  render(null, palco);
+  desenhar();
+  A.definirStatus(a.id, 'concluido');
+  desenhar();
+  ok(linha().classList.contains('concluido') && linha().querySelector('select').value === 'concluido', 'status');
+  A.salvarAssunto(d.id, a.id, { nome: 'Nome novo', incidencia: 'alta' });
+  desenhar();
+  ok(linha().textContent.includes('Nome novo') && linha().querySelector('.inc-alta'), 'edição');
+  const agora = Date.now();
+  store.data.sessoes.push({ id: 'linha-s', concursoId: cx.id, disciplinaId: d.id, assuntoIds: [a.id], inicio: agora, fim: agora, segundosLiquidos: 7200 });
+  store.data.questoes.push({ id: 'linha-q', concursoId: cx.id, disciplinaId: d.id, assuntoId: a.id, data: todayISO(), feitas: 10, acertos: 8 });
+  desenhar();
+  ok(linha().textContent.includes('2h') && linha().textContent.includes('80% · 10q'), 'horas e questões');
+  A.excluirAssunto(a.id);
+  desenhar();
+  ok(linha().textContent.includes('Assunto 1'), 'exclusão');
+  render(null, palco);
+  A.excluirConcurso(cx.id);
+});
+await ta('edital grande: entra com as primeiras matérias e monta o resto em seguida', async () => {
+  const cx = A.criarConcurso({ nome: 'Grande' });
+  for (const nome of ['Um', 'Dois', 'Três']) A.salvarDisciplina(cx.id, null, { nome: `Matéria ${nome}` });
+  S.disciplinasDe(cx.id).forEach((d) => A.salvarAssunto(d.id, null, {}, Array.from({ length: 50 }, (_, i) => `Assunto ${i} de ${d.nome}`)));
+  render(null, palco);
+  render(html`<${EditalPage} concurso=${S.getConcurso(cx.id)} />`, palco);
+  eq([palco.querySelectorAll('.disc').length, palco.querySelectorAll('.assunto').length], [3, 100], 'na entrada');
+  for (let i = 0; i < 40 && palco.querySelectorAll('.assunto').length < 150; i++) await new Promise((r2) => setTimeout(r2, 50));
+  eq(palco.querySelectorAll('.assunto').length, 150, 'depois');
+  render(null, palco);
+  A.excluirConcurso(cx.id);
+});
+await ta('relógio: anda sozinho, sem redesenhar o resto do app', async () => {
+  const disc = S.disciplinasDe(c.id)[0];
+  A.iniciarSessao({ concursoId: c.id, disciplinaId: disc.id, duracaoMin: 50 });
+  let telas = 0;
+  const App = () => { useRelogioSessao(); telas += 1; return html`<${SessaoOverlay} />`; };
+  render(null, palco);
+  render(html`<${App} />`, palco);
+  const antes = palco.querySelector('.relogio-tempo').textContent;
+  await new Promise((r2) => setTimeout(r2, 1300));
+  ok(palco.querySelector('.relogio-tempo').textContent !== antes, 'o relógio parou');
+  eq(telas, 1, 'redesenhos do app');
+  render(null, palco);
+  A.descartarSessao();
+});
 render(null, palco);
 
 /* ------------------------- integridade dos dados ------------------------- */
@@ -788,6 +842,25 @@ await ta('virada do dia: pelo relógio, depois da meia-noite já conta hoje, na 
   await espera();
   eq(quadroHoje().dica, 'Hoje, 28/12/2026: 10min');
   ok(palco.textContent.includes('27/12: 1h 32min · 28/12: 10min'), 'a lista não mostra a divisão');
+}));
+await ta('virada do dia: com o relógio ligado, as telas abertas são avisadas uma vez', () => comRelogio('2026-12-27T23:59:59.000', async () => {
+  const { cp, ds } = cenarioPequeno();
+  A.iniciarSessao({ concursoId: cp.id, disciplinaId: ds[0].id, duracaoMin: 50 });
+  const Relogio = () => { useRelogioSessao(); return null; };
+  render(null, palco);
+  let avisos = 0;
+  const parar = subscribe(() => { avisos += 1; });
+  try {
+    render(html`<${Relogio} />`, palco);
+    await espera(300);
+    eq(avisos, 0, 'antes da meia-noite');
+    await espera(1900);
+    eq(avisos, 1, 'depois da meia-noite');
+  } finally {
+    parar();
+    render(null, palco);
+    A.descartarSessao();
+  }
 }));
 await ta('constância: sair da tela limpa o timer e o aviso de aba visível', async () => {
   const { cp } = cenarioPequeno();

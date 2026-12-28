@@ -22,16 +22,23 @@ export function podeCruzar(concursoId) {
 
 const marcarVisto = (cid, total) => setPrefs({ cruzamentoVisto: { ...(store.prefs.cruzamentoVisto || {}), [cid]: total } });
 
+let ultimo = { chave: null, total: 0 }; // o último resultado, para quando a pessoa volta à tela do edital
+
 /** `children`: o que mostrar quando não há progresso a importar (um aviso por vez). */
 export function AvisoCruzamento({ concursoId, onAbrir, children = null }) {
-  // A tela redesenha a cada segundo com o cronômetro ligado: só recalcula quando nomes ou status mudam.
+  // Comparar editais grandes é caro: só recalcula quando nomes, status ou decisões mudam.
   const d = store.data;
   const chave = [
+    concursoId,
     ...d.concursos.map((c) => c.id),
     ...d.disciplinas.map((x) => x.id + x.nome),
     ...d.assuntos.map((a) => a.id + a.status + a.nome + a.subassunto),
+    ...(d.vinculos || []).map((v) => v.id + v.ligado),
   ].join('|');
-  const total = useMemo(() => buscarCorrespondencias(d, concursoId).total, [chave, concursoId]);
+  const total = useMemo(() => {
+    if (ultimo.chave !== chave) ultimo = { chave, total: buscarCorrespondencias(d, concursoId).total };
+    return ultimo.total;
+  }, [chave]);
   const visto = store.prefs.cruzamentoVisto?.[concursoId] || 0;
   // Diminuiu (estudou ou importou alguns): os próximos que surgirem voltam a avisar
   useEffect(() => {
