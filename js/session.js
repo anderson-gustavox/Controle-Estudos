@@ -185,7 +185,7 @@ function EscolhaTopico({ assuntos, valor, onChange, sugeridoId, livre = ['Tópic
   // Quem vem do edital já traz o tópico escolhido: numa lista longa, ele precisa aparecer
   useEffect(() => {
     const sel = valor && lista.current?.querySelector('.sel');
-    if (sel) lista.current.scrollTop = sel.getBoundingClientRect().top - lista.current.getBoundingClientRect().top - 8;
+    if (sel) lista.current.scrollTop += sel.getBoundingClientRect().top - lista.current.getBoundingClientRect().top - 8;
   }, []);
   if (!assuntos.length) return html`<p class="texto-suave pequeno">Esta disciplina ainda não tem assuntos cadastrados — a sessão fica como tópico livre.</p>`;
   const termo = norm(busca);
@@ -452,7 +452,7 @@ export function SessaoOverlay() {
     </div>
 
     ${noLimite && html`<div class="alerta alerta-aviso aviso-limite">
-      <b>Você atingiu o tempo máximo de ${disc?.nome} neste ciclo (${fmtHM(s.limiteSeg)}).</b>
+      <b>Você atingiu o tempo máximo de ${disc?.nome} neste ciclo (${fmtHM(s.limiteSeg)}).</b>${' '}
       Finalize e passe para outra matéria — o tempo a mais não conta no ciclo.
     </div>`}
 
