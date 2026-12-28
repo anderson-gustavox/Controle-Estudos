@@ -5,7 +5,7 @@ import {
   assuntosMaisFracos, corDisciplina, nomeDisciplina, sessoesDe, getAssunto, labelAssunto, ciclosDe, sequencia,
   temPenalidade, editalProgresso,
 } from '../selectors.js';
-import { LineChart, BarChart, Heatmap, useHoje } from '../charts.js';
+import { LineChart, BarChart, Heatmap, BarrasQueCrescem, useHoje } from '../charts.js';
 import { Icon, Modal, Field, toast, ProgressBar } from '../ui.js';
 import { Termo } from '../dicas.js';
 import {
@@ -86,25 +86,25 @@ export function EstatisticasPage({ concurso }) {
       <section class="card">
         <h2 class="card-titulo">Evolução do % de acerto <span class="texto-suave">· por semana</span></h2>
         ${evol.length
-          ? html`<${LineChart} points=${evol.map((p) => ({ x: fmtDateShort(p.x), y: p.pct, tip: `Semana de ${fmtDate(p.x)}: ${fmtPct(p.pct)} em ${p.feitas} questões` }))}
+          ? html`<${LineChart} id=${`acertos-${cid}`} points=${evol.map((p) => ({ x: fmtDateShort(p.x), y: p.pct, tip: `Semana de ${fmtDate(p.x)}: ${fmtPct(p.pct)} em ${p.feitas} questões` }))}
               refLine=${refMin} refLabel=${refMin !== null ? `mínimo ${fmtPct(refMin)}` : ''} />`
           : html`<p class="texto-suave">Registre questões para ver sua evolução.</p>`}
       </section>
 
       <section class="card">
         <h2 class="card-titulo">Horas por dia <span class="texto-suave">· últimos 30 dias</span></h2>
-        <${BarChart} data=${ultimos30} yFmt=${(v) => `${fmtNum(v, v < 10 && v % 1 ? 1 : 0)}h`} labelEvery=${5} />
+        <${BarChart} id=${`dias-${cid}`} data=${ultimos30} yFmt=${(v) => `${fmtNum(v, v < 10 && v % 1 ? 1 : 0)}h`} labelEvery=${5} />
       </section>
 
       <section class="card">
         <h2 class="card-titulo">Horas por disciplina</h2>
-        ${discs.length === 0 ? html`<p class="texto-suave">Sem disciplinas.</p>` : html`<div class="hbarras">
+        ${discs.length === 0 ? html`<p class="texto-suave">Sem disciplinas.</p>` : html`<${BarrasQueCrescem} id=${`disciplinas-${cid}`} cls="hbarras">
           ${discs.map((d) => html`<div class="hbarra">
             <span class="hbarra-nome"><span class="ponto-cor" style=${{ background: corDisciplina(d.id) }}></span>${d.nome}</span>
             <${ProgressBar} value=${(hD[d.id] || 0) / maxDisc} cor=${corDisciplina(d.id)} />
             <b>${fmtHM(hD[d.id] || 0)}</b>
           </div>`)}
-        </div>`}
+        <//>`}
       </section>
 
       <section class="card">
@@ -121,7 +121,7 @@ export function EstatisticasPage({ concurso }) {
 
     <section class="card">
       <h2 class="card-titulo"><${Termo} dica="constancia">Constância<//></h2>
-      <${Heatmap} porDia=${porDia} />
+      <${Heatmap} id=${`constancia-${cid}`} porDia=${porDia} />
     </section>
 
     <section class="card">
@@ -130,7 +130,7 @@ export function EstatisticasPage({ concurso }) {
         ? html`<p class="texto-suave">Nenhuma sessão registrada.</p>`
         : html`<table class="tabela tabela-cartao tabela-registros">
             <thead><tr><th>Data</th><th>Disciplina / assuntos</th><th class="num">Líquido</th><th class="num">Pausas</th><th></th></tr></thead>
-            <tbody>${sessoes.slice(0, limite).map((s) => html`<tr>
+            <tbody>${sessoes.slice(0, limite).map((s, i) => html`<tr key=${s.id} class=${i >= 10 ? 'linha-nova' : ''} style=${i >= 10 ? { '--i': Math.min(i - limite + 30, 8) } : null}>
               <td data-rotulo="Data">${fmtDate(tsToISO(s.inicio))}${s.manual ? html` <span class="badge">manual</span>` : html`<br /><small class="texto-suave">${new Date(s.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small>`}</td>
               <td class="celula-titulo"><span class="ponto-cor" style=${{ background: corDisciplina(s.disciplinaId) }}></span> ${nomeDisciplina(s.disciplinaId)}
                 ${s.assuntoIds?.length > 0 && html`<br /><small class="texto-suave">${s.assuntoIds.map((id) => labelAssunto(getAssunto(id))).filter(Boolean).join('; ')}</small>`}</td>

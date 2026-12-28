@@ -1,0 +1,98 @@
+/* Movimento dos dados: gráficos, início, estatísticas, ciclo e entrada */
+
+/* ---- Gráficos: cada um se desenha uma vez, quando aparece na tela (useDesenho em js/charts.js) ----
+   Eixos e números já estão lá desde o começo. `--f` (0 a 1) é a posição da peça: quem vem antes sai antes.
+   Sem mola: passar do ponto mostraria um valor que não existe. */
+[data-desenhar='espera'] * { animation-play-state: paused !important; }
+[data-desenhar] .rosca-fatia { animation: varrer 400ms var(--suave) calc(var(--f) * 250ms) backwards; }
+[data-desenhar] .barra-vert { animation: crescer-altura var(--t-longo) var(--suave-saida) calc(var(--f) * 270ms) backwards; }
+[data-desenhar] .barra-preench { transform-origin: left; animation: crescer-largura 500ms var(--suave-saida) backwards; }
+[data-desenhar] .linha { stroke-dasharray: 1; animation: riscar 550ms var(--suave) backwards; }
+[data-desenhar] .linha-area { animation: fade 300ms ease-out 350ms backwards; }
+[data-desenhar] .linha-ponto { animation: brotar var(--t-medio) var(--mola) calc(80ms + var(--f) * 350ms) backwards; }
+[data-desenhar] .heat-semana { animation: fade var(--t-medio) ease-out calc(var(--f) * 400ms) backwards; }
+@keyframes varrer { from { stroke-dasharray: 0 9999; } }
+@keyframes crescer-altura { from { transform: scaleY(0); } }
+@keyframes crescer-largura { from { transform: scaleX(0); } }
+@keyframes riscar { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes brotar { from { opacity: 0; transform: scale(0.4); } }
+
+/* O valor mudou: a peça desliza de onde está até o novo valor, e pode mudar de destino no meio do caminho */
+.rosca-fatia { pointer-events: none; transition: stroke-dasharray var(--t-longo) var(--suave-saida), transform var(--t-longo) var(--suave-saida); }
+.barra-vert { transform-box: fill-box; transform-origin: bottom; transition: y var(--t-longo) var(--suave-saida), height var(--t-longo) var(--suave-saida), opacity var(--t-toque); }
+.linha-ponto { transform-box: fill-box; transform-origin: center; }
+.barra-preench { transition: width var(--t-longo) var(--suave-saida); }
+
+/* ---- Início: o próximo bloco é o único destaque ---- */
+.grade-dash .card-proximo { border-color: var(--borda-forte); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16); }
+/* O aviso de atraso chama duas vezes e para: pulsando sem fim, disputava a atenção com o próximo bloco */
+.grade-dash .ritmo-atrasado .ritmo-ponto { animation-iteration-count: 2; }
+@media (hover: hover) {
+  .card-proximo .btn-primario .icon, .proximo-compacto .btn-primario .icon { transition: transform var(--t-medio) var(--mola); }
+  .card-proximo .btn-primario:hover .icon, .proximo-compacto .btn-primario:hover .icon { transform: translateX(-2px); }
+  .card-proximo .btn-primario:active .icon, .proximo-compacto .btn-primario:active .icon { transform: translateX(2px); }
+}
+/* Mudou o bloco da vez: o novo entra pela direita, como uma fila que anda */
+.proximo.virou, .proximo-compacto.virou { animation: fila-anda var(--t-medio) var(--suave-saida) backwards; }
+.proximo.virou .proximo-faixa { animation: crescer-altura var(--t-longo) var(--mola) 60ms backwards; }
+@keyframes fila-anda { from { opacity: 0; transform: translateX(16px); } }
+
+/* ---- Assistente do ciclo: avançar entra pela direita, voltar pela esquerda; os botões do rodapé ficam parados ---- */
+.wizard[data-lado='dir'] { --de-onde: 28px; }
+.wizard[data-lado='esq'] { --de-onde: -28px; }
+.wizard[data-lado] .wizard-corpo > :not(.wizard-rodape) { animation: passo-desliza var(--t-medio) var(--suave-saida) backwards; }
+.wizard[data-lado] .wizard-corpo > :nth-child(n + 2):not(.wizard-rodape) { animation-delay: var(--passo); }
+.wizard[data-lado] .wizard-topo .card-titulo { animation: passo-desliza var(--t-rapido) var(--suave-saida); }
+.wizard.rosca-fica[data-lado] .wizard-corpo > .wizard-preview { animation: none; }
+.wizard[data-lado] .wizard-passo.ativo { animation: assentar var(--t-longo) var(--mola); }
+@keyframes passo-desliza { from { opacity: 0; transform: translateX(var(--de-onde)); } }
+
+/* Peso: o bloquinho estica ao ligar e achata ao desligar, sem mudar de volume */
+.pip { transition: background var(--t-toque) calc(var(--i, 0) * 18ms), transform var(--t-toque); }
+.pip.mexeu { animation: pip-murcha 200ms var(--suave) calc(var(--i) * 18ms); }
+.pip.on.mexeu { animation: pip-estica var(--t-medio) var(--suave) calc(var(--i) * 18ms); }
+@keyframes pip-estica { 35% { transform: scale(0.8, 1.28); } 70% { transform: scale(1.08, 0.93); } }
+@keyframes pip-murcha { 45% { transform: scale(1.12, 0.75); } }
+
+/* ---- Blocos: ao marcar como feito, o círculo assenta com mola e o visto é riscado ---- */
+.bloco { transition: opacity var(--t-medio), border-color var(--t-rapido), box-shadow var(--t-rapido); }
+.bloco-check { position: relative; transition: background var(--t-toque), border-color var(--t-toque), transform var(--t-medio) var(--mola); }
+@media (min-width: 761px) and (not (pointer: coarse)) { .bloco-check::before { content: ''; position: absolute; inset: -6px; } } /* alvo maior que o desenho; no toque o app.css já usa 44px */
+.bloco-check:active { transform: scale(0.88); transition-duration: var(--t-toque); }
+.bloco-feito.virou .bloco-check { animation: check-assenta var(--t-longo) var(--suave); }
+.bloco-feito.virou .bloco-check path { animation: riscar-visto 220ms var(--suave-saida) 100ms backwards; }
+.bloco-proximo.virou { animation: bloco-da-vez var(--t-longo) var(--mola); }
+@keyframes check-assenta { 0% { transform: scale(0.8); } 40% { transform: scale(1.22, 1.12); } 70% { transform: scale(0.95, 1.05); } }
+@keyframes riscar-visto { from { stroke-dasharray: 21; stroke-dashoffset: 21; } to { stroke-dasharray: 21; stroke-dashoffset: 0; } }
+@keyframes bloco-da-vez { from { transform: scale(0.96); } }
+
+/* ---- Ciclo completo: o pico. Aqui pode exagerar, porque acontece uma vez por ciclo ---- */
+.celebracao-trofeu { position: relative; flex-shrink: 0; display: grid; }
+.festa .celebracao-trofeu > .icon { transform-origin: bottom; animation: trofeu-pula var(--t-festa) var(--suave) 200ms backwards; }
+@keyframes trofeu-pula {
+  0% { transform: none; }
+  18% { transform: scale(1.25, 0.7); } /* antecipação: agacha antes de pular */
+  45% { transform: translateY(-16px) scale(0.86, 1.25); }
+  70% { transform: scale(1.18, 0.82); }
+  86% { transform: scale(0.96, 1.06); }
+}
+.celebracao-blocos { position: absolute; left: 50%; top: 40%; pointer-events: none; }
+/* Cada eixo no seu ritmo: de lado o bloco vai reto, para cima ele freia e cai. É isso que faz o arco */
+.celebracao-blocos i { position: absolute; animation: voa-lado 900ms linear calc(400ms + var(--i) * 25ms) backwards; }
+.celebracao-blocos b { display: block; width: 9px; height: 15px; margin: -7px -4px; border-radius: 3px; opacity: 0; animation: voa-altura 900ms calc(400ms + var(--i) * 25ms); }
+@keyframes voa-lado { from { transform: none; } to { transform: translateX(var(--x)); } }
+@keyframes voa-altura {
+  0% { opacity: 1; transform: scale(0.4); animation-timing-function: cubic-bezier(0.1, 0.7, 0.4, 1); }
+  45% { opacity: 1; transform: translateY(var(--y)) rotate(calc(var(--giro) / 2)); animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(40px) rotate(var(--giro)); }
+}
+
+/* ---- Estatísticas: as linhas de "Mostrar mais" chegam em sequência ---- */
+.linha-nova { animation: fade var(--t-medio) ease-out calc(var(--i) * var(--passo)) backwards; }
+
+/* ---- Entrada: o campo Nome abre espaço em vez de empurrar o resto de uma vez ---- */
+.campo-que-abre { animation: campo-abre var(--t-medio) var(--suave-saida); }
+@keyframes campo-abre { from { opacity: 0; transform: translateY(-8px); margin-bottom: -5rem; } }
+.nota-que-abre { animation: descer var(--t-rapido) var(--suave-saida); }
+.auth-form .erro-msg { animation: chamar 320ms var(--suave); }

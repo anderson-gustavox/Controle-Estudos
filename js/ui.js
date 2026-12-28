@@ -1,6 +1,7 @@
 // Componentes de interface reutilizáveis: ícones, modal, toast, roteador, campos.
 
-import { html, useEffect, useState, useRef } from '../vendor/preact-htm.js';
+import { html, useEffect, useLayoutEffect, useState, useRef } from '../vendor/preact-htm.js';
+import { useIndicador, useSaida, despedir, origemDoToque, marcarEntrada } from './movimento.js';
 
 /* ------------------------------ Roteador ------------------------------ */
 
@@ -155,7 +156,17 @@ const pilhaModais = []; // o Esc fecha só a janela de cima
  * quando algum campo foi alterado. `perguntar` (true/false) decide no lugar dessa detecção.
  */
 export function Modal({ title, onClose, children, footer, wide = false, size = '', perguntar }) {
+  const fundo = useRef();
   const corpo = useRef();
+  // Cresce de onde a pessoa tocou e sai mais depressa do que entrou (no celular, desce de volta)
+  useLayoutEffect(() => {
+    marcarEntrada(fundo.current);
+    origemDoToque(fundo.current.firstElementChild);
+  }, []);
+  useSaida(fundo, (el) => despedir(el, {
+    duracao: 150,
+    dentro: { '.modal': window.matchMedia('(max-width: 760px)').matches ? { opacity: 1, transform: 'translateY(100%)' } : { opacity: 0, transform: 'scale(0.96)' } },
+  }));
   const antes = useRef(new Map()); // campo → valor que tinha antes de a pessoa mexer
   const valorDe = (el) => (/^(checkbox|radio)$/.test(el.type) ? el.checked : el.value);
   const lembrar = (e) => {
@@ -191,7 +202,7 @@ export function Modal({ title, onClose, children, footer, wide = false, size = '
       if (!modaisAbertos) document.body.classList.remove('modal-aberto');
     };
   }, []);
-  return html`<div class="modal-fundo" onMouseDown=${(e) => e.target === e.currentTarget && pedirFechar()}>
+  return html`<div class="modal-fundo" ref=${fundo} onMouseDown=${(e) => e.target === e.currentTarget && pedirFechar()}>
     <div class="modal ${wide ? 'modal-largo' : ''} ${size}" role="dialog" aria-modal="true" aria-label=${title} onSubmit=${mostrarErro}>
       <header class="modal-topo">
         <h2>${title}</h2>
@@ -209,6 +220,13 @@ let toastSet = null;
 /** `acao` (opcional): { rotulo, fazer, descricao? } vira um botão no aviso, que então fica mais tempo na tela. */
 export function toast(msg, tipo = 'ok', acao = null) {
   toastSet?.({ msg, tipo, acao, id: Date.now() });
+}
+
+/** O aviso na tela: um componente por aviso, para cada um ter a sua entrada e a sua saída. */
+function Aviso({ tipo, cls = '', children, ...resto }) {
+  const ref = useRef();
+  useSaida(ref, (el) => despedir(el, { quadros: { opacity: 0, transform: 'translateY(8px) scale(0.97)' }, duracao: 140 }));
+  return html`<div class="toast toast-${tipo} ${cls}" role="status" ref=${ref} ...${resto}>${children}</div>`;
 }
 
 const TEMPO_TOAST = 3200;
@@ -252,13 +270,13 @@ export function Toaster() {
     return () => document.removeEventListener('keydown', onKey);
   }, [t]);
   if (!t) return null;
-  if (!t.acao) return html`<div class="toast toast-${t.tipo}" key=${t.id} role="status">${t.msg}</div>`;
-  return html`<div class="toast toast-${t.tipo} toast-acao" key=${t.id} role="status"
+  if (!t.acao) return html`<${Aviso} key=${t.id} tipo=${t.tipo}>${t.msg}<//>`;
+  return html`<${Aviso} key=${t.id} tipo=${t.tipo} cls="toast-acao"
     onPointerEnter=${(e) => e.pointerType === 'mouse' && setParado(true)} onPointerLeave=${() => setParado(false)}>
     <span>${t.msg}</span>
     <button type="button" class="btn btn-link" title=${`${t.acao.descricao || t.acao.rotulo} (Ctrl+Z)`} aria-label=${t.acao.descricao || t.acao.rotulo} aria-keyshortcuts="Control+Z"
       onFocus=${(e) => { veioDe.current = e.relatedTarget; setParado(true); }} onBlur=${() => setParado(false)} onClick=${agir}>${t.acao.rotulo}</button>
-  </div>`;
+  <//>`;
 }
 
 /* ------------------------------- Campos ------------------------------- */
@@ -269,6 +287,22 @@ export function Field({ label, hint, children, cls = '' }) {
     ${children}
     ${hint && html`<span class="campo-dica">${hint}</span>`}
   </label>`;
+}
+
+/**
+ * Escolha entre poucas opções, com o marcador que desliza até a escolhida.
+ * `opcoes`: [{ v, rotulo, icone?, dica?, tom? }]; `tom` ('andamento' | 'ok' | 'perigo') colore o marcador quando a opção tem um significado.
+ * `papel`: 'grupo' (padrão, botões com aria-pressed) ou 'radio'.
+ */
+export function Deslizante({ opcoes, valor, onChange, rotulo, cls = 'abas-mini', papel = 'grupo' }) {
+  const ref = useRef();
+  useIndicador(ref, `${valor}|${opcoes.length}`);
+  const radio = papel === 'radio';
+  return html`<div class=${cls} ref=${ref} role=${radio ? 'radiogroup' : 'group'} aria-label=${rotulo} data-tom=${opcoes.find((o) => o.v === valor)?.tom}>
+    ${opcoes.map((o) => html`<button type="button" key=${o.rotulo} class=${o.v === valor ? 'ativo' : ''} data-dica=${o.dica}
+      role=${radio ? 'radio' : undefined} aria-checked=${radio ? o.v === valor : undefined} aria-pressed=${radio ? undefined : o.v === valor}
+      onClick=${() => onChange(o.v)}>${o.icone && html`<${Icon} name=${o.icone} size=${15} />`}${o.rotulo}</button>`)}
+  </div>`;
 }
 
 /** Formulário controlado simples: retorna [valores, set(campo)(evento|valor), setAll]. */
@@ -289,6 +323,15 @@ export function Empty({ icon = 'info', title, children }) {
   </div>`;
 }
 
+function ListaMenu({ align, fechar, children }) {
+  const lista = useRef();
+  useLayoutEffect(() => { marcarEntrada(lista.current); }, []);
+  useSaida(lista, (el) => despedir(el, {
+    quadros: window.matchMedia('(max-width: 760px)').matches ? { opacity: 1, transform: 'translateY(100%)' } : { opacity: 0, transform: 'scale(0.96)' }, duracao: 120,
+  }));
+  return html`<div class="menu-lista menu-${align}" ref=${lista} onClick=${fechar}>${children}</div>`;
+}
+
 export function Menu({ trigger, children, align = 'right', cls = '' }) {
   const [open, setOpen] = useState(false);
   const ref = useRef();
@@ -302,7 +345,7 @@ export function Menu({ trigger, children, align = 'right', cls = '' }) {
   return html`<div class="menu ${cls}" ref=${ref}>
     <div onClick=${() => setOpen(!open)}>${trigger}</div>
     ${open && html`<div class="menu-fundo" onClick=${() => setOpen(false)}></div>
-    <div class="menu-lista menu-${align}" onClick=${() => setOpen(false)}>${children}</div>`}
+    <${ListaMenu} align=${align} fechar=${() => setOpen(false)}>${children}<//>`}
   </div>`;
 }
 

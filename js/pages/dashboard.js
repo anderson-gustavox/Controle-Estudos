@@ -5,7 +5,7 @@ import {
   nomeDisciplina, labelAssunto, ritmo, horasHojeSemana, sequencia, questoesStats, disciplinasMaisFracas,
   temPenalidade, totalSegundos, ciclosDe, modoCiclo, materiasDoCiclo,
 } from '../selectors.js';
-import { Donut } from '../charts.js';
+import { Donut, BarrasQueCrescem, useVirou } from '../charts.js';
 import { Icon, navigate, ProgressBar, Badge } from '../ui.js';
 import { SituacaoConcurso } from '../posEditalModal.js';
 import { Termo } from '../dicas.js';
@@ -29,10 +29,10 @@ export function StatusRitmo({ r, compacto = false, naMeta = false }) {
     <div class="ritmo-status ritmo-${r.status}">
       <span class="ritmo-ponto"></span><b>${txt[0]}</b><span>— ${txt[1]}</span>
     </div>
-    <div class="ritmo-barras">
+    <${BarrasQueCrescem} id=${naMeta ? null : `ritmo-${r.concursoId}`} cls="ritmo-barras">
       <div class="ritmo-linha"><span>Concluído</span><${ProgressBar} value=${r.pct} /><b>${fmtPct(r.pct)}</b></div>
       <div class="ritmo-linha"><span><${Termo} dica="esperado">Esperado hoje<//></span><${ProgressBar} value=${r.esperado} cor="var(--texto-suave)" /><b>${fmtPct(r.esperado)}</b></div>
-    </div>
+    <//>
     ${!compacto && html`<ul class="ritmo-info">
       ${r.diasMeta >= 0 && r.porSemana !== null && r.total > r.concluidos
         ? html`<li>Para zerar até <b>${fmtDate(r.meta)}</b>, conclua <b>${fmtNum(Math.ceil(r.porSemana))} assuntos por semana</b>.</li>`
@@ -60,6 +60,7 @@ export function Dashboard({ concurso }) {
   const penal = temPenalidade(concurso);
   const ciclosCompletos = ciclosDe(cid).filter((c) => c.concluidoEm).length;
   const infos = concurso.infos || {};
+  const virou = useVirou(bloco?.id);
 
   const passos = [
     { ok: discs.length > 0, txt: 'Cadastrar o edital', acao: () => navigate(`/c/${cid}/edital`) },
@@ -107,7 +108,7 @@ export function Dashboard({ concurso }) {
               </button>`)}
             </div>`
           : bloco
-          ? html`<div class="proximo" style=${{ '--cor': corDisciplina(bloco.disciplinaId) }}>
+          ? html`<div class="proximo ${virou ? 'virou' : ''}" key=${bloco.id} style=${{ '--cor': corDisciplina(bloco.disciplinaId) }}>
               <span class="proximo-faixa"></span>
               <div>
                 <span class="sobretitulo">Ciclo ${ciclo.numero} · bloco ${bloco.posicao + 1} de ${ciclo.blocos.length}</span>
@@ -136,7 +137,7 @@ export function Dashboard({ concurso }) {
         <h2 class="card-titulo"><${Termo} dica="ciclo">Ciclo atual<//></h2>
         ${ciclo
           ? html`<div class="ciclo-mini">
-              <${Donut} size=${150} thickness=${18} slices=${ciclo.disciplinas.map((d) => ({
+              <${Donut} id=${`inicio-${cid}`} size=${150} thickness=${18} slices=${ciclo.disciplinas.map((d) => ({
                 key: d.disciplinaId, value: prog.porDisc[d.disciplinaId]?.total || 0,
                 filled: prog.porDisc[d.disciplinaId] ? prog.porDisc[d.disciplinaId].feito / prog.porDisc[d.disciplinaId].total : 0,
                 color: corDisciplina(d.disciplinaId), label: nomeDisciplina(d.disciplinaId),

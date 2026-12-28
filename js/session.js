@@ -1,6 +1,6 @@
 // Sessão de estudo: escolher o que estudar, temporizador em anel, finalizar e registrar.
 
-import { html, useState, useEffect, useRef } from '../vendor/preact-htm.js';
+import { html, useState, useEffect, useLayoutEffect, useRef } from '../vendor/preact-htm.js';
 import { store, ui, setUi } from './store.js';
 import {
   iniciarSessao, pausarSessao, retomarSessao, adicionarTempo, finalizarSessao, descartarSessao,
@@ -8,10 +8,11 @@ import {
 } from './actions.js';
 import {
   cicloAtual, proximoBloco, proximoAssunto, disciplinasDe, assuntosDe, getDisciplina, getAssunto,
-  corDisciplina, labelAssunto, nomeDisciplina, getConcurso, materiasDoCiclo, saldoDisciplina, modoCiclo,
+  corDisciplina, labelAssunto, nomeDisciplina, getConcurso, materiasDoCiclo, saldoDisciplina, modoCiclo, horasHojeSemana, sequencia,
 } from './selectors.js';
 import { Ring } from './charts.js';
-import { Modal, Icon, Field, toast, ProgressBar, useVoltar, ehToque } from './ui.js';
+import { Modal, Icon, Field, toast, ProgressBar, Deslizante, useVoltar, ehToque } from './ui.js';
+import { semAnimacao, despedir, voarEmArco } from './movimento.js';
 import { avisarSincronia } from './vinculosModal.js';
 import { fmtClock, fmtHM, STATUS, isConcluido, norm } from './utils.js';
 
@@ -25,8 +26,7 @@ function rolarAte(el) {
   const a = el.getBoundingClientRect();
   const c = corpo.getBoundingClientRect();
   if (a.top >= c.top && a.bottom <= c.bottom) return;
-  const suave = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  corpo.scrollBy({ top: a.top - c.top - 12, behavior: suave ? 'smooth' : 'auto' });
+  corpo.scrollBy({ top: a.top - c.top - 12, behavior: semAnimacao() ? 'auto' : 'smooth' });
 }
 
 export function IniciarModal({ concursoId, preset, onClose }) {
@@ -127,11 +127,8 @@ export function IniciarModal({ concursoId, preset, onClose }) {
     footer=${html`${did && html`<p class="resumo-inicio" aria-live="polite">${Number(duracao) > 0 ? `${duracao} min · ` : ''}${nomeDisciplina(did)} · <b>${assuntoId ? labelAssunto(getAssunto(assuntoId)) : 'Tópico livre'}</b></p>`}
       <button class="btn" onClick=${onClose}>Cancelar</button>
       <button class="btn btn-primario" onClick=${iniciar} disabled=${!did || (comLimite && limiteSeg < 60)}><${Icon} name="play" /> Começar</button>`}>
-    ${ciclo && html`<div class="abas-mini">
-      ${bloco && html`<button class=${modo === 'bloco' ? 'ativo' : ''} onClick=${() => trocarModo('bloco')}>Próximo bloco</button>`}
-      <button class=${modo === 'materia' ? 'ativo' : ''} onClick=${() => trocarModo('materia')}>Escolher matéria</button>
-      <button class=${modo === 'extra' ? 'ativo' : ''} onClick=${() => trocarModo('extra')}>Fora do ciclo</button>
-    </div>`}
+    ${ciclo && html`<${Deslizante} rotulo="O que estudar" valor=${modo} onChange=${trocarModo}
+      opcoes=${[bloco && { v: 'bloco', rotulo: 'Próximo bloco' }, { v: 'materia', rotulo: 'Escolher matéria' }, { v: 'extra', rotulo: 'Fora do ciclo' }].filter(Boolean)} />`}
 
     <h3 class="etapa" ref=${etapaMateria} tabindex="-1">1. Matéria</h3>
     ${modo === 'bloco' && bloco && html`<div class="bloco-destaque" style=${{ '--cor': corDisciplina(bloco.disciplinaId) }}>
@@ -209,14 +206,18 @@ function EscolhaTopico({ assuntos, valor, onChange, sugeridoId }) {
   </div>`;
 }
 
+// Âmbar e verde: as cores que "em andamento" e "concluído" já têm no edital
+const RESPOSTAS_TERMINOU = [
+  { v: false, rotulo: 'Ainda não', icone: 'clock', tom: 'andamento' },
+  { v: true, rotulo: 'Sim, terminei', icone: 'check', tom: 'ok' },
+];
+
 /** Estudar não é terminar: o tempo conta nos dois casos, e só "Sim, terminei" conclui o assunto no edital. */
 function PerguntaTerminou({ a, terminou, onResponder, explicar }) {
   return html`<div class="terminou">
     <span>Terminou este assunto?</span>
-    <div class="abas-mini" role="group" aria-label=${`Terminou ${labelAssunto(a)}?`}>
-      ${[[false, 'Ainda não'], [true, 'Sim, terminei']].map(([v, rotulo]) => html`<button type="button" key=${rotulo} class=${terminou === v ? 'ativo' : ''} aria-pressed=${terminou === v} onClick=${() => onResponder(v)}>${rotulo}</button>`)}
-    </div>
-    ${explicar && html`<small class="texto-suave" role="status">${terminou ? 'O tempo conta e o assunto fica concluído no edital.' : 'O tempo conta e o assunto fica em andamento.'}</small>`}
+    <${Deslizante} rotulo=${`Terminou ${labelAssunto(a)}?`} valor=${terminou} onChange=${onResponder} opcoes=${RESPOSTAS_TERMINOU} />
+    ${explicar && html`<small class="texto-suave" role="status" key=${String(terminou)}>${terminou ? 'O tempo conta e o assunto fica concluído no edital.' : 'O tempo conta e o assunto fica em andamento.'}</small>`}
   </div>`;
 }
 
@@ -327,6 +328,25 @@ export function useRelogioSessao() {
 
 /* --------------------------- Tela do temporizador --------------------------- */
 
+/**
+ * Fica dentro da tela do relógio só para ver ela sair. Minimizando, o anel voa em arco até a pílula, para a pessoa ver
+ * onde o relógio foi parar; ao cancelar ou salvar, a tela só se apaga.
+ */
+function SaidaDoRelogio({ tela }) {
+  useLayoutEffect(() => {
+    const el = tela.current;
+    return () => {
+      const anel = ui.sessaoMinimizada && store.data.sessaoAtiva ? el.querySelector('.anel') : null;
+      const copia = anel && { getBoundingClientRect: () => rect, cloneNode: () => clone };
+      const rect = anel?.getBoundingClientRect();
+      const clone = anel?.cloneNode(true);
+      despedir(el, { quadros: { opacity: 0 }, dentro: anel ? { '.anel': { opacity: 0 } } : {}, duracao: 180 });
+      if (copia) requestAnimationFrame(() => voarEmArco(copia, document.querySelector('.pilula-sessao'), { escala: 0.12 }));
+    };
+  }, []);
+  return null;
+}
+
 export function SessaoOverlay() {
   const s = store.data.sessaoAtiva;
   const [foco, setFoco] = useState(false);
@@ -417,7 +437,53 @@ export function SessaoOverlay() {
     </div>
     <p class="sessao-dica texto-suave pequeno">Pausas não contam como hora líquida. Pode fechar ou trocar de aba: o tempo é calculado pelo horário de início.</p>
 
+    <${SaidaDoRelogio} tela=${ref} />
     ${ui.finalizar && html`<${FinalizarModal} sessao=${s} bloco=${bloco} onClose=${() => setUi({ finalizar: false })} />`}
+  </div>`;
+}
+
+/* -------------------------------- Fecho -------------------------------- */
+
+const TEMPO_FECHO = 5000;
+
+/** O fim da sessão é o que fica na memória (regra de pico e fim): mostra o que a pessoa conquistou e some sozinho. */
+export function FechoSessao({ fecho }) {
+  const [parado, setParado] = useState(false);
+  const ref = useRef();
+  const fechar = () => ui.fecho === fecho && setUi({ fecho: null });
+  useVoltar(true, fechar);
+  useEffect(() => {
+    if (parado) return;
+    const h = setTimeout(fechar, TEMPO_FECHO);
+    return () => clearTimeout(h);
+  }, [parado]);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const quem = document.activeElement;
+    el.querySelector('.btn').focus({ preventScroll: true });
+    const onKey = (e) => e.key === 'Escape' && fechar();
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (quem?.isConnected) quem.focus?.({ preventScroll: true });
+      despedir(el, { dentro: { '.fecho': { opacity: 0, transform: 'scale(0.96)' } }, duracao: 180 });
+    };
+  }, []);
+  const { hoje } = horasHojeSemana(fecho.concursoId);
+  const dias = sequencia(fecho.concursoId);
+  return html`<div class="fecho-fundo" ref=${ref} onClick=${fechar}>
+    <div class="fecho card" role="dialog" aria-label="Sessão registrada" onPointerEnter=${(e) => e.pointerType === 'mouse' && setParado(true)} onPointerLeave=${() => setParado(false)}>
+      <svg class="fecho-anel" viewBox="0 0 100 100" width="112" height="112" aria-hidden="true">
+        <circle cx="50" cy="50" r="42" class="fecho-trilho" />
+        <circle cx="50" cy="50" r="42" class="fecho-arco" pathLength="100" transform="rotate(-90 50 50)" />
+        <path d="M32 52l13 13 24-28" class="fecho-visto" pathLength="100" />
+      </svg>
+      <span class="sobretitulo">Sessão registrada${fecho.ciclo ? html` · <span class="txt-ok">ciclo ${fecho.ciclo} completo</span>` : ''}</span>
+      <strong class="fecho-tempo">${fmtHM(fecho.segundos)}</strong>
+      <span class="texto-suave">${nomeDisciplina(fecho.disciplinaId)}${fecho.terminados ? html` · <span class="txt-ok">${fecho.terminados === 1 ? '1 assunto terminado' : `${fecho.terminados} assuntos terminados`}</span>` : ''}</span>
+      <p class="fecho-resumo">Hoje: <b>${fmtHM(hoje)}</b>${dias > 1 ? html` · <b>${dias} dias</b> seguidos` : ''}</p>
+      <button type="button" class="btn">Continuar</button>
+    </div>
   </div>`;
 }
 
@@ -426,13 +492,11 @@ export function SessaoOverlay() {
 /** Um assunto marcado no edital com o relógio ligado: foi estudo desta sessão, só uma atualização ou um engano? */
 function MarcadoNaSessao({ assunto, antes, daMateria, resposta, onResponder, terminou, onTerminou }) {
   const opcoes = daMateria
-    ? [['estudei', 'Estudei agora'], ['manter', 'Só marquei'], ['desfazer', 'Foi sem querer']]
-    : [['manter', 'Manter marcado'], ['desfazer', 'Foi sem querer']];
+    ? [{ v: 'estudei', rotulo: 'Estudei agora' }, { v: 'manter', rotulo: 'Só marquei' }, { v: 'desfazer', rotulo: 'Foi sem querer', tom: 'perigo' }]
+    : [{ v: 'manter', rotulo: 'Manter marcado' }, { v: 'desfazer', rotulo: 'Foi sem querer', tom: 'perigo' }];
   return html`<div class="marcado-sessao">
     <p>${!daMateria && html`<span class="texto-suave">${nomeDisciplina(assunto.disciplinaId)}:</span> `}<b>${labelAssunto(assunto)}</b> <small class="texto-suave">· ${STATUS[assunto.status]}</small></p>
-    <div class="abas-mini" role="group" aria-label=${labelAssunto(assunto)}>
-      ${opcoes.map(([v, rotulo]) => html`<button type="button" key=${v} class=${resposta === v ? 'ativo' : ''} aria-pressed=${resposta === v} onClick=${() => onResponder(v)}>${rotulo}</button>`)}
-    </div>
+    <${Deslizante} rotulo=${labelAssunto(assunto)} valor=${resposta} onChange=${onResponder} opcoes=${opcoes} />
     ${resposta === 'estudei' && !isConcluido(antes) && html`<${PerguntaTerminou} a=${assunto} terminou=${terminou} onResponder=${onTerminou} explicar />`}
   </div>`;
 }
@@ -494,7 +558,12 @@ function FinalizarModal({ sessao, bloco, onClose }) {
     });
     setUi({ finalizar: false, sessaoMinimizada: false });
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    avisarSincronia(sincronizados, `Sessão registrada: ${fmtHM(segundosAjustados)} líquidos.`);
+    // Sessão curta ou tour na tela: só o aviso. Senão, o fecho; o aviso fica para o que dá para desfazer.
+    const aviso = `Sessão registrada: ${fmtHM(segundosAjustados)} líquidos.`;
+    if (segundosAjustados < 60 || document.querySelector('#tour > *')) return avisarSincronia(sincronizados, aviso);
+    const ciclo = store.data.ciclos.find((c) => c.id === sessao.cicloId);
+    setUi({ fecho: { id: Date.now(), concursoId: sessao.concursoId, segundos: segundosAjustados, disciplinaId: sessao.disciplinaId, terminados: terminados.length, ciclo: ciclo?.concluidoEm ? ciclo.numero : null } });
+    avisarSincronia(sincronizados);
   }
 
   function descartar() {
@@ -539,10 +608,8 @@ function FinalizarModal({ sessao, bloco, onClose }) {
           </div>`}
           ${demais.length > 0 && html`<div class="pergunta-extra">
             <span>Você estudou mais algum assunto além ${marcados.length + (planejado ? 1 : 0) > 1 ? 'desses' : 'desse'}?</span>
-            <div class="abas-mini abas-sim-nao">
-              <button type="button" class=${!outros ? 'ativo' : ''} onClick=${() => definirOutros(false)}>Não</button>
-              <button type="button" class=${outros ? 'ativo' : ''} onClick=${() => definirOutros(true)}>Sim</button>
-            </div>
+            <${Deslizante} cls="abas-mini abas-sim-nao" rotulo="Estudou mais algum assunto?" valor=${outros} onChange=${definirOutros}
+              opcoes=${[{ v: false, rotulo: 'Não' }, { v: true, rotulo: 'Sim' }]} />
           </div>`}
           ${outros && html`<p class="texto-suave pequeno">Marque o que você também estudou, mesmo que só uma parte. O que não terminou fica em andamento.</p>
             <${ChecklistAssuntos} assuntos=${demais} sel=${sel} onMarcar=${marcar} terminouDe=${terminouDe} onTerminou=${responderTerminou} />`}`

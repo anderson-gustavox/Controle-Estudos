@@ -17,8 +17,8 @@ import { QuestoesPage } from '../js/pages/questoes.js';
 import { EstatisticasPage } from '../js/pages/estatisticas.js';
 import { MetaPage } from '../js/pages/meta.js';
 import { Heatmap } from '../js/charts.js';
-import { IniciarModal, SessaoOverlay } from '../js/session.js';
-import { Modal } from '../js/ui.js';
+import { IniciarModal, SessaoOverlay, FechoSessao } from '../js/session.js';
+import { Modal, Deslizante } from '../js/ui.js';
 import { testesNuvem } from './nuvem.test.js';
 import { testesCruzamento } from './cruzamento.test.js';
 import { testesVinculos } from './vinculos.test.js';
@@ -454,6 +454,43 @@ await ta('finalizar: "Ainda não" guarda o tempo e deixa em andamento', async ()
   await tocar(palco.querySelector('.terminou'), 'Ainda não');
   eq(await salvar(), [crase, verbos]);
   eq([st(crase), S.getAssunto(crase).concluidoEm, st(verbos)], ['andamento', null, 'concluido']);
+  A.excluirConcurso(cx.id);
+});
+await ta('seletor deslizante: marcador, cor da resposta e lado para onde anda', async () => {
+  const opcoes = [{ v: false, rotulo: 'Ainda não', tom: 'andamento' }, { v: true, rotulo: 'Sim', tom: 'ok' }];
+  const desenhar = (valor) => render(html`<${Deslizante} opcoes=${opcoes} valor=${valor} onChange=${() => {}} rotulo="Teste" />`, palco);
+  render(null, palco);
+  desenhar(false);
+  const el = palco.querySelector('.abas-mini');
+  eq([el.dataset.tom, el.dataset.anda, 'indicador' in el.dataset], ['andamento', undefined, true], 'começa no lugar, sem deslizar');
+  desenhar(true);
+  eq([el.dataset.tom, el.dataset.anda, el.querySelector('.ativo').textContent, el.querySelector('.ativo').getAttribute('aria-pressed')], ['ok', 'dir', 'Sim', 'true']);
+  desenhar(false);
+  eq(el.dataset.anda, 'esq');
+  render(null, palco);
+});
+await ta('salvar a sessão mostra o fecho; sessão de segundos só avisa', async () => {
+  const cx = A.criarConcurso({ nome: 'Fecho' });
+  A.salvarDisciplina(cx.id, null, { nome: 'Português' });
+  const [p] = S.disciplinasDe(cx.id);
+  const salvar = (min) => {
+    A.iniciarSessao({ concursoId: cx.id, disciplinaId: p.id, assuntoId: '', duracaoMin: 30 });
+    store.data.sessaoAtiva.inicio -= min * 60000;
+    Object.assign(ui, { finalizar: true, fecho: null });
+    render(null, palco);
+    render(html`<${SessaoOverlay} />`, palco);
+    [...palco.querySelectorAll('.modal-rodape button')].find((b) => b.textContent.trim() === 'Salvar').click();
+    render(null, palco);
+    return ui.fecho;
+  };
+  eq(salvar(0), null);
+  const fecho = salvar(20);
+  eq([Math.round(fecho.segundos / 60), fecho.terminados, fecho.ciclo], [20, 0, null]);
+  render(html`<${FechoSessao} fecho=${fecho} />`, palco);
+  ok(palco.textContent.includes('20min'), 'mostra o tempo');
+  palco.querySelector('.fecho .btn').click();
+  eq(ui.fecho, null, 'Continuar fecha');
+  render(null, palco);
   A.excluirConcurso(cx.id);
 });
 t('render: wizard do ciclo (novo concurso sem ciclo)', () => {

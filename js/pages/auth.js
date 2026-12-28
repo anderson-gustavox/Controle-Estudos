@@ -1,7 +1,7 @@
 import { html, useState } from '../../vendor/preact-htm.js';
 import { store, login, register, entrarSemConta } from '../store.js';
 import { nuvemConfigurada, trocarSenha } from '../auth-nuvem.js';
-import { Logo, Icon, Field, Modal, toast } from '../ui.js';
+import { Logo, Icon, Field, Modal, Deslizante, toast } from '../ui.js';
 
 const ESQUECI = nuvemConfigurada
   ? 'O app não envia e-mail de recuperação. Peça ao dono do app: ele define uma senha nova para você, e seus dados continuam na conta. Depois de entrar, troque a senha no menu da conta.'
@@ -61,11 +61,9 @@ export function AuthPage() {
     </section>
     <section class="auth-form-wrap">
       <form class="auth-form card" onSubmit=${enviar}>
-        <div class="abas-mini">
-          <button type="button" class=${modo === 'entrar' ? 'ativo' : ''} onClick=${() => trocarModo('entrar')}>Entrar</button>
-          <button type="button" class=${modo === 'criar' ? 'ativo' : ''} onClick=${() => trocarModo('criar')}>Criar conta</button>
-        </div>
-        ${modo === 'criar' && html`<${Field} label="Nome"><input value=${f.nome} onInput=${set('nome')} autocomplete="name" required /><//>`}
+        <${Deslizante} rotulo="Entrar ou criar conta" valor=${modo} onChange=${trocarModo}
+          opcoes=${[{ v: 'entrar', rotulo: 'Entrar' }, { v: 'criar', rotulo: 'Criar conta' }]} />
+        ${modo === 'criar' && html`<${Field} label="Nome" cls="campo-que-abre"><input value=${f.nome} onInput=${set('nome')} autocomplete="name" required /><//>`}
         <${Field} label="E-mail"><input type="email" value=${f.email} onInput=${set('email')} autocomplete="username" required /><//>
         <${Field} label="Senha" hint=${modo === 'criar' ? 'Mínimo de 8 caracteres. Não use a mesma senha de outros sites.' : ''}>
           <input type=${ver ? 'text' : 'password'} value=${f.senha} onInput=${set('senha')} autocapitalize="none" spellcheck=${false}
@@ -75,7 +73,7 @@ export function AuthPage() {
           <${MostrarSenha} ver=${ver} setVer=${setVer} />
           ${modo === 'entrar' && html`<button type="button" class="btn-link" aria-expanded=${esqueci} onClick=${() => setEsqueci(!esqueci)}>Esqueci a senha</button>`}
         </div>
-        ${esqueci && html`<p class="auth-nota"><${Icon} name="info" size=${14} /> <span>${ESQUECI}</span></p>`}
+        ${esqueci && html`<p class="auth-nota nota-que-abre"><${Icon} name="info" size=${14} /> <span>${ESQUECI}</span></p>`}
         ${erro && html`<p class="erro-msg" role="alert">${erro}</p>`}
         <button class="btn btn-primario btn-bloco" disabled=${carregando}>
           ${carregando ? 'Aguarde…' : modo === 'entrar' ? 'Entrar' : 'Criar conta'}

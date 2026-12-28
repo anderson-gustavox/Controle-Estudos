@@ -389,7 +389,7 @@ export function importBackup(text) {
 
 /* ------------------------- Estado de interface ------------------------- */
 // Estado efêmero (não salvo): modais globais, sessão minimizada etc.
-export const ui = { iniciar: null, sessaoMinimizada: false, finalizar: false, trocarSenha: false };
+export const ui = { iniciar: null, sessaoMinimizada: false, finalizar: false, trocarSenha: false, fecho: null };
 export function setUi(patch) {
   Object.assign(ui, patch);
   emit();
