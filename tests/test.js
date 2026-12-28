@@ -758,6 +758,37 @@ await ta('constância: ao voltar para a aba o dia é conferido, e a rolagem só 
   eq(quadroHoje().dica, 'Hoje, 28/12/2026: sem estudo');
   ok(rolagem.scrollLeft > 0 && rolagem.scrollLeft + rolagem.clientWidth >= rolagem.scrollWidth - 1, 'hoje ficou fora da vista');
 }));
+/* ------------------------- sessão que passa da meia-noite ------------------------- */
+const hora = (txt) => new Date(txt).getTime();
+const sessaoDe = (inicio, fim, extra = {}) => {
+  const pausas = (extra.pausas || []).map(([a, b]) => ({ inicio: hora(a), fim: hora(b) }));
+  const seg = Math.round((hora(fim) - hora(inicio) - pausas.reduce((x, p) => x + p.fim - p.inicio, 0)) / 1000);
+  return { inicio: hora(inicio), fim: hora(fim), segundosLiquidos: seg, ...extra, pausas };
+};
+for (const [nome, sessao, esperado] of [
+  ['22:28 a 00:10 divide entre os dois dias', sessaoDe('2026-12-27T22:28', '2026-12-28T00:10'), { '2026-12-27': 5520, '2026-12-28': 600 }],
+  ['no mesmo dia não muda nada', sessaoDe('2026-12-27T20:00', '2026-12-27T21:00'), { '2026-12-27': 3600 }],
+  ['terminar à meia-noite em ponto não conta no dia seguinte', sessaoDe('2026-12-27T23:00', '2026-12-28T00:00'), { '2026-12-27': 3600 }],
+  ['vira o ano', sessaoDe('2026-12-31T23:30', '2027-01-01T00:30'), { '2026-12-31': 1800, '2027-01-01': 1800 }],
+  ['pausa que atravessa a meia-noite sai dos dois dias', sessaoDe('2026-12-27T23:00', '2026-12-28T01:00', { pausas: [['2026-12-27T23:30', '2026-12-28T00:40']] }), { '2026-12-27': 1800, '2026-12-28': 1200 }],
+  ['pausado desde antes da meia-noite: nada no dia seguinte', sessaoDe('2026-12-27T23:00', '2026-12-28T00:20', { pausas: [['2026-12-27T23:50', '2026-12-28T00:20']] }), { '2026-12-27': 3000 }],
+  ['tempo corrigido para menos vale do começo', sessaoDe('2026-12-27T22:00', '2026-12-28T08:00', { segundosLiquidos: 3600 }), { '2026-12-27': 3600 }],
+  ['tempo corrigido para mais sobra no dia em que começou', sessaoDe('2026-12-27T23:30', '2026-12-28T00:10', { segundosLiquidos: 3600 }), { '2026-12-27': 3000, '2026-12-28': 600 }],
+  ['estudo manual fica na data escolhida', sessaoDe('2026-12-27T12:00', '2026-12-28T02:00', { manual: true }), { '2026-12-27': 50400 }],
+]) t(`virada do dia: ${nome}`, () => eq(S.segundosPorDia(sessao), esperado));
+await ta('virada do dia: pelo relógio, depois da meia-noite já conta hoje, na sequência e nas telas', () => comRelogio('2026-12-27T22:28:00', async (pular) => {
+  const { cp, ds } = cenarioPequeno();
+  A.iniciarSessao({ concursoId: cp.id, disciplinaId: ds[0].id, duracaoMin: 120, foraDoCiclo: true });
+  pular(102 * 60000);
+  A.finalizarSessao({ assuntoIds: [], concluirIds: [], questoes: null });
+  eq(S.horasPorDia(cp.id), { '2026-12-27': 5520, '2026-12-28': 600 });
+  eq([S.horasHojeSemana(cp.id).hoje, S.sequencia(cp.id), S.totalSegundos(cp.id)], [600, 2, 6120]);
+  render(null, palco);
+  render(html`<${EstatisticasPage} concurso=${cp} />`, palco);
+  await espera();
+  eq(quadroHoje().dica, 'Hoje, 28/12/2026: 10min');
+  ok(palco.textContent.includes('27/12: 1h 32min · 28/12: 10min'), 'a lista não mostra a divisão');
+}));
 await ta('constância: sair da tela limpa o timer e o aviso de aba visível', async () => {
   const { cp } = cenarioPequeno();
   const { setTimeout: st, clearTimeout: ct } = window;

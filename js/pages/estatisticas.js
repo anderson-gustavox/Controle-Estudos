@@ -2,7 +2,7 @@ import { html, useState } from '../../vendor/preact-htm.js';
 import { excluirSessao, registrarSessaoManual } from '../actions.js';
 import {
   disciplinasDe, assuntosDe, horasPorDia, horasPorDisciplina, totalSegundos, questoesStats, evolucaoAcertos,
-  assuntosMaisFracos, corDisciplina, nomeDisciplina, sessoesDe, getAssunto, labelAssunto, ciclosDe, sequencia,
+  segundosPorDia, assuntosMaisFracos, corDisciplina, nomeDisciplina, sessoesDe, getAssunto, labelAssunto, ciclosDe, sequencia,
   temPenalidade, editalProgresso,
 } from '../selectors.js';
 import { LineChart, BarChart, Heatmap, BarrasQueCrescem, useHoje } from '../charts.js';
@@ -35,6 +35,12 @@ function SessaoManualModal({ concurso, onClose }) {
     </div>
     <p class="texto-suave pequeno">As horas entram nos próximos blocos pendentes dessa disciplina no ciclo atual.</p>
   <//>`;
+}
+
+/** Sessão que passou da meia-noite: quanto contou em cada dia. */
+function DiasDaSessao({ s }) {
+  const dias = Object.entries(segundosPorDia(s));
+  return dias.length > 1 && html`<br /><small class="texto-suave">${dias.map(([d, seg]) => `${fmtDateShort(d)}: ${fmtHM(seg)}`).join(' · ')}</small>`;
 }
 
 export function EstatisticasPage({ concurso }) {
@@ -134,7 +140,7 @@ export function EstatisticasPage({ concurso }) {
               <td data-rotulo="Data">${fmtDate(tsToISO(s.inicio))}${s.manual ? html` <span class="badge">manual</span>` : html`<br /><small class="texto-suave">${new Date(s.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small>`}</td>
               <td class="celula-titulo"><span class="ponto-cor" style=${{ background: corDisciplina(s.disciplinaId) }}></span> ${nomeDisciplina(s.disciplinaId)}
                 ${s.assuntoIds?.length > 0 && html`<br /><small class="texto-suave">${s.assuntoIds.map((id) => labelAssunto(getAssunto(id))).filter(Boolean).join('; ')}</small>`}</td>
-              <td class="num" data-rotulo="Líquido">${fmtHM(s.segundosLiquidos)}</td>
+              <td class="num" data-rotulo="Líquido"><span>${fmtHM(s.segundosLiquidos)}<${DiasDaSessao} s=${s} /></span></td>
               <td class="num texto-suave" data-rotulo="Pausas">${s.pausas?.length ? plural(s.pausas.length, 'pausa', 'pausas') : '—'}</td>
               <td class="celula-acao"><button class="btn-icone btn-icone-p" title="Excluir sessão" aria-label="Excluir sessão" onClick=${() => confirm('Excluir esta sessão? As horas saem das estatísticas (o progresso já creditado no ciclo não é desfeito).') && excluirSessao(s.id)}><${Icon} name="trash" size=${15} /></button></td>
             </tr>`)}</tbody>

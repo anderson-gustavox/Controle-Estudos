@@ -16,6 +16,7 @@ Aplicação web (responsiva e instalável como PWA) para quem estuda para concur
 - **Temporizador** em anel com pausas (horas líquidas), aviso sonoro/notificação e modo foco. Ao finalizar, você confirma os assuntos estudados, diz se terminou cada um (**Ainda não** guarda o tempo e deixa o assunto em andamento) e pode lançar questões. O que você marcar no edital com o relógio ligado aparece no fim para confirmar, com a opção de desfazer o que foi marcado sem querer.
 - **Tour guiado (computador):** no primeiro uso, um passeio de 12 passos pelo app de verdade, com a sua planilha ou com um edital de exemplo que pode ser apagado no fim. Para refazer: menu da conta → **Fazer o tour**.
 - **Questões e estatísticas:** % de acerto por disciplina e assunto, evolução, assuntos mais fracos, nota mínima e nota líquida (bancas com penalidade). O quadro **Constância** mostra as últimas 26 semanas, com cinco tons pelo tempo do dia (menos de 1h, 1h, 2h, 3h30 e 5h ou mais) e o dia de hoje contornado; o quadrado do dia seguinte aparece sozinho quando o dia vira, mesmo com o app aberto.
+- **Estudo que passa da meia-noite:** o tempo é dividido entre os dois dias. Das 22:28 à 00:10, contam 1h 32min no primeiro dia e 10min no seguinte, inclusive na sequência de dias, na semana e na Constância. As pausas saem do dia em que aconteceram; estudo registrado à mão fica na data escolhida.
 - **Meta de zerar o edital:** status começando / adiantado / no ritmo / atrasado, ritmo necessário por semana e projeção.
 - **Dicas:** descanse o mouse (ou toque, no celular) nos termos com sublinhado pontilhado para ver o que significam. Os textos ficam em `js/dicas.js`.
 - **Nuvem (opcional):** login com e-mail e senha e sincronização entre aparelhos.
@@ -119,6 +120,7 @@ Com o servidor rodando, abra http://localhost:5173/tests/test.html. O título da
 - troca do pré pelo pós-edital (`posEdital.js`) e a janela dela (`posEditalModal.js`);
 - janela "Iniciar estudo": resumo, busca e tópicos de nome comprido no celular;
 - quadro "Constância": hoje em destaque, virada de dia, mês e ano com a tela aberta (`charts.js`);
+- sessão que passa da meia-noite: divisão entre os dias, pausas e tempo corrigido (`selectors.js`);
 - tour guiado: quando convida, ordem das cenas, posição do balão e o que ele apaga (`tour.js`);
 - renderização de todas as telas.
 
@@ -129,6 +131,7 @@ Com o servidor rodando, abra http://localhost:5173/tests/test.html. O título da
 | Caminho | Conteúdo |
 |---|---|
 | `index.html`, `css/app.css` | Página e identidade visual (tema escuro/claro) |
+| `css/movimento.css`, `css/mov-paginas.css`, `css/mov-dados.css`, `js/movimento.js` | Animações. Os 19 princípios de UX e onde cada um aparece: [docs/UX-DESIGN.md](docs/UX-DESIGN.md) |
 | `js/app.js` | Cabeçalho, navegação e rotas |
 | `js/store.js` | Estado, persistência, contas, backup |
 | `js/config.js` | Endereço e chave pública do Supabase (vazio = só neste navegador) |
