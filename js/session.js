@@ -14,7 +14,7 @@ import { Ring } from './charts.js';
 import { Modal, Icon, Field, toast, ProgressBar, Deslizante, useVoltar, ehToque } from './ui.js';
 import { semAnimacao, despedir, voarEmArco } from './movimento.js';
 import { avisarSincronia } from './vinculosModal.js';
-import { fmtClock, fmtHM, fmtDateShort, STATUS, isConcluido, norm, todayISO } from './utils.js';
+import { fmtClock, fmtHM, fmtDateShort, fmtPct, STATUS, isConcluido, norm, todayISO } from './utils.js';
 
 /* ------------------------- Escolher o que estudar ------------------------- */
 
@@ -529,6 +529,92 @@ function MarcadoNaSessao({ assunto, antes, daMateria, resposta, onResponder, ter
   </div>`;
 }
 
+const EM_BRANCO = { feitas: '', acertos: '' };
+const temValor = (l) => !!l && (l.feitas !== '' || l.acertos !== '');
+const somar = (linhas) => {
+  const com = linhas.filter(temValor);
+  if (!com.length) return EM_BRANCO;
+  const total = (k) => String(com.reduce((t, l) => t + (Number(l[k]) || 0), 0));
+  return { feitas: total('feitas'), acertos: total('acertos') };
+};
+/** Mensagem de erro de uma linha, ou null. Em branco vale: não houve questões. */
+const erroDaLinha = (l) => (Number(l.feitas) || Number(l.acertos) ? erroQuestoes(Number(l.feitas), Number(l.acertos)) : null);
+
+const MODOS_QUESTOES = [{ v: 'assunto', rotulo: 'Por assunto' }, { v: 'total', rotulo: 'Só o total' }];
+
+/**
+ * Questões da sessão. Com um assunto (ou nenhum) há um lançamento só; com dois ou mais, cada assunto tem a sua linha e
+ * quem não separou pode lançar só o total. O que foi digitado é guardado por assunto: desmarcar e marcar de novo, ou
+ * trocar de modo, não apaga nada.
+ */
+function useQuestoes(estudados) {
+  const [modo, setModo] = useState(null); // só o que a pessoa escolheu
+  const [linhas, setLinhas] = useState({}); // assuntoId → { feitas, acertos }
+  const [geral, setGeral] = useState(null); // null: a pessoa não mexeu no total, que então é a soma das linhas
+  const [conferir, setConferir] = useState(false); // os erros só aparecem depois de tentar salvar
+
+  const varios = estudados.length > 1;
+  const linhaDe = (a) => linhas[a.id] || EM_BRANCO;
+  // Quem digitou o total antes de marcar os assuntos continua vendo o total
+  const porAssunto = estudados.length > 0 && (modo && varios ? modo === 'assunto' : !temValor(geral) || (!varios && modo === 'assunto'));
+  const total = geral ?? somar(estudados.length ? estudados.map(linhaDe) : Object.values(linhas));
+  const itens = porAssunto
+    ? estudados.map((a) => ({ assunto: a, valor: linhaDe(a), mudar: (v) => setLinhas((l) => ({ ...l, [a.id]: { ...EM_BRANCO, ...l[a.id], ...v } })) }))
+    : [{ assunto: varios ? null : estudados[0] || null, valor: total, mudar: (v) => setGeral({ ...total, ...v }) }];
+  return {
+    varios, porAssunto, itens, conferir, setModo,
+    soma: somar(itens.map((i) => i.valor)),
+    /** Lançamentos prontos para salvar, ou null se algum tem erro (que passa a aparecer na linha). */
+    fechar(fonte) {
+      if (itens.some((i) => erroDaLinha(i.valor))) {
+        setConferir(true);
+        return null;
+      }
+      return itens.filter((i) => Number(i.valor.feitas) > 0)
+        .map((i) => ({ assuntoId: i.assunto?.id ?? null, feitas: Number(i.valor.feitas), acertos: Number(i.valor.acertos), fonte }));
+    },
+  };
+}
+
+function CamposQuestoes({ item, erro }) {
+  const campo = (k, rotulo) => html`<${Field} label=${rotulo}>
+    <input type="number" inputmode="numeric" min="0" aria-invalid=${erro ? 'true' : undefined} value=${item.valor[k]} onInput=${(e) => item.mudar({ [k]: e.target.value })} />
+  <//>`;
+  return html`${campo('feitas', 'Feitas')}${campo('acertos', 'Acertos')}`;
+}
+
+function QuestoesDaSessao({ q, fonte, onFonte }) {
+  const campoFonte = html`<${Field} label="Fonte / banca" key="fonte"><input value=${fonte} onInput=${(e) => onFonte(e.target.value)} /><//>`;
+  const erroDe = (i) => (q.conferir ? erroDaLinha(i.valor) : null);
+  const lista = q.varios && q.porAssunto;
+  const { feitas, acertos } = q.soma;
+  return html`<div class="questoes-sessao">
+    <div class="questoes-topo">
+      <h3 class="subtitulo">Questões (opcional)</h3>
+      ${q.varios && html`<${Deslizante} rotulo="Como lançar as questões" valor=${q.porAssunto ? 'assunto' : 'total'} onChange=${q.setModo} opcoes=${MODOS_QUESTOES} />`}
+    </div>
+    ${lista
+      ? html`<p class="texto-suave pequeno">Deixe em branco o assunto em que você não fez questões.</p>
+        <div class="questoes-lista">
+          ${q.itens.map((i) => {
+            const erro = erroDe(i);
+            const n = Number(i.valor.feitas);
+            return html`<div class="questoes-linha" key=${i.assunto.id} role="group" aria-label=${`Questões de ${labelAssunto(i.assunto)}`}>
+              <span class="questoes-nome">${labelAssunto(i.assunto)}</span>
+              <${CamposQuestoes} item=${i} erro=${erro} />
+              <span class="questoes-pct">${n > 0 && !erroDaLinha(i.valor) ? fmtPct(Number(i.valor.acertos) / n) : ''}</span>
+              ${erro && html`<p class="erro-msg" role="alert">${erro}</p>`}
+            </div>`;
+          })}
+        </div>
+        ${Number(feitas) > 0 && !q.itens.some((i) => erroDaLinha(i.valor)) && html`<p class="questoes-soma pequeno">Total: <b>${feitas}</b> ${feitas === '1' ? 'questão' : 'questões'} · <b>${acertos}</b> ${acertos === '1' ? 'acerto' : 'acertos'} · <b>${fmtPct(Number(acertos) / Number(feitas))}</b></p>`}
+        ${campoFonte}`
+      : html`<div class="grade-form grade-3"><${CamposQuestoes} item=${q.itens[0]} erro=${erroDe(q.itens[0])} />${campoFonte}</div>
+        ${q.varios && html`<p class="texto-suave pequeno">O total fica registrado só na disciplina, sem separar por assunto.</p>`}
+        ${erroDe(q.itens[0]) && html`<p class="erro-msg" role="alert">${erroDe(q.itens[0])}</p>`}`}
+  </div>`;
+}
+
 function FinalizarModal({ sessao, bloco, onClose }) {
   const seg = Math.round(segundosLiquidos(sessao));
   const assuntos = assuntosDe(sessao.disciplinaId);
@@ -540,7 +626,7 @@ function FinalizarModal({ sessao, bloco, onClose }) {
   const responderTerminou = (id, v) => setTerminou((t) => ({ ...t, [id]: v }));
   const [blocoFeito, setBlocoFeito] = useState(bloco ? (bloco.segundosFeitos || 0) + seg >= bloco.duracaoMin * 60 * 0.8 : false);
   const [minutos, setMinutos] = useState(Math.round(seg / 60));
-  const [q, setQ] = useState({ feitas: '', acertos: '', fonte: conc?.banca || '' });
+  const [fonte, setFonte] = useState(conc?.banca || '');
   const [erro, setErro] = useState('');
 
   // O que já foi marcado no edital com o relógio ligado é confirmado à parte. De outra matéria não recebe o tempo
@@ -552,6 +638,7 @@ function FinalizarModal({ sessao, bloco, onClose }) {
   const respostaDe = (a) => respostas[a.id] ?? (daMateria(a) ? 'estudei' : 'manter');
   const marcadosCom = (r) => marcados.filter((m) => respostaDe(m.assunto) === r).map((m) => m.assunto.id);
   const estudados = [...sel.filter((id) => !idsMarcados.has(id)), ...marcadosCom('estudei')];
+  const questoes = useQuestoes(assuntos.filter((a) => estudados.includes(a.id)));
 
   const planejado = !idsMarcados.has(sessao.assuntoId) && assuntos.find((a) => a.id === sessao.assuntoId);
   const demais = assuntos.filter((a) => a.id !== planejado?.id && !idsMarcados.has(a.id));
@@ -569,12 +656,9 @@ function FinalizarModal({ sessao, bloco, onClose }) {
   }
 
   function salvar() {
-    const feitas = Number(q.feitas) || 0;
-    const acertos = Number(q.acertos) || 0;
-    if (feitas !== 0 || acertos !== 0) {
-      const erroQ = erroQuestoes(feitas, acertos);
-      if (erroQ) return setErro(erroQ);
-    }
+    setErro('');
+    const lancamentos = questoes.fechar(fonte);
+    if (!lancamentos) return;
     const min = Number(minutos);
     const editou = min !== Math.round(seg / 60);
     if (String(minutos).trim() === '' || !(min >= 0)) return setErro('Informe o tempo líquido, em minutos.');
@@ -584,7 +668,7 @@ function FinalizarModal({ sessao, bloco, onClose }) {
     const terminados = assuntos.filter((a) => estudados.includes(a.id) && terminouDe(a)).map((a) => a.id);
     const sincronizados = finalizarSessao({
       assuntoIds: estudados, concluirIds: terminados, incompletosIds: estudados.filter((id) => !terminados.includes(id)), desfazerIds: marcadosCom('desfazer'), marcarBlocoFeito: blocoFeito,
-      questoes: feitas > 0 ? { feitas, acertos, fonte: q.fonte } : null, segundosAjustados,
+      questoes: lancamentos, segundosAjustados,
     });
     setUi({ finalizar: false, sessaoMinimizada: false });
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -649,17 +733,11 @@ function FinalizarModal({ sessao, bloco, onClose }) {
           <p class="texto-suave pequeno">Marque o que você estudou, mesmo que só uma parte. O que não terminou fica em andamento.</p>
           <${ChecklistAssuntos} assuntos=${demais} sel=${sel} onMarcar=${marcar} terminouDe=${terminouDe} onTerminou=${responderTerminou} />`}
 
-    <h3 class="subtitulo">Questões (opcional)</h3>
-    <div class="grade-form grade-3">
-      <${Field} label="Feitas"><input type="number" inputmode="numeric" min="0" value=${q.feitas} onInput=${(e) => setQ({ ...q, feitas: e.target.value })} /><//>
-      <${Field} label="Acertos"><input type="number" inputmode="numeric" min="0" value=${q.acertos} onInput=${(e) => setQ({ ...q, acertos: e.target.value })} /><//>
-      <${Field} label="Fonte / banca"><input value=${q.fonte} onInput=${(e) => setQ({ ...q, fonte: e.target.value })} /><//>
-    </div>
+    <${QuestoesDaSessao} q=${questoes} fonte=${fonte} onFonte=${setFonte} />
     ${sessao.limiteSeg && Number(minutos) * 60 > sessao.limiteSeg + 30 && html`<p class="alerta alerta-aviso pequeno">
       Só <b>${fmtHM(sessao.limiteSeg)}</b> entram no ciclo (limite de ${nomeDisciplina(sessao.disciplinaId)}). O restante conta apenas nas estatísticas.
     </p>`}
     ${sessao.foraDoCiclo && html`<p class="texto-suave pequeno">Sessão fora do ciclo: conta nas estatísticas, não no ciclo.</p>`}
-    ${Number(q.feitas) > 0 && estudados.length > 1 && html`<p class="texto-suave pequeno">Com mais de um assunto marcado, as questões ficam registradas só na disciplina.</p>`}
     ${erro && html`<p class="erro-msg">${erro}</p>`}
   <//>`;
 }

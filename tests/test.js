@@ -399,6 +399,80 @@ await ta('marcados com o cronômetro ligado: confirma ao finalizar e desfaz o en
   eq(store.data.sessaoAtiva, null);
   A.excluirConcurso(cx.id);
 });
+await ta('finalizar: questões separadas por assunto', async () => {
+  const cx = A.criarConcurso({ nome: 'Questões por assunto' });
+  A.salvarDisciplina(cx.id, null, { nome: 'Português' });
+  const [p] = S.disciplinasDe(cx.id);
+  A.salvarAssunto(p.id, null, {}, ['Morfologia', 'Crase', 'Verbos']);
+  const [mor, crase, verbos] = S.assuntosDe(p.id).map((a) => a.id);
+  const espera = () => new Promise((f) => setTimeout(f, 50));
+  const tocar = async (texto) => {
+    [...palco.querySelectorAll('.modal button')].find((b) => b.textContent.trim() === texto).click();
+    await espera();
+  };
+  const digitar = async (i, valor) => {
+    const el = palco.querySelectorAll('.questoes-sessao input[type=number]')[i];
+    el.value = valor;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    await espera();
+  };
+  const valores = () => [...palco.querySelectorAll('.questoes-sessao input[type=number]')].map((e) => e.value);
+  const nomes = () => [...palco.querySelectorAll('.questoes-nome')].map((e) => e.textContent);
+  const marcar = async (i) => { palco.querySelectorAll('.lista-check input[type=checkbox]')[i].click(); await espera(); };
+  const abrir = (assuntoId, noEdital = []) => {
+    A.iniciarSessao({ concursoId: cx.id, disciplinaId: p.id, assuntoId, duracaoMin: 30 });
+    noEdital.forEach((id) => A.definirStatus(id, 'concluido'));
+    ui.finalizar = true;
+    render(null, palco);
+    render(html`<${SessaoOverlay} />`, palco);
+  };
+  const lancadas = () => S.questoesDe(cx.id).map((q) => [q.assuntoId, q.feitas, q.acertos]);
+  const limpar = () => { store.data.questoes = store.data.questoes.filter((q) => q.concursoId !== cx.id); };
+
+  abrir(null);
+  await marcar(0);
+  eq(nomes(), [], 'um assunto: lançamento único');
+  await digitar(0, '10');
+  await digitar(1, '8');
+  await marcar(1);
+  eq([nomes(), valores()], [['Morfologia', 'Crase'], ['10', '8', '', '']], 'o que já foi digitado fica na linha do primeiro');
+  await digitar(2, '5');
+  await digitar(3, '6');
+  await tocar('Salvar');
+  ok(store.data.sessaoAtiva && palco.querySelector('.questoes-linha:nth-child(2) .erro-msg'), 'erro na linha do assunto');
+  await digitar(3, '4');
+  ok(!palco.querySelector('.erro-msg'), 'erro some ao corrigir');
+  await marcar(1);
+  await marcar(1);
+  await tocar('Só o total');
+  eq(valores(), ['15', '12'], 'total é a soma');
+  await tocar('Por assunto');
+  eq(valores(), ['10', '8', '5', '4'], 'trocar de modo ou desmarcar não apaga');
+  await marcar(2);
+  await tocar('Salvar');
+  eq(lancadas(), [[mor, 10, 8], [crase, 5, 4]], 'um lançamento por assunto; em branco não entra');
+  eq([S.questoesStats(cx.id).porAssunto[crase].feitas, S.questoesStats(cx.id).porDisc[p.id].feitas], [5, 15]);
+
+  limpar();
+  abrir(null, [verbos]);
+  await digitar(0, '7');
+  await digitar(1, '7');
+  await tocar('Salvar');
+  eq(lancadas(), [[verbos, 7, 7]], 'o concluído durante o cronômetro recebe as questões');
+
+  limpar();
+  abrir(null);
+  await digitar(0, '30');
+  await digitar(1, '20');
+  await marcar(0);
+  await marcar(1);
+  eq(valores(), ['30', '20'], 'quem digitou o total antes continua no total');
+  await tocar('Salvar');
+  eq(lancadas(), [[null, 30, 20]], 'total fica só na disciplina');
+  Object.assign(ui, { finalizar: false, fecho: null });
+  render(null, palco);
+  A.excluirConcurso(cx.id);
+});
 await ta('finalizar: "Ainda não" guarda o tempo e deixa em andamento', async () => {
   const cx = A.criarConcurso({ nome: 'Terminou' });
   A.salvarDisciplina(cx.id, null, { nome: 'Português' });

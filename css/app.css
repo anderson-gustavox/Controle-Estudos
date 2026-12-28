@@ -744,6 +744,22 @@ textarea { resize: vertical; }
 .marcado-sessao .abas-mini button { padding-inline: 0.4rem; }
 .marcado-sessao .terminou { margin-top: 0.6rem; }
 
+/* Questões no fim da sessão: uma linha por assunto estudado */
+.questoes-topo { display: flex; align-items: center; justify-content: space-between; gap: 0.3rem 0.8rem; flex-wrap: wrap; margin: 1.2rem 0 0.6rem; }
+.questoes-topo .subtitulo { margin: 0; }
+.questoes-topo .abas-mini { margin: 0; flex: 0 1 250px; }
+.questoes-topo .abas-mini button { padding-inline: 0.4rem; white-space: nowrap; }
+.questoes-lista { border: 1px solid var(--borda); border-radius: var(--raio-p); margin: 0.5rem 0; }
+.questoes-linha { display: grid; grid-template-columns: minmax(0, 1fr) 84px 84px 3.2rem; align-items: end; gap: 0.3rem 0.7rem; padding: 0.6rem 0.7rem; }
+.questoes-linha + .questoes-linha { border-top: 1px solid var(--borda); }
+.questoes-nome { align-self: center; font-weight: 600; font-size: 0.9rem; overflow-wrap: anywhere; }
+.questoes-pct { padding-bottom: 0.6rem; text-align: right; font-size: 0.85rem; font-weight: 600; color: var(--texto-suave); font-variant-numeric: tabular-nums; }
+.questoes-linha .erro-msg { grid-column: 1 / -1; margin: 0; }
+.modal .questoes-linha .campo + .campo { margin-top: 0; }
+.questoes-soma { margin: 0 0 0.9rem; color: var(--texto-suave); }
+.questoes-soma b { color: var(--texto); }
+[aria-invalid='true'] { border-color: var(--perigo); }
+
 /* Cancelar sessão */
 .btn-cancelar { color: var(--texto-suave); }
 .btn-cancelar:hover { color: var(--primaria-texto); border-color: var(--primaria); background: var(--primaria-fundo); }

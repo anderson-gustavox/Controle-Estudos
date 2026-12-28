@@ -429,14 +429,18 @@ export function descartarSessao() {
 
 /**
  * Finaliza a sessão ativa.
- * @param {object} r { assuntoIds, concluirIds, incompletosIds?, desfazerIds?, marcarBlocoFeito, questoes: {feitas, acertos, fonte} | null, segundosAjustados? }
+ * @param {object} r { assuntoIds, concluirIds, incompletosIds?, desfazerIds?, marcarBlocoFeito, questoes, segundosAjustados? }
+ *   questoes: {feitas, acertos, fonte} do total (vai para o assunto quando só um foi estudado), ou uma lista com um
+ *   lançamento por assunto: {assuntoId, feitas, acertos, fonte}[]; null se não houve
  *   incompletosIds: estudados sem terminar; o que foi concluído nesta sessão volta para em andamento
  *   desfazerIds: marcados sem querer durante a sessão; voltam ao status de antes
  * @returns o que foi concluído também nos outros concursos (como em definirStatus)
  */
 export function finalizarSessao(r) {
-  if (r.questoes && r.questoes.feitas > 0) {
-    const erro = erroQuestoes(r.questoes.feitas, r.questoes.acertos);
+  const unico = r.assuntoIds?.length === 1 ? r.assuntoIds[0] : null;
+  const lancamentos = Array.isArray(r.questoes) ? r.questoes : r.questoes?.feitas > 0 ? [{ ...r.questoes, assuntoId: unico }] : [];
+  for (const q of lancamentos) {
+    const erro = erroQuestoes(q.feitas, q.acertos);
     if (erro) throw new Error(erro);
   }
   let sincronizados = [];
@@ -475,12 +479,11 @@ export function finalizarSessao(r) {
       } else if (r.assuntoIds?.includes(a.id) && a.status === 'nao_iniciado') a.status = 'andamento';
     }
     sincronizados = propagarConclusao(d, novos, agora);
-    if (r.questoes && r.questoes.feitas > 0) {
+    for (const q of lancamentos) {
       d.questoes.push({
         id: uid(), concursoId: s.concursoId, disciplinaId: s.disciplinaId,
-        assuntoId: r.assuntoIds?.length === 1 ? r.assuntoIds[0] : null,
-        data: tsToISO(agora), feitas: r.questoes.feitas,
-        acertos: r.questoes.acertos, fonte: r.questoes.fonte || '',
+        assuntoId: r.assuntoIds?.includes(q.assuntoId) ? q.assuntoId : null,
+        data: tsToISO(agora), feitas: q.feitas, acertos: q.acertos, fonte: q.fonte || '',
       });
     }
     d.sessaoAtiva = null;
