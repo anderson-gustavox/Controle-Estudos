@@ -207,9 +207,56 @@ function enquadrarDisciplina(disc) {
   setTimeout(() => ouvir.abort(), 600);
 }
 
-/** Lista de assuntos: os primeiros entram em sequência só quando a pessoa abre a disciplina. */
-function Assuntos({ disciplinaId, children }) {
+/**
+ * Muda a altura da lista aos poucos: a página encurta junto, e a tela acompanha em vez de pular. Só anda a parte que está à
+ * vista (o resto é cortado antes, fora da tela), então uma lista enorme custa o mesmo que uma pequena.
+ */
+function animarAltura(lista, de, ate, aoFim) {
+  const fechando = !ate;
+  const espaco = getComputedStyle(lista);
+  const cheio = { paddingTop: espaco.paddingTop, paddingBottom: espaco.paddingBottom };
+  const vazio = { paddingTop: 0, paddingBottom: 0 };
+  lista.style.overflow = 'hidden';
+  const a = lista.animate(
+    [{ height: `${de}px`, ...cheio }, { height: `${ate}px`, ...(fechando ? vazio : cheio) }],
+    { duration: Math.abs(de - ate) > 300 ? 380 : 260, easing: 'cubic-bezier(0.45, 0, 0.25, 1)', fill: 'forwards' },
+  );
+  a.onfinish = () => {
+    if (!fechando) {
+      a.cancel();
+      lista.style.overflow = '';
+    }
+    aoFim();
+  };
+  return a;
+}
+const alturaAVista = (lista) => {
+  const { top, height } = lista.getBoundingClientRect();
+  return Math.max(0, Math.min(height, innerHeight - top));
+};
+
+/** Lista de assuntos: os primeiros entram em sequência só quando a pessoa abre a disciplina. `saindo`: já fechada, encolhendo até sumir. */
+function Assuntos({ disciplinaId, saindo, aoSair, children }) {
   const ref = useRef();
+  const anim = useRef(null);
+  useLayoutEffect(() => {
+    const lista = ref.current;
+    if (saindo) {
+      const de = alturaAVista(lista);
+      anim.current?.cancel();
+      if (!de) return aoSair(disciplinaId);
+      window.scrollTo(0, scrollY); // para a rolagem de abertura, se ainda estiver andando
+      anim.current = animarAltura(lista, de, 0, () => aoSair(disciplinaId));
+    } else if (anim.current) { // reabriu no meio do caminho: volta de onde está
+      const de = lista.offsetHeight;
+      anim.current.cancel();
+      abriu = null;
+      anim.current = animarAltura(lista, de, Math.max(de, alturaAVista(lista)), () => {
+        anim.current = null;
+        enquadrarDisciplina(lista.closest('.disc'));
+      });
+    }
+  }, [saindo]);
   useLayoutEffect(() => {
     if (abriu === disciplinaId) {
       tocar(ref.current, 'abriu', 600);
@@ -331,6 +378,13 @@ export function EditalPage({ concurso }) {
   const montadas = useRef(new Set()).current; // o que já está na tela não volta a ser espaço vazio quando se abre outra acima
   let linhasAntes = 0;
 
+  const [saindo, setSaindo] = useState({}); // fechadas que ainda estão encolhendo
+  const saiu = (id) => setSaindo(({ [id]: _, ...resto }) => resto);
+  const fechar = (ids) => {
+    setAbertas(Object.fromEntries(Object.entries(abertas).filter(([id]) => !ids.includes(id))));
+    if (!semAnimacao() && !peloTeclado()) setSaindo({ ...saindo, ...Object.fromEntries(ids.map((id) => [id, true])) });
+  };
+  const fecharTodas = () => fechar(Object.keys(abertas).filter((id) => abertas[id]));
   const abrirTodas = () => setAbertas(Object.fromEntries(discs.map((d) => [d.id, true])));
   const adicionarAssunto = (disciplinaId) => {
     setAbertas({ ...abertas, [disciplinaId]: true }); // para o assunto novo aparecer
@@ -342,7 +396,7 @@ export function EditalPage({ concurso }) {
     if (marcado && !discs.some((d) => abertas[d.id])) { // com tudo recolhido, o filtro não mostraria nada
       peloFiltro.current = Object.fromEntries(discs.map((d) => [d.id, true]));
       setAbertas(peloFiltro.current);
-    } else if (!marcado && abertas === peloFiltro.current) setAbertas({});
+    } else if (!marcado && abertas === peloFiltro.current) fecharTodas();
   };
 
   const importarPlanilha = html`<${Icon} name="upload" /> Importar planilha`;
@@ -400,7 +454,7 @@ export function EditalPage({ concurso }) {
           <input class="busca" type="search" placeholder="Buscar assunto…" value=${busca} onInput=${(e) => setBusca(e.target.value)} />
           <label class="check"><input type="checkbox" checked=${soAltaMedia} onChange=${(e) => mudarFiltro(e.target.checked)} /><span>Só incidência Alta e Média</span></label>
           <span class="espaco"></span>
-          <button class="btn btn-link" disabled=${!!termo} onClick=${() => setAbertas({})}>Recolher tudo</button>
+          <button class="btn btn-link" disabled=${!!termo} onClick=${fecharTodas}>Recolher tudo</button>
           <button class="btn btn-link" disabled=${!!termo} onClick=${abrirTodas}>Expandir tudo</button>
         </div>
         <div class="lista-disc">
@@ -410,7 +464,8 @@ export function EditalPage({ concurso }) {
             const fechada = !aberta(d);
             const montar = linhasAntes <= podeMontar || (!termo && montadas.has(d.id));
             if (!fechada) linhasAntes += lista.length;
-            if (montar && !fechada && !termo) montadas.add(d.id);
+            const encolhendo = fechada && !!saindo[d.id] && montadas.has(d.id);
+            if (encolhendo || (montar && !fechada && !termo)) montadas.add(d.id);
             else montadas.delete(d.id);
             const noEdital = todos.filter((a) => !a.foraDoEdital); // o que saiu do edital não conta
             const concl = noEdital.filter((a) => isConcluido(a.status)).length;
@@ -422,7 +477,9 @@ export function EditalPage({ concurso }) {
                 <button class="disc-toggle" onClick=${() => {
                   if (termo) return; // na busca, todas ficam abertas
                   abriu = fechada ? d.id : null;
-                  setAbertas({ ...abertas, [d.id]: fechada });
+                  if (!fechada) return fechar([d.id]);
+                  if (saindo[d.id]) saiu(d.id);
+                  setAbertas({ ...abertas, [d.id]: true });
                 }} aria-expanded=${!fechada}>
                   <${Icon} name="chevronDown" />
                   <span class="ponto-cor"></span>
@@ -447,7 +504,7 @@ export function EditalPage({ concurso }) {
               </header>
               <${ProgressBar} value=${noEdital.length ? concl / noEdital.length : 0} cor="var(--cor)" />
               ${!fechada && !montar && html`<div class="assuntos" style=${{ height: `${lista.length * 100}px` }}></div>`}
-              ${!fechada && montar && html`<${Assuntos} disciplinaId=${d.id}>
+              ${(encolhendo || (!fechada && montar)) && html`<${Assuntos} disciplinaId=${d.id} saindo=${encolhendo} aoSair=${saiu}>
                 ${lista.length === 0 && html`<p class="texto-suave pequeno assunto-vazio">${todos.length ? 'Nenhum assunto com esse filtro.' : 'Nenhum assunto ainda.'}</p>`}
                 ${lista.map((a) => {
                   const qa = qs.porAssunto[a.id];
