@@ -1,0 +1,120 @@
+/* Movimento das páginas de cadastro: edital, concursos, questões, meta e importação.
+   Tempos, curvas e os quadros `chegar`, `descer` e `chamar` vêm de css/movimento.css. */
+
+/* ---- Edital: concluir um assunto ---- */
+.assunto-check { position: relative; transition: background var(--t-toque), border-color var(--t-toque), transform var(--t-medio) var(--mola); }
+/* Antecipação: a caixa se encolhe no aperto e salta quando marca */
+.assunto-check:active { transform: scale(0.84); transition-duration: var(--t-toque); }
+.assunto-check[data-mov='marcou'] { animation: check-marcar var(--t-longo) var(--suave-saida); }
+.assunto-check[data-mov='desmarcou'] { animation: check-desmarcar var(--t-rapido) var(--suave-saida); }
+/* Comprime, estica e assenta */
+@keyframes check-marcar { from { transform: scale(0.84); } 35% { transform: scale(1.12, 1.28); } 65% { transform: scale(1.06, 0.94); } }
+@keyframes check-desmarcar { from { transform: scale(0.88); } }
+.assunto-check[data-mov='marcou'] path { animation: traco 220ms var(--suave-saida) 60ms backwards; }
+@keyframes traco { from { stroke-dasharray: 0 24; opacity: 0; } 1% { opacity: 1; } to { stroke-dasharray: 24 24; } }
+/* Ação secundária: uma onda sai da caixa */
+.assunto-check[data-mov='marcou']::after {
+  content: ''; position: absolute; inset: -2px; border-radius: 6px; border: 2px solid var(--ok); pointer-events: none; opacity: 0;
+  animation: onda var(--t-longo) var(--suave-saida);
+}
+@keyframes onda { from { opacity: 0.8; } to { opacity: 0; transform: scale(2); } }
+.assunto-nome { transition: color var(--t-medio); }
+.status-select { transition: color var(--t-rapido), border-color var(--t-rapido); }
+
+/* A contagem e a barra reagem quando a bolinha chega */
+.disc-contagem { transition: color var(--t-medio); }
+.disc-contagem.completa { color: var(--ok-texto); }
+.disc-contagem[data-mov] { transform-origin: right center; }
+.disc-contagem[data-mov='somou'] { animation: somar var(--t-longo) var(--mola); }
+@keyframes somar { 30% { transform: scale(1.18); color: var(--ok-texto); } }
+.disc > .barra[data-mov='somou'] { animation: engrossar var(--t-longo) var(--suave-saida); }
+@keyframes engrossar { 30% { transform: scaleY(2.4); } }
+
+/* Disciplina completa: raro, então pode exagerar */
+.disc-contagem[data-mov='completa'] { animation: completar var(--t-festa) var(--suave-saida); }
+@keyframes completar { 20% { transform: scale(1.7, 1.45); } 42% { transform: scale(0.94, 1.12); } 64% { transform: scale(1.1, 1.04); } }
+.disc { position: relative; }
+.disc[data-mov='completa']::after {
+  content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; opacity: 0;
+  box-shadow: 0 0 0 2px var(--ok), 0 0 26px color-mix(in srgb, var(--ok) 45%, transparent);
+  animation: brilhar var(--t-festa) ease-out calc(var(--i, 0) * var(--passo));
+}
+@keyframes brilhar { from { opacity: 0; transform: scale(0.99); } 25% { opacity: 1; transform: none; } to { opacity: 0; } }
+
+/* ---- Edital: abrir e fechar a disciplina. A seta gira e pode voltar no meio do caminho ---- */
+.disc-toggle { position: relative; }
+.disc-toggle > .icon { transition: transform var(--t-medio) var(--mola); }
+.disc-toggle[aria-expanded='false'] > .icon { transform: rotate(-90deg); }
+.disc-toggle > .ponto-cor { transition: transform var(--t-medio) var(--mola); }
+.disc-toggle:active > .ponto-cor { transform: scale(0.7); }
+/* Só os oito primeiros entram em sequência: a lista pode ter centenas */
+.assuntos[data-mov='abriu'] > :nth-child(-n + 8) { animation: descer var(--t-rapido) var(--suave-saida) backwards; }
+.assuntos[data-mov='abriu'] > :nth-child(2) { animation-delay: calc(var(--passo) * 0.7); }
+.assuntos[data-mov='abriu'] > :nth-child(3) { animation-delay: calc(var(--passo) * 1.4); }
+.assuntos[data-mov='abriu'] > :nth-child(4) { animation-delay: calc(var(--passo) * 2.1); }
+.assuntos[data-mov='abriu'] > :nth-child(5) { animation-delay: calc(var(--passo) * 2.8); }
+.assuntos[data-mov='abriu'] > :nth-child(6) { animation-delay: calc(var(--passo) * 3.5); }
+.assuntos[data-mov='abriu'] > :nth-child(7) { animation-delay: calc(var(--passo) * 4.2); }
+.assuntos[data-mov='abriu'] > :nth-child(8) { animation-delay: calc(var(--passo) * 4.9); }
+
+/* Lei de Fitts no computador (no toque, app.css já garante 44px): a área cresce, o desenho não */
+@media (min-width: 761px) and (pointer: fine) {
+  .assunto-check::before { content: ''; position: absolute; inset: -9px; }
+  .disc-toggle::before { content: ''; position: absolute; inset: -0.75rem 0 -0.6rem -0.9rem; }
+  .filtros .check { position: relative; }
+  .filtros .check::before { content: ''; position: absolute; inset: -9px -8px; }
+}
+
+/* ---- Cartões que são botões: sobem no mouse, afundam no aperto ---- */
+.card-concurso, .opcao { transition: border-color var(--t-rapido), box-shadow var(--t-rapido), transform var(--t-medio) var(--mola); }
+.grade-cards > *, .opcoes-cadastro > * { animation: chegar var(--t-medio) var(--suave-saida) backwards; }
+:is(.grade-cards, .opcoes-cadastro) > :nth-child(2) { animation-delay: var(--passo); }
+:is(.grade-cards, .opcoes-cadastro) > :nth-child(3) { animation-delay: calc(var(--passo) * 2); }
+:is(.grade-cards, .opcoes-cadastro) > :nth-child(4) { animation-delay: calc(var(--passo) * 3); }
+:is(.grade-cards, .opcoes-cadastro) > :nth-child(n + 5) { animation-delay: calc(var(--passo) * 4); }
+.opcao .icon { transition: transform var(--t-longo) var(--mola); }
+@media (hover: hover) {
+  .card-concurso:hover, .opcao:hover { box-shadow: var(--sombra); }
+  .opcao:hover .icon { transform: translateY(-2px) scale(1.1); }
+}
+/* Apertar o menu de dentro do cartão não aperta o cartão */
+.card-concurso:active:not(:has(.menu:active)), .opcao:active { transform: scale(0.985); transition-duration: var(--t-toque); }
+
+/* ---- Questões ---- */
+.linha-disc .seta { transform: rotate(-90deg); transition: transform var(--t-medio) var(--mola); }
+.linha-disc.aberta .seta { transform: none; }
+.clicavel td { transition: background var(--t-toque); }
+/* Vem de cima: descendo, a tabela ganharia uma barra de rolagem por um instante */
+.linha-assunto { animation: descer var(--t-rapido) var(--suave-saida) calc(var(--i, 0) * 25ms) backwards; }
+/* Só o registro que acabou de ser lançado se destaca na lista */
+.registro-novo { animation: descer var(--t-medio) var(--suave-saida) backwards; }
+.registro-novo td { animation: clarear 1.4s ease-out; }
+@keyframes clarear { from { background: color-mix(in srgb, var(--ok) 18%, transparent); } }
+.pct-geral { display: inline-block; transform-origin: left center; }
+.pct-geral.somou { animation: bater-pct var(--t-longo) var(--mola); }
+@keyframes bater-pct { 30% { transform: scale(1.08); } }
+.form-questoes > p:not(.erro-msg) { animation: descer var(--t-rapido) var(--suave-saida); }
+.form-questoes > .erro-msg, .pagina > form > .erro-msg { animation: chamar 320ms var(--suave); }
+
+/* ---- Importação ---- */
+.dropzone { transition: border-color var(--t-rapido), background var(--t-rapido), color var(--t-rapido), transform var(--t-medio) var(--mola); }
+.dropzone .icon { transition: transform var(--t-longo) var(--mola); }
+.dropzone:active { transform: scale(0.99); transition-duration: var(--t-toque); }
+.dropzone.arrastando { transform: scale(1.015); border-style: solid; }
+.dropzone.arrastando .icon { transform: translateY(-6px) scale(1.2); }
+.dropzone.arrastando > * { pointer-events: none; } /* passar por cima do texto não conta como sair da área */
+@media (hover: hover) { .dropzone:not(.arrastando):hover .icon { transform: translateY(-3px); } }
+/* Limiar de Doherty: o aviso só aparece se a leitura passar de 200 ms */
+.lendo { margin: 0.6rem 0 0; text-align: center; animation: fade var(--t-rapido) 200ms backwards; }
+
+.previa > * { animation: chegar var(--t-medio) var(--suave-saida) backwards; }
+.previa > :nth-child(2) { animation-delay: var(--passo); }
+.previa > :nth-child(3) { animation-delay: calc(var(--passo) * 2); }
+.previa > :nth-child(n + 4) { animation-delay: calc(var(--passo) * 3); }
+.previa details[open] > :not(summary) { animation: descer var(--t-rapido) var(--suave-saida); }
+.opcoes-modo .radio { transition: border-color var(--t-rapido), background var(--t-rapido), transform var(--t-medio) var(--mola); }
+.opcoes-modo .radio:active { transform: scale(0.985); transition-duration: var(--t-toque); }
+.opcoes-modo .radio:has(input:checked) { border-color: var(--primaria); }
+@media (hover: hover) { .opcoes-modo .radio:not(:has(input:checked)):hover { border-color: var(--borda-forte); } }
+.icone-feito { animation: icone-feito var(--t-longo) var(--mola); }
+@keyframes icone-feito { from { transform: scale(0.4) rotate(-12deg); } }

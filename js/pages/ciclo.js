@@ -6,21 +6,27 @@ import {
   totalSegundos, sessoesDe, assuntosDe, proximoAssunto, labelAssunto, materiasDoCiclo, modoCiclo,
 } from '../selectors.js';
 import { gerarCiclo, pesosSugeridos, resumoBlocos, PESO_MAX } from '../cycle.js';
-import { Donut } from '../charts.js';
-import { Icon, Empty, navigate, toast, ProgressBar, Field } from '../ui.js';
+import { Donut, useVirou } from '../charts.js';
+import { voarEmArco } from '../movimento.js';
+import { Icon, Empty, navigate, toast, ProgressBar, Field, Deslizante } from '../ui.js';
 import { Termo } from '../dicas.js';
 import { fmtHM, fmtPct, fmtNum, fmtDate, tsToISO, plural, clamp } from '../utils.js';
 
 /* -------------------------------- Wizard -------------------------------- */
 
 function Pips({ valor, onChange, cor }) {
+  // Só os bloquinhos que mudaram se mexem, um atrás do outro, a partir do valor anterior
+  const mudou = useRef({ de: valor, ate: valor });
+  if (mudou.current.ate !== valor) mudou.current = { de: mudou.current.ate, ate: valor };
+  const { de } = mudou.current;
+  const ordem = (i) => (i >= Math.min(de, valor) && i < Math.max(de, valor) ? (valor > de ? i - de : de - 1 - i) : -1);
   return html`<div class="pips" role="slider" aria-valuemin="0" aria-valuemax=${PESO_MAX} aria-valuenow=${valor} tabindex="0"
     onKeyDown=${(e) => {
       if (e.key === 'ArrowRight' || e.key === 'ArrowUp') onChange(clamp(valor + 1, 0, PESO_MAX));
       if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') onChange(clamp(valor - 1, 0, PESO_MAX));
     }}>
-    ${Array.from({ length: PESO_MAX }, (_, i) => html`<button type="button" class="pip ${i < valor ? 'on' : ''}" tabindex="-1"
-      style=${i < valor ? { background: cor } : null} aria-label=${`Peso ${i + 1}`}
+    ${Array.from({ length: PESO_MAX }, (_, i) => html`<button type="button" class="pip ${i < valor ? 'on' : ''} ${ordem(i) >= 0 ? 'mexeu' : ''}" tabindex="-1"
+      style=${{ background: i < valor ? cor : '', '--i': Math.max(0, ordem(i)) }} aria-label=${`Peso ${i + 1}`}
       onClick=${() => onChange(valor === i + 1 ? i : i + 1)}></button>`)}
   </div>`;
 }
@@ -40,7 +46,9 @@ function CicloWizard({ concurso, base, substituir, onClose }) {
   const [duracao, setDuracao] = useState(base?.duracaoBlocoMin ?? 50);
   const [pesos, setPesos] = useState(pesosIniciais);
   const [prioriza, setPrioriza] = useState(base?.priorizaIncidencia ?? true);
-  const [passo, setPasso] = useState(1);
+  const [{ passo, lado, fica }, setEtapa] = useState({ passo: 1 });
+  // Avançar entra pela direita e voltar, pela esquerda. A rosca é a mesma nos passos 2 e 3: entre eles, ela não se mexe
+  const setPasso = (p) => p !== passo && setEtapa({ passo: p, lado: p > passo ? 'dir' : 'esq', fica: Math.min(p, passo) >= 2 });
   const topo = useRef();
   // Ao trocar de passo, volta ao começo do assistente (senão a tela fica parada no fim do passo novo)
   useEffect(() => {
@@ -69,8 +77,8 @@ function CicloWizard({ concurso, base, substituir, onClose }) {
   }
 
   const preview = html`<div class="wizard-preview">
-    <${Donut} size=${200} thickness=${24} slices=${ativos.map((d) => ({
-      key: d.id, value: blocos[d.id] * duracao, filled: 1, color: corDisciplina(d.id), label: `${d.nome}: ${fmtHM(blocos[d.id] * duracao * 60)}`,
+    <${Donut} size=${200} thickness=${24} slices=${discs.map((d) => ({
+      key: d.id, value: (blocos[d.id] || 0) * duracao, filled: 1, color: corDisciplina(d.id), label: `${d.nome}: ${fmtHM((blocos[d.id] || 0) * duracao * 60)}`,
     }))}>
       <span class="rosca-pct">${fmtNum(horasReais, horasReais % 1 ? 1 : 0)}h</span>
       <span class="texto-suave pequeno">${plural(totalBlocos, 'bloco', 'blocos')}</span>
@@ -85,11 +93,11 @@ function CicloWizard({ concurso, base, substituir, onClose }) {
         </p>`}
   </div>`;
 
-  return html`<section class="card wizard" ref=${topo}>
+  return html`<section class="card wizard ${fica ? 'rosca-fica' : ''}" data-lado=${lado} ref=${topo}>
     <header class="wizard-topo">
       <div>
         <p class="sobretitulo">${substituir ? `Reconfigurar ciclo ${numero}` : `Montar ciclo ${numero}`}</p>
-        <h2 class="card-titulo">${['', 'Sua rotina', 'Peso das disciplinas', 'Revisar e gerar'][passo]}</h2>
+        <h2 class="card-titulo" key=${passo}>${['', 'Sua rotina', 'Peso das disciplinas', 'Revisar e gerar'][passo]}</h2>
       </div>
       <div class="wizard-passos">${[1, 2, 3].map((p) => html`<button aria-label=${`Passo ${p}`} class="wizard-passo ${p === passo ? 'ativo' : p < passo ? 'feito' : ''}" onClick=${() => setPasso(p)}>${p}</button>`)}</div>
       ${onClose && html`<button class="btn-icone" onClick=${onClose} aria-label="Fechar"><${Icon} name="x" /></button>`}
@@ -182,16 +190,41 @@ function CicloWizard({ concurso, base, substituir, onClose }) {
 
 /* ----------------------------- Ciclo atual ----------------------------- */
 
+function Bloco({ ciclo, b, estado }) {
+  const virou = useVirou(estado);
+  const parcial = b.status !== 'feito' && b.segundosFeitos > 0 ? Math.min(1, b.segundosFeitos / (b.duracaoMin * 60)) : 0;
+  function alternar(e) {
+    // As horas do bloco vão em arco para a rosca, se ela estiver na tela
+    const rosca = document.querySelector('.ciclo-rosca .rosca')?.getBoundingClientRect();
+    if (estado !== 'feito' && rosca && rosca.bottom > 160 && rosca.top < window.innerHeight - 80) {
+      voarEmArco(e.currentTarget.getBoundingClientRect(), rosca, { cor: corDisciplina(b.disciplinaId) });
+    }
+    alternarBloco(ciclo.id, b.id);
+  }
+  return html`<li class="bloco bloco-${estado} ${virou ? 'virou' : ''}" style=${{ '--cor': corDisciplina(b.disciplinaId) }}>
+    <button class="bloco-check" onClick=${alternar} title=${estado === 'feito' ? 'Marcar como pendente' : 'Marcar como feito'}>
+      ${estado === 'feito' ? html`<${Icon} name="check" size=${14} />` : b.posicao + 1}
+    </button>
+    <div class="bloco-texto">
+      <span class="bloco-nome">${nomeDisciplina(b.disciplinaId)}</span>
+      <span class="texto-suave pequeno">${b.duracaoMin} min${parcial ? ` · ${fmtHM(b.segundosFeitos)} feitos` : ''}${estado === 'proximo' ? ' · próximo' : ''}</span>
+      ${parcial > 0 && html`<span class="bloco-parcial" style=${{ width: parcial * 100 + '%' }}></span>`}
+    </div>
+    ${estado !== 'feito' && html`<button class="btn-icone btn-icone-p" title="Estudar este bloco" aria-label="Estudar este bloco" onClick=${() => setUi({ iniciar: { blocoId: b.id } })}><${Icon} name="play" size=${14} /></button>`}
+  </li>`;
+}
+
 function CicloAtualView({ concurso, ciclo, onReconfigurar }) {
   const prog = cicloProgresso(ciclo);
   const prox = proximoBloco(ciclo);
   const livre = modoCiclo(ciclo) === 'livre';
   const sugestao = prox && proximoAssunto(prox.disciplinaId, ciclo.priorizaIncidencia);
+  const virou = useVirou(livre ? 'livre' : prox?.id);
 
   return html`<div class="ciclo-grid">
     <section class="card ciclo-resumo">
       <div class="ciclo-rosca">
-        <${Donut} size=${240} thickness=${28} title="Progresso do ciclo por disciplina" slices=${ciclo.disciplinas.map((d) => {
+        <${Donut} id=${`ciclo-${ciclo.id}`} size=${240} thickness=${28} title="Progresso do ciclo por disciplina" slices=${ciclo.disciplinas.map((d) => {
           const p = prog.porDisc[d.disciplinaId];
           return {
             key: d.disciplinaId, value: p?.total || 0, filled: p ? p.feito / p.total : 0, color: corDisciplina(d.disciplinaId),
@@ -210,22 +243,19 @@ function CicloAtualView({ concurso, ciclo, onReconfigurar }) {
         </div>
         <${ProgressBar} value=${prog.pct} alto label="Progresso do ciclo" />
         <p class="texto-suave pequeno">${prog.blocosFeitos} de ${prog.blocosTotal} blocos · iniciado em ${fmtDate(tsToISO(ciclo.iniciadoEm))}</p>
-        <div class="seletor-modo" role="radiogroup" aria-label="Como seguir o ciclo">
-          <button role="radio" data-dica="O app diz qual matéria estudar em seguida, alternando entre elas." aria-checked=${!livre} class=${!livre ? 'ativo' : ''} onClick=${() => definirModoCiclo(ciclo.id, 'sequencial')}>
-            <${Icon} name="list" size=${15} /> Ordem sugerida
-          </button>
-          <button role="radio" data-dica="Você escolhe a matéria. Cada uma continua com um tempo máximo no ciclo." aria-checked=${livre} class=${livre ? 'ativo' : ''} onClick=${() => definirModoCiclo(ciclo.id, 'livre')}>
-            <${Icon} name="grip" size=${15} /> Escolha livre
-          </button>
-        </div>
-        ${livre && html`<div class="proximo-compacto escolha-livre-aviso">
+        <${Deslizante} cls="seletor-modo" papel="radio" rotulo="Como seguir o ciclo" valor=${livre ? 'livre' : 'sequencial'} onChange=${(m) => definirModoCiclo(ciclo.id, m)}
+          opcoes=${[
+            { v: 'sequencial', rotulo: 'Ordem sugerida', icone: 'list', dica: 'O app diz qual matéria estudar em seguida, alternando entre elas.' },
+            { v: 'livre', rotulo: 'Escolha livre', icone: 'grip', dica: 'Você escolhe a matéria. Cada uma continua com um tempo máximo no ciclo.' },
+          ]} />
+        ${livre && html`<div class="proximo-compacto escolha-livre-aviso ${virou ? 'virou' : ''}">
           <div>
             <span class="sobretitulo">Escolha livre</span>
             <p class="texto-suave pequeno">Estude a matéria que quiser, na ordem que quiser. Cada uma tem um tempo máximo neste ciclo: ao atingir, o app avisa para passar para outra.</p>
           </div>
           <button class="btn btn-primario" onClick=${() => setUi({ iniciar: {} })}><${Icon} name="play" /> Escolher matéria</button>
         </div>`}
-        ${!livre && prox && html`<div class="proximo proximo-compacto" style=${{ '--cor': corDisciplina(prox.disciplinaId) }}>
+        ${!livre && prox && html`<div class="proximo proximo-compacto ${virou ? 'virou' : ''}" key=${prox.id} style=${{ '--cor': corDisciplina(prox.disciplinaId) }}>
           <span class="proximo-faixa"></span>
           <div>
             <span class="sobretitulo">Próximo bloco · ${prox.posicao + 1}</span>
@@ -266,22 +296,37 @@ function CicloAtualView({ concurso, ciclo, onReconfigurar }) {
       <ol class="blocos">
         ${ciclo.blocos.map((b) => {
           const estado = b.status === 'feito' ? 'feito' : !livre && b.id === prox?.id ? 'proximo' : 'pendente';
-          const parcial = b.status !== 'feito' && b.segundosFeitos > 0 ? Math.min(1, b.segundosFeitos / (b.duracaoMin * 60)) : 0;
-          return html`<li class="bloco bloco-${estado}" key=${b.id} style=${{ '--cor': corDisciplina(b.disciplinaId) }}>
-            <button class="bloco-check" onClick=${() => alternarBloco(ciclo.id, b.id)} title=${estado === 'feito' ? 'Marcar como pendente' : 'Marcar como feito'}>
-              ${estado === 'feito' ? html`<${Icon} name="check" size=${14} />` : b.posicao + 1}
-            </button>
-            <div class="bloco-texto">
-              <span class="bloco-nome">${nomeDisciplina(b.disciplinaId)}</span>
-              <span class="texto-suave pequeno">${b.duracaoMin} min${parcial ? ` · ${fmtHM(b.segundosFeitos)} feitos` : ''}${estado === 'proximo' ? ' · próximo' : ''}</span>
-              ${parcial > 0 && html`<span class="bloco-parcial" style=${{ width: parcial * 100 + '%' }}></span>`}
-            </div>
-            ${estado !== 'feito' && html`<button class="btn-icone btn-icone-p" title="Estudar este bloco" aria-label="Estudar este bloco" onClick=${() => setUi({ iniciar: { blocoId: b.id } })}><${Icon} name="play" size=${14} /></button>`}
-          </li>`;
+          return html`<${Bloco} key=${b.id} ciclo=${ciclo} b=${b} estado=${estado} />`;
         })}
       </ol>
     </section>
   </div>`;
+}
+
+/* ---------------------------- Ciclo completo ---------------------------- */
+
+const festejados = new Set();
+const UMA_HORA = 3600e3;
+
+/** O pico do ciclo: a festa acontece uma vez, logo depois de fechar. Nas próximas visitas fica só o cartão. */
+function Celebracao({ ciclo }) {
+  const [novo] = useState(() => !festejados.has(ciclo.id) && Date.now() - ciclo.concluidoEm < UMA_HORA);
+  const festa = novo && !ui.fecho; // espera o fecho da sessão sair da frente
+  useEffect(() => {
+    festejados.add(ciclo.id);
+  }, []);
+  const cores = ciclo.disciplinas.map((d) => corDisciplina(d.disciplinaId));
+  return html`<section class="card celebracao ${festa ? 'festa' : ''}">
+    <span class="celebracao-trofeu"><${Icon} name="trophy" size=${34} />
+      ${festa && html`<span class="celebracao-blocos" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => html`<i style=${{
+        '--x': `${((i * 61) % 260) - 40}px`, '--y': `${-50 - ((i * 37) % 70)}px`, '--giro': `${((i * 83) % 360) - 180}deg`, '--i': i % 6,
+      }}><b style=${{ background: cores[i % cores.length] || 'var(--primaria)' }}></b></i>`)}</span>`}
+    </span>
+    <div>
+      <h2>Parabéns! Você fechou o ciclo ${ciclo.numero}.</h2>
+      <p class="texto-suave">Aproveite para ajustar os pesos: dê mais blocos às disciplinas em que está mais fraco.</p>
+    </div>
+  </section>`;
 }
 
 /* ------------------------------ Histórico ------------------------------ */
@@ -366,13 +411,7 @@ export function CicloPage({ concurso }) {
 
     ${!mostrarWizard && atual && html`<${CicloAtualView} concurso=${concurso} ciclo=${atual} onReconfigurar=${() => setWizard('reconfigurar')} />`}
 
-    ${!mostrarWizard && !atual && ultimo && html`<section class="card celebracao">
-      <${Icon} name="trophy" size=${34} />
-      <div>
-        <h2>Parabéns! Você fechou o ciclo ${ultimo.numero}.</h2>
-        <p class="texto-suave">Aproveite para ajustar os pesos: dê mais blocos às disciplinas em que está mais fraco.</p>
-      </div>
-    </section>`}
+    ${!mostrarWizard && !atual && ultimo && html`<${Celebracao} key=${ultimo.id} ciclo=${ultimo} />`}
 
     <${Historico} concurso=${concurso} />
   </main>`;

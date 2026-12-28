@@ -1,4 +1,4 @@
-import { html, useState } from '../../vendor/preact-htm.js';
+import { html, useState, useRef, useLayoutEffect } from '../../vendor/preact-htm.js';
 import { setUi } from '../store.js';
 import {
   salvarDisciplina, excluirDisciplina, moverDisciplina, salvarAssunto, excluirAssunto, definirStatus,
@@ -13,7 +13,8 @@ import { CruzamentoModal, AvisoCruzamento, OrigemProgresso, podeCruzar } from '.
 import { VinculosModal, AvisoVinculos, useAssuntosEmComum, avisarSincronia, avisarHerdados } from '../vinculosModal.js';
 import { PosEditalModal, SituacaoConcurso } from '../posEditalModal.js';
 import { textoAtualizar } from '../situacaoEdital.js';
-import { Badge, Icon, Modal, Field, useForm, Empty, Menu, ProgressBar } from '../ui.js';
+import { Badge, Icon, Modal, Field, useForm, Empty, Menu, ProgressBar, Deslizante } from '../ui.js';
+import { semAnimacao, voarEmArco } from '../movimento.js';
 import { STATUS, STATUS_ORDEM, INCIDENCIA_LABEL, fmtHM, fmtPct, isConcluido, plural, norm } from '../utils.js';
 
 function DisciplinaForm({ concursoId, disc, onClose }) {
@@ -89,10 +90,8 @@ function AssuntoForm({ disciplinaId, assunto, onClose }) {
   }
   return html`<${Modal} title=${assunto ? 'Editar assunto' : 'Novo assunto'} onClose=${onClose}
     footer=${html`<button class="btn" data-fechar>Cancelar</button><button class="btn btn-primario" onClick=${salvar}>Salvar</button>`}>
-    ${!assunto && html`<div class="abas-mini">
-      <button class=${!varios ? 'ativo' : ''} onClick=${() => setVarios(false)}>Um assunto</button>
-      <button class=${varios ? 'ativo' : ''} onClick=${() => setVarios(true)}>Vários (um por linha)</button>
-    </div>`}
+    ${!assunto && html`<${Deslizante} rotulo="Quantos assuntos adicionar" valor=${varios} onChange=${setVarios}
+      opcoes=${[{ v: false, rotulo: 'Um assunto' }, { v: true, rotulo: 'Vários (um por linha)' }]} />`}
     <form class="grade-form" onSubmit=${salvar}>
       ${varios
         ? html`<${Field} label="Assuntos" cls="span-2" hint="Cole a lista do edital: cada linha vira um assunto.">
@@ -113,8 +112,99 @@ function AssuntoForm({ disciplinaId, assunto, onClose }) {
   <//>`;
 }
 
+/* ------------------------------ Movimento ------------------------------ */
+
+const tocando = new WeakMap(); // elemento → relógio que tira a marca
+/** Põe `data-mov` no elemento só enquanto a animação dura (css/mov-paginas.css). Fora do Preact: redesenhar a tela não a repete. */
+function tocar(el, nome, ms) {
+  if (!el || semAnimacao()) return;
+  clearTimeout(tocando.get(el));
+  delete el.dataset.mov;
+  void el.offsetWidth; // recomeça mesmo se a anterior ainda não acabou
+  el.dataset.mov = nome;
+  tocando.set(el, setTimeout(() => delete el.dataset.mov, ms));
+}
+
+let mudou = null; // assunto que a pessoa acabou de mudar: só ele se mexe, e não o que já veio concluído
+let abriu = null; // disciplina que a pessoa acabou de abrir
+
 /** Muda o status e conta o que mudou junto nos outros concursos. */
-const mudarStatus = (id, status) => avisarSincronia(definirStatus(id, status));
+function mudarStatus(id, status) {
+  mudou = id;
+  avisarSincronia(definirStatus(id, status));
+}
+
+/** Depois de concluir: a bolinha leva o ponto até a contagem, que reage. Disciplina (ou edital) completa é raro e ganha mais. */
+function comemorar(botao, { discCompleta, editalCompleto }) {
+  const disc = botao.closest('.disc');
+  const contagem = disc?.querySelector('.disc-contagem');
+  if (!contagem) return;
+  const chegou = () => {
+    if (!disc.isConnected) return;
+    tocar(contagem, discCompleta ? 'completa' : 'somou', 750);
+    tocar(disc.querySelector(':scope > .barra'), 'somou', 450);
+    if (editalCompleto) {
+      [...disc.parentElement.children].forEach((d, i) => {
+        d.style.setProperty('--i', Math.min(i, 8));
+        tocar(d, 'completa', 1100);
+      });
+    } else if (discCompleta) {
+      disc.style.setProperty('--i', 0);
+      tocar(disc, 'completa', 800);
+    }
+  };
+  const c = contagem.getBoundingClientRect();
+  const topo = document.querySelector('.topo')?.getBoundingClientRect().bottom || 0;
+  if (c.top < topo || c.bottom > innerHeight) return chegou(); // contagem fora da tela: a bolinha voaria para o nada
+  const b = botao.getBoundingClientRect();
+  voarEmArco({ left: b.left + b.width / 2 - 6, top: b.top + b.height / 2 - 6, width: 12, height: 12 }, contagem, { cor: 'var(--ok)', escala: 0.6, aoChegar: chegou });
+}
+
+/** `conta`: o assunto entra na contagem da disciplina (o que saiu do edital não entra). */
+function CheckAssunto({ assunto, conta, discCompleta, editalCompleto }) {
+  const ref = useRef();
+  const feito = isConcluido(assunto.status);
+  const antes = useRef(feito);
+  useLayoutEffect(() => {
+    if (antes.current === feito) return;
+    antes.current = feito;
+    if (mudou !== assunto.id) return;
+    mudou = null;
+    tocar(ref.current, feito ? 'marcou' : 'desmarcou', feito ? 500 : 200);
+    if (feito && conta) comemorar(ref.current, { discCompleta, editalCompleto });
+  }, [feito]);
+  return html`<button class="assunto-check" ref=${ref} aria-label=${feito ? 'Desmarcar assunto' : 'Marcar assunto como concluído'} title=${feito ? 'Desmarcar' : 'Marcar como concluído'}
+    onClick=${() => mudarStatus(assunto.id, feito ? 'andamento' : 'concluido')}>
+    ${feito && html`<${Icon} name="check" size=${14} />`}
+  </button>`;
+}
+
+/** Lista de assuntos: os primeiros entram em sequência só quando a pessoa abre a disciplina. */
+function Assuntos({ disciplinaId, children }) {
+  const ref = useRef();
+  useLayoutEffect(() => {
+    if (abriu === disciplinaId) tocar(ref.current, 'abriu', 600);
+    abriu = null;
+  }, []);
+  return html`<div class="assuntos" ref=${ref}>${children}</div>`;
+}
+
+/** Troca a ordem e leva cada cartão de onde estava (mesmo no meio de outra troca) até o lugar novo. */
+function mover(id, delta, botao) {
+  const cartao = botao.closest('.disc');
+  const antes = new Map([...cartao.parentElement.children].map((d) => [d, d.getBoundingClientRect().top]));
+  moverDisciplina(id, delta);
+  if (semAnimacao()) return;
+  requestAnimationFrame(() => {
+    for (const [d, topo] of antes) {
+      d.getAnimations().forEach((a) => a.id === 'mover' && a.cancel());
+      const dy = Math.max(-innerHeight, Math.min(innerHeight, topo - d.getBoundingClientRect().top));
+      if (Math.abs(dy) < 1) continue;
+      const zIndex = d === cartao ? 1 : 0; // o que foi movido passa por cima
+      d.animate([{ transform: `translateY(${dy}px)`, zIndex }, { transform: 'none', zIndex }], { id: 'mover', duration: 280, easing: 'cubic-bezier(0.45, 0, 0.25, 1)' });
+    }
+  });
+}
 
 function StatusSelect({ assunto }) {
   return html`<select class="status-select status-${assunto.status}" value=${assunto.status}
@@ -215,12 +305,16 @@ export function EditalPage({ concurso }) {
             const noEdital = todos.filter((a) => !a.foraDoEdital); // o que saiu do edital não conta
             const concl = noEdital.filter((a) => isConcluido(a.status)).length;
             const q = qs.porDisc[d.id];
+            const completa = noEdital.length > 0 && concl === noEdital.length;
             const fechada = fechadas[d.id] && !termo;
             if (termo && !lista.length) return null;
             return html`<section class="card disc" key=${d.id} style=${{ '--cor': corDisciplina(d.id) }}>
               <header class="disc-topo">
-                <button class="disc-toggle" onClick=${() => setFechadas({ ...fechadas, [d.id]: !fechadas[d.id] })} aria-expanded=${!fechada}>
-                  <${Icon} name=${fechada ? 'chevronRight' : 'chevronDown'} />
+                <button class="disc-toggle" onClick=${() => {
+                  abriu = fechada ? d.id : null;
+                  setFechadas({ ...fechadas, [d.id]: !fechadas[d.id] });
+                }} aria-expanded=${!fechada}>
+                  <${Icon} name="chevronDown" />
                   <span class="ponto-cor"></span>
                   <span class="disc-nome">${d.nome}</span>
                 </button>
@@ -229,28 +323,25 @@ export function EditalPage({ concurso }) {
                   ${d.qtdQuestoes && html`<span class="texto-suave pequeno">${d.qtdQuestoes} questões${d.peso ? ` · peso ${d.peso}` : ''}</span>`}
                   <span class="texto-suave pequeno"><${Icon} name="clock" size=${13} /> ${fmtHM(hD[d.id] || 0)}</span>
                   ${q && html`<span class="texto-suave pequeno">${fmtPct(q.pct)} em ${q.feitas}q</span>`}
-                  <span class="disc-contagem" data-dica="Assuntos concluídos nesta disciplina, do total.">${concl}/${noEdital.length}</span>
+                  <span class="disc-contagem ${completa ? 'completa' : ''}" data-dica="Assuntos concluídos nesta disciplina, do total.">${concl}/${noEdital.length}</span>
                 </div>
                 <${Menu} trigger=${html`<button class="btn-icone" aria-label="Opções da disciplina"><${Icon} name="menu" /></button>`}>
                   <button onClick=${() => setAssuntoForm({ disciplinaId: d.id })}><${Icon} name="plus" /> Adicionar assunto</button>
                   <button onClick=${() => setDiscForm(d)}><${Icon} name="edit" /> Editar disciplina</button>
-                  ${i > 0 && html`<button onClick=${() => moverDisciplina(d.id, -1)}><${Icon} name="chevronUp" /> Mover para cima</button>`}
-                  ${i < discs.length - 1 && html`<button onClick=${() => moverDisciplina(d.id, 1)}><${Icon} name="chevronDown" /> Mover para baixo</button>`}
+                  ${i > 0 && html`<button onClick=${(e) => mover(d.id, -1, e.currentTarget)}><${Icon} name="chevronUp" /> Mover para cima</button>`}
+                  ${i < discs.length - 1 && html`<button onClick=${(e) => mover(d.id, 1, e.currentTarget)}><${Icon} name="chevronDown" /> Mover para baixo</button>`}
                   <button class="perigo" onClick=${() => {
                     if (confirm(`Excluir a disciplina "${d.nome}" e seus ${todos.length} assuntos?`)) excluirDisciplina(d.id);
                   }}><${Icon} name="trash" /> Excluir</button>
                 <//>
               </header>
               <${ProgressBar} value=${noEdital.length ? concl / noEdital.length : 0} cor="var(--cor)" />
-              ${!fechada && html`<div class="assuntos">
+              ${!fechada && html`<${Assuntos} disciplinaId=${d.id}>
                 ${lista.length === 0 && html`<p class="texto-suave pequeno assunto-vazio">${todos.length ? 'Nenhum assunto com esse filtro.' : 'Nenhum assunto ainda.'}</p>`}
                 ${lista.map((a) => {
                   const qa = qs.porAssunto[a.id];
                   return html`<div class="assunto ${isConcluido(a.status) ? 'concluido' : ''}" key=${a.id}>
-                    <button class="assunto-check" aria-label=${isConcluido(a.status) ? 'Desmarcar assunto' : 'Marcar assunto como concluído'} title=${isConcluido(a.status) ? 'Desmarcar' : 'Marcar como concluído'}
-                      onClick=${() => mudarStatus(a.id, isConcluido(a.status) ? 'andamento' : 'concluido')}>
-                      ${isConcluido(a.status) && html`<${Icon} name="check" size=${14} />`}
-                    </button>
+                    <${CheckAssunto} assunto=${a} conta=${!a.foraDoEdital} discCompleta=${completa} editalCompleto=${prog.total > 0 && prog.concluidos === prog.total} />
                     <div class="assunto-texto">
                       <span class="assunto-nome">${a.nome}</span>
                       ${a.subassunto && html`<span class="assunto-sub">${a.subassunto}</span>`}
@@ -272,7 +363,7 @@ export function EditalPage({ concurso }) {
                   </div>`;
                 })}
                 <button class="btn btn-link btn-add-assunto" onClick=${() => setAssuntoForm({ disciplinaId: d.id })}><${Icon} name="plus" size=${15} /> Adicionar assunto</button>
-              </div>`}
+              <//>`}
             </section>`;
           })}
         </div>`}

@@ -64,7 +64,9 @@ export function QuestoesPage({ concurso }) {
   const penal = temPenalidade(concurso);
   const [aberta, setAberta] = useState(null);
   const [limite, setLimite] = useState(15);
+  const [antigas] = useState(() => new Set(questoesDe(cid).map((q) => q.id))); // o que já estava aqui não anima
   const registros = [...questoesDe(cid)].sort((a, b) => (b.data > a.data ? 1 : b.data < a.data ? -1 : 0));
+  const novo = (q) => !antigas.has(q.id);
 
   if (!discs.length) {
     return html`<main class="pagina"><${Empty} icon="list" title="Cadastre o edital primeiro">
@@ -77,7 +79,7 @@ export function QuestoesPage({ concurso }) {
     <div class="pagina-topo">
       <div>
         <p class="sobretitulo">Questões</p>
-        <h1 class="titulo">${stats.geral.feitas ? html`<span class=${corPct(stats.geral.pct)}>${fmtPct(stats.geral.pct)}</span> de acerto` : 'Registre suas questões'}</h1>
+        <h1 class="titulo">${stats.geral.feitas ? html`<span key=${stats.geral.feitas} class="pct-geral ${corPct(stats.geral.pct)} ${registros.some(novo) ? 'somou' : ''}">${fmtPct(stats.geral.pct)}</span> de acerto` : 'Registre suas questões'}</h1>
         ${stats.geral.feitas > 0 && html`<p class="texto-suave">${fmtNum(stats.geral.feitas)} questões · ${fmtNum(stats.geral.acertos)} acertos · ${fmtNum(stats.geral.erros)} erros
           ${penal && html` · <${Termo} dica="notaLiquida">nota líquida<//> <b class=${corPct(stats.geral.liquida)}>${fmtPct(stats.geral.liquida)}</b>`}</p>`}
       </div>
@@ -99,8 +101,8 @@ export function QuestoesPage({ concurso }) {
             const assuntos = assuntosDe(d.id).filter((a) => stats.porAssunto[a.id]);
             const abre = aberta === d.id;
             return html`
-              <tr class="linha-disc ${assuntos.length ? 'clicavel' : ''}" onClick=${() => assuntos.length && setAberta(abre ? null : d.id)}>
-                <td class="celula-titulo">${assuntos.length ? html`<${Icon} name=${abre ? 'chevronDown' : 'chevronRight'} size=${14} />` : html`<span class="icone-espaco"></span>`}
+              <tr class="linha-disc ${assuntos.length ? 'clicavel' : ''} ${abre ? 'aberta' : ''}" onClick=${() => assuntos.length && setAberta(abre ? null : d.id)}>
+                <td class="celula-titulo">${assuntos.length ? html`<${Icon} name="chevronDown" cls="seta" size=${14} />` : html`<span class="icone-espaco"></span>`}
                   <span class="ponto-cor" style=${{ background: corDisciplina(d.id) }}></span> ${d.nome}</td>
                 <td class="num" data-rotulo="Feitas">${s ? fmtNum(s.feitas) : '—'}</td>
                 <td class="num" data-rotulo="Acertos">${s ? fmtNum(s.acertos) : '—'}</td>
@@ -112,9 +114,9 @@ export function QuestoesPage({ concurso }) {
                 <td class="col-barra">${s && html`<div class="barra-com-marca"><${ProgressBar} value=${s.pct} cor=${corDisciplina(d.id)} />
                   ${min !== null && html`<span class="marca-minimo" style=${{ left: min * 100 + '%' }} title="Nota mínima"></span>`}</div>`}</td>
               </tr>
-              ${abre && assuntos.map((a) => {
+              ${abre && assuntos.map((a, i) => {
                 const sa = stats.porAssunto[a.id];
-                return html`<tr class="linha-assunto">
+                return html`<tr class="linha-assunto" key=${a.id} style=${{ '--i': Math.min(i, 7) }}>
                   <td class="celula-titulo">${labelAssunto(a)}</td>
                   <td class="num" data-rotulo="Feitas">${fmtNum(sa.feitas)}</td><td class="num" data-rotulo="Acertos">${fmtNum(sa.acertos)}</td>
                   <td class="num" data-rotulo="%"><b class=${corPct(sa.pct)}>${fmtPct(sa.pct)}</b></td>
@@ -133,7 +135,7 @@ export function QuestoesPage({ concurso }) {
         ? html`<p class="texto-suave">Nenhum registro ainda.</p>`
         : html`<table class="tabela tabela-cartao tabela-registros">
             <thead><tr><th>Data</th><th>Disciplina / assunto</th><th class="num">Feitas</th><th class="num">Acertos</th><th class="num">%</th><th>Fonte</th><th></th></tr></thead>
-            <tbody>${registros.slice(0, limite).map((q) => html`<tr>
+            <tbody>${registros.slice(0, limite).map((q) => html`<tr key=${q.id} class=${novo(q) ? 'registro-novo' : ''}>
               <td data-rotulo="Data">${fmtDate(q.data)}</td>
               <td class="celula-titulo"><span class="ponto-cor" style=${{ background: corDisciplina(q.disciplinaId) }}></span> ${nomeDisciplina(q.disciplinaId)}
                 ${q.assuntoId && getAssunto(q.assuntoId) && html`<br /><small class="texto-suave">${labelAssunto(getAssunto(q.assuntoId))}</small>`}</td>

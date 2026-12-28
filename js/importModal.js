@@ -18,7 +18,7 @@ export function PromptIAModal({ onClose }) {
           setCopiado(true);
           toast('Prompt copiado!');
         }
-      }}><${Icon} name=${copiado ? 'check' : 'copy'} /> ${copiado ? 'Copiado' : 'Copiar prompt'}</button>`}>
+      }}><${Icon} name=${copiado ? 'check' : 'copy'} cls=${copiado ? 'icone-feito' : ''} /> ${copiado ? 'Copiado' : 'Copiar prompt'}</button>`}>
     <ol class="passos">
       <li>Baixe o <b>modelo vazio</b> da planilha.</li>
       <li>Abra uma IA (ChatGPT, Claude, Gemini…) e envie o <b>PDF do edital</b> + o <b>modelo</b>.</li>
@@ -34,6 +34,7 @@ export function ImportModal({ concursoId, onClose, onDone }) {
   const [previa, setPrevia] = useState(null);
   const [arquivo, setArquivo] = useState(null);
   const [erroLeitura, setErroLeitura] = useState('');
+  const [lendo, setLendo] = useState(false);
   const [modo, setModo] = useState('adicionar');
   const [prompt, setPrompt] = useState(false);
   const [situacao, setSituacao] = useState('');
@@ -44,12 +45,15 @@ export function ImportModal({ concursoId, onClose, onDone }) {
     if (!file) return;
     setErroLeitura('');
     setArquivo(file);
+    setLendo(true);
     try {
       setPrevia(await lerArquivo(file));
     } catch (e) {
       console.error(e);
       setPrevia(null);
       setErroLeitura('Não foi possível ler o arquivo. Use .xlsx no modelo do app ou .csv com as colunas da aba Assuntos.');
+    } finally {
+      setLendo(false);
     }
   }
 
@@ -90,6 +94,7 @@ export function ImportModal({ concursoId, onClose, onDone }) {
   return html`<${Modal} title="Importar edital (planilha)" onClose=${onClose} wide perguntar=${!!previa} footer=${rodape}>
     ${!previa && html`<div>
       <${Dropzone} onArquivo=${abrir}>.xlsx com as abas Concurso, Disciplinas e Assuntos — ou .csv só com os assuntos<//>
+      ${lendo && html`<p class="lendo texto-suave pequeno" role="status">Lendo a planilha…</p>`}
       ${erroLeitura && html`<p class="erro-msg">${erroLeitura}</p>`}
       <div class="linha-acoes" data-tour="modelos">
         <button class="btn btn-link" onClick=${() => baixarModelo(false)}><${Icon} name="download" /> Baixar modelo vazio</button>

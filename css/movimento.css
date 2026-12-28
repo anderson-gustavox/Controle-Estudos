@@ -1,0 +1,181 @@
+/* ==========================================================================
+   Movimento: tempos, curvas e animações do app (a parte em JS fica em js/movimento.js)
+   Entra depois de app.css. Cores e formas são as de lá: aqui só muda como as coisas se mexem.
+   ========================================================================== */
+
+:root {
+  /* Tempo: o que acontece muito é curto; nada que responde a um toque passa de 400 ms (limiar de Doherty) */
+  --t-toque: 110ms;   /* apertar, passar o mouse */
+  --t-rapido: 180ms;  /* menus, avisos, troca de página */
+  --t-medio: 260ms;   /* janelas, seletores */
+  --t-longo: 380ms;   /* o que tem mola */
+  --t-festa: 700ms;   /* só momentos raros: bloco, ciclo ou sessão concluídos */
+  --passo: 35ms;      /* intervalo entre os itens de uma lista que entra em sequência */
+
+  --suave-saida: cubic-bezier(0.22, 1, 0.36, 1);      /* para o que chega: rápido e freia */
+  --suave-entrada: cubic-bezier(0.55, 0, 0.8, 0.4);   /* para o que vai embora: acelera */
+  --suave: cubic-bezier(0.45, 0, 0.25, 1);            /* para o que muda de lugar na tela */
+  --mola: cubic-bezier(0.34, 1.45, 0.5, 1);           /* passa um pouco do ponto e volta */
+  --mola-forte: cubic-bezier(0.3, 1.9, 0.5, 1);       /* exagero: só em alvos pequenos */
+}
+
+/* ---- Seletores que deslizam (.abas-mini, .seletor-modo): o marcador é o ::before ---- */
+.abas-mini, .seletor-modo { position: relative; isolation: isolate; }
+.abas-mini button, .seletor-modo button {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
+  transition: color var(--t-rapido), transform var(--t-rapido) var(--mola);
+}
+.abas-mini button:hover:not(.ativo), .seletor-modo button:hover:not(.ativo) { color: var(--texto); }
+.abas-mini button:active, .seletor-modo button:active { transform: scale(0.96); transition-duration: var(--t-toque); }
+.abas-mini button.ativo { box-shadow: 0 0 0 1px var(--borda-forte), 0 2px 6px rgba(0, 0, 0, 0.25); }
+
+[data-indicador].abas-mini > .ativo, [data-indicador].seletor-modo > .ativo { background: none; box-shadow: none; }
+[data-indicador].abas-mini::before, [data-indicador].seletor-modo::before {
+  content: ''; position: absolute; z-index: -1; top: 3px; bottom: 3px; left: var(--ini); right: var(--fim); border-radius: 999px;
+  background: var(--card-2); box-shadow: 0 0 0 1px var(--borda-forte), 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+[data-indicador].seletor-modo::before { background: var(--primaria-fundo); box-shadow: inset 0 0 0 1px var(--primaria); }
+/* A borda da frente chega primeiro e a de trás vem depois com mola: o marcador estica, comprime e assenta */
+[data-anda='dir'].abas-mini::before, [data-anda='dir'].seletor-modo::before {
+  transition: right 200ms var(--suave-saida), left var(--t-longo) var(--mola), top var(--t-rapido), bottom var(--t-rapido), background var(--t-medio), box-shadow var(--t-medio);
+}
+[data-anda='esq'].abas-mini::before, [data-anda='esq'].seletor-modo::before {
+  transition: left 200ms var(--suave-saida), right var(--t-longo) var(--mola), top var(--t-rapido), bottom var(--t-rapido), background var(--t-medio), box-shadow var(--t-medio);
+}
+/* Antecipação: ao apertar a outra opção, o marcador se encolhe antes de partir */
+[data-indicador]:has(> button:not(.ativo):active)::before { top: 5px; bottom: 5px; }
+
+/* Resposta com significado: âmbar para o que continua, verde para o que terminou (as mesmas cores do edital) */
+.abas-mini[data-tom='andamento'] > .ativo { color: var(--aviso-texto); }
+.abas-mini[data-tom='andamento'][data-indicador]::before { background: color-mix(in srgb, var(--aviso) 18%, var(--card)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--aviso) 75%, transparent); }
+.abas-mini[data-tom='ok'] > .ativo { color: var(--ok-texto); }
+.abas-mini[data-tom='ok'][data-indicador]::before { background: color-mix(in srgb, var(--ok) 24%, var(--card)); box-shadow: inset 0 0 0 1.5px var(--ok), 0 0 14px color-mix(in srgb, var(--ok) 30%, transparent); }
+.abas-mini[data-tom='perigo'] > .ativo { color: var(--perigo-texto); }
+.abas-mini[data-tom='perigo'][data-indicador]::before { background: color-mix(in srgb, var(--perigo) 14%, var(--card)); box-shadow: inset 0 0 0 1px var(--perigo); }
+.terminou .abas-mini { flex-basis: 285px; }
+.terminou small { animation: chegar var(--t-rapido) var(--suave-saida); }
+@media (max-width: 760px), (pointer: coarse) { .terminou .abas-mini { flex-basis: 240px; } }
+/* A pergunta aparece quando a caixa é marcada: desce de onde a pessoa tocou */
+.linha-check { transition: background var(--t-rapido); }
+.linha-check .terminou, .marcado-sessao .terminou { animation: descer var(--t-medio) var(--suave-saida); }
+
+/* ---- Navegação: a marca vermelha desliza entre as abas ---- */
+.abas { position: relative; }
+.abas a, .barra-inferior a { transition: color var(--t-rapido); }
+[data-indicador].abas > .ativo::after, [data-indicador].barra-inferior > .ativo::after { content: none; }
+[data-indicador].abas::after, [data-indicador].barra-inferior::after { content: ''; position: absolute; height: 3px; background: var(--primaria); }
+[data-indicador].abas::after { left: calc(var(--ini) + 0.85rem); right: calc(var(--fim) + 0.85rem); bottom: 0; border-radius: 3px 3px 0 0; }
+[data-indicador].barra-inferior::after { left: calc(var(--ini) + 5%); right: calc(var(--fim) + 5%); top: -1px; border-radius: 0 0 3px 3px; }
+[data-anda='dir'].abas::after, [data-anda='dir'].barra-inferior::after { transition: right 180ms var(--suave-saida), left 300ms var(--suave-saida); }
+[data-anda='esq'].abas::after, [data-anda='esq'].barra-inferior::after { transition: left 180ms var(--suave-saida), right 300ms var(--suave-saida); }
+.barra-inferior a .icon { transition: transform var(--t-longo) var(--mola); }
+.barra-inferior a:active .icon { transform: scale(0.86); transition-duration: var(--t-toque); }
+.barra-inferior a.ativo .icon { transform: translateY(-1px) scale(1.08); }
+
+/* ---- Páginas: em sequência na estreia; depois, só um passo curto para o lado da aba ---- */
+.app { overflow-x: clip; }
+.pagina { animation: pagina-passo var(--t-rapido) var(--suave-saida) backwards; }
+.estreia .pagina { animation: none; }
+.estreia .pagina > :not(.modal-fundo) { animation: chegar var(--t-medio) var(--suave-saida) backwards; }
+.estreia .pagina > :nth-child(2) { animation-delay: var(--passo); }
+.estreia .pagina > :nth-child(3) { animation-delay: calc(var(--passo) * 2); }
+.estreia .pagina > :nth-child(n + 4) { animation-delay: calc(var(--passo) * 3); }
+@keyframes pagina-passo { from { opacity: 0; transform: translateX(calc(var(--lado, 0) * 14px)); } }
+@keyframes chegar { from { opacity: 0; transform: translateY(10px); } }
+@keyframes descer { from { opacity: 0; transform: translateY(-6px); } }
+
+/* ---- Botões: afundam no toque e voltam com mola; o alvo é maior que o desenho (lei de Fitts) ---- */
+.btn, .btn-icone, .chip, .avatar, .wizard-passo, .materia-opcao, .materia-mini, .pilula-sessao {
+  transition: background var(--t-toque), border-color var(--t-toque), color var(--t-toque), box-shadow var(--t-rapido), transform var(--t-medio) var(--mola);
+}
+.btn:active:not(:disabled) { transform: scale(0.97); transition-duration: var(--t-toque); }
+.btn-icone:active, .chip:active, .avatar:active, .btn-redondo:active:not(:disabled), .wizard-passo:active { transform: scale(0.92); transition-duration: var(--t-toque); }
+.materia-opcao:active:not(:disabled), .materia-mini:active:not(:disabled), .pilula-sessao:active { transform: scale(0.985); transition-duration: var(--t-toque); }
+.btn-icone { position: relative; }
+.btn-icone::after { content: ''; position: absolute; inset: -4px; }
+@media (hover: hover) {
+  .btn-primario:hover:not(:disabled) { box-shadow: 0 4px 14px color-mix(in srgb, var(--primaria) 30%, transparent); }
+  /* Antecipação: o triângulo recua um pouco antes de "partir" */
+  .btn-iniciar .icon, .modal-rodape .btn-primario .icon { transition: transform var(--t-medio) var(--mola); }
+  .btn-iniciar:hover .icon { transform: translateX(-2px); }
+  .btn-iniciar:active .icon { transform: translateX(2px); }
+}
+.radio-marca { transition: border-color var(--t-rapido); }
+.topico-opcao { transition: background var(--t-toque), border-color var(--t-toque); }
+.topico-opcao.sel .radio-marca { animation: assentar var(--t-longo) var(--mola); }
+@keyframes assentar { from { transform: scale(0.6); } }
+
+/* ---- Menus: nascem do botão que os abriu ---- */
+@media (min-width: 761px) {
+  .menu-lista { transform-origin: top right; animation: abrir-menu var(--t-rapido) var(--suave-saida); }
+  .menu-left { transform-origin: top left; }
+}
+@keyframes abrir-menu { from { opacity: 0; transform: scale(0.94) translateY(-4px); } }
+.menu-lista button, .menu-lista a { transition: background var(--t-toque); }
+.menu-lista button:active { background: var(--card-2); }
+
+/* ---- Janelas: crescem de onde a pessoa tocou (o JS põe o transform-origin); no celular sobem de baixo ---- */
+.modal-fundo { animation-duration: var(--t-rapido); }
+.modal { animation: abrir-janela var(--t-medio) var(--suave-saida); }
+@keyframes abrir-janela { from { opacity: 0; transform: scale(0.93); } }
+@media (max-width: 760px) {
+  .modal { animation: subir-folha 300ms var(--suave-saida); }
+  .menu-lista { animation: subir-folha 240ms var(--suave-saida); }
+}
+@keyframes subir-folha { from { transform: translateY(100%); } }
+.modal .erro-msg { animation: chamar 320ms var(--suave); }
+@keyframes chamar { 25% { transform: translateX(-5px); } 50% { transform: translateX(4px); } 75% { transform: translateX(-2px); } }
+
+/* ---- Avisos ---- */
+.toast { animation: avisar var(--t-longo) var(--mola); }
+@keyframes avisar { from { opacity: 0; translate: 0 18px; scale: 0.96; } }
+
+/* Cópias que se despedem e voam (js/movimento.js) */
+.despedida, .despedida *, .voo * { animation: none !important; transition: none !important; }
+.despedida { overflow: hidden; }
+.toast.despedida, .menu-lista.despedida { overflow: visible; }
+.voo { position: fixed; z-index: 70; pointer-events: none; display: grid; place-items: center; }
+.voo-ponto { width: 12px; height: 12px; border-radius: 50%; }
+
+/* ---- Relógio da sessão ---- */
+.sessao { animation: abrir-sessao 320ms var(--suave-saida); }
+@keyframes abrir-sessao { from { opacity: 0; transform: translateY(24px); } }
+.sessao-relogio .anel { animation: abrir-anel var(--t-longo) var(--mola) backwards; }
+@keyframes abrir-anel { from { transform: scale(0.86); } }
+.sessao-controles > * { animation: chegar var(--t-medio) var(--suave-saida) backwards; }
+.sessao-controles > :nth-child(1) { animation-delay: 60ms; }
+.sessao-controles > :nth-child(2) { animation-delay: 95ms; }
+.sessao-controles > :nth-child(3) { animation-delay: 130ms; }
+.sessao-controles > :nth-child(4) { animation-delay: 165ms; }
+.pilula-sessao { animation: chegar-pilula var(--t-longo) var(--mola) 120ms backwards; }
+@keyframes chegar-pilula { from { opacity: 0; transform: scale(0.8); } }
+
+/* ---- Fecho da sessão: o pico do app. Aqui pode exagerar, porque acontece uma vez por estudo ---- */
+.fecho-fundo {
+  position: fixed; inset: 0; z-index: 65; display: grid; place-items: center; padding: 1rem;
+  background: rgba(5, 5, 8, 0.7); animation: fade var(--t-rapido) ease-out;
+}
+.fecho {
+  width: 100%; max-width: 340px; display: flex; flex-direction: column; align-items: center; gap: 0.35rem; text-align: center;
+  padding: 1.75rem 1.25rem 1.25rem; box-shadow: var(--sombra); animation: abrir-fecho 420ms var(--mola);
+}
+@keyframes abrir-fecho { from { opacity: 0; transform: scale(0.8); } }
+.fecho-anel { margin-bottom: 0.5rem; overflow: visible; animation: bater 420ms var(--suave) 620ms; }
+.fecho-anel * { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.fecho-trilho { stroke: var(--trilho); stroke-width: 9; }
+.fecho-arco { stroke: var(--ok); stroke-width: 9; stroke-dasharray: 100; animation: fechar-arco var(--t-festa) var(--suave) backwards; }
+.fecho-visto { stroke: var(--ok-texto); stroke-width: 8; stroke-dasharray: 100; animation: fechar-arco 260ms var(--suave-saida) 560ms backwards; }
+@keyframes fechar-arco { from { stroke-dashoffset: 100; opacity: 0; } 1% { opacity: 1; } }
+/* Comprime, estica e assenta */
+@keyframes bater { 25% { transform: scale(1.08, 0.92); } 55% { transform: scale(0.96, 1.07); } }
+.fecho-tempo { font-family: var(--fonte-titulo); font-size: 3.4rem; font-weight: 700; line-height: 1; }
+.fecho-resumo { margin: 0.5rem 0 0.9rem; }
+.fecho .btn { width: 100%; min-height: 44px; }
+
+/* ---- Frequência de uso: pelo teclado, janelas, menus e páginas abrem na hora ---- */
+.modal-fundo.direto, .modal-fundo.direto > .modal, .menu-lista.direto, .direto > .pagina { animation: none; }
+
+/* ---- Quem pede menos movimento no aparelho não vê nenhum ---- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

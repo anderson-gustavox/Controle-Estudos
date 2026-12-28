@@ -1,8 +1,9 @@
-import { html, render, useEffect, useState, useRef } from '../vendor/preact-htm.js';
+import { html, render, useEffect, useLayoutEffect, useState, useRef } from '../vendor/preact-htm.js';
 import { store, subscribe, restoreSession, logout, setPrefs, applyTheme, importBackup, ui, setUi, ganchos, dadosParaMigrar, concluirMigracao } from './store.js';
 import { nuvem, sincronizar } from './nuvem.js';
 import { getConcurso } from './selectors.js';
 import { Icon, Logo, Menu, Toaster, toast, parseRoute, navigate } from './ui.js';
+import { useIndicador, peloTeclado } from './movimento.js';
 import { iniciarDicas } from './dicas.js';
 import { ConviteInstalar, ItemInstalar } from './instalar.js';
 import { ItemTour, ligarTour } from './tour.js';
@@ -16,7 +17,7 @@ import { CicloPage } from './pages/ciclo.js';
 import { QuestoesPage } from './pages/questoes.js';
 import { EstatisticasPage } from './pages/estatisticas.js';
 import { MetaPage } from './pages/meta.js';
-import { IniciarModal, SessaoOverlay, useRelogioSessao } from './session.js';
+import { IniciarModal, SessaoOverlay, FechoSessao, useRelogioSessao } from './session.js';
 
 const ABAS = [
   ['inicio', 'Início', 'home'],
@@ -94,6 +95,13 @@ function MenuUsuario() {
   <//>`;
 }
 
+/** Navegação com a marca que desliza até a aba aberta. */
+function Navegacao({ cls, aba, children }) {
+  const ref = useRef();
+  useIndicador(ref, aba);
+  return html`<nav class=${cls} aria-label="Seções" ref=${ref}>${children}</nav>`;
+}
+
 function Cabecalho({ concurso, aba }) {
   const concursos = store.data.concursos;
   return html`<header class="topo">
@@ -119,18 +127,37 @@ function Cabecalho({ concurso, aba }) {
       ${concurso && html`<button class="btn-icone ${aba === 'meta' ? 'ativo' : ''}" data-tour="meta" title="Meta e dados do concurso" aria-label="Meta e dados do concurso" onClick=${() => navigate(`/c/${concurso.id}/meta`)}><${Icon} name="target" /></button>`}
       <${MenuUsuario} />
     </div>
-    ${concurso && html`<nav class="abas" aria-label="Seções">
+    ${concurso && html`<${Navegacao} cls="abas" aba=${aba}>
       ${ABAS.map(([id, label, , dica]) => html`<a data-dica=${dica} href=${`#/c/${concurso.id}/${id}`} class=${aba === id ? 'ativo' : ''} aria-current=${aba === id ? 'page' : undefined}>${label}</a>`)}
-    </nav>`}
+    <//>`}
   </header>`;
 }
 
 /** No celular, as abas ficam embaixo, ao alcance do polegar (o CSS mostra uma navegação ou a outra). */
 function BarraInferior({ concurso, aba }) {
-  return html`<nav class="barra-inferior" aria-label="Seções">
+  return html`<${Navegacao} cls="barra-inferior" aba=${aba}>
     ${ABAS.map(([id, label, icone]) => html`<a href=${`#/c/${concurso.id}/${id}`} class=${aba === id ? 'ativo' : ''} aria-current=${aba === id ? 'page' : undefined}>
       <${Icon} name=${icone} size=${22} /><span>${label}</span></a>`)}
-  </nav>`;
+  <//>`;
+}
+
+/**
+ * Como a página entra: a primeira vez em cada uma, em sequência; depois, só um deslize curto para o lado da aba.
+ * Trocar de aba se repete o dia todo, e animação longa em gesto repetido vira espera.
+ */
+const entrada = { rota: null, vistas: new Set(), estreia: true, lado: 0, direto: false };
+function entradaDaPagina(concursoId, aba) {
+  const rota = `${concursoId ?? ''}/${aba}`;
+  if (rota !== entrada.rota) {
+    const pos = (r) => ABAS.findIndex(([id]) => id === r?.split('/')[1]);
+    const [de, para] = [pos(entrada.rota), pos(rota)];
+    entrada.lado = de < 0 || para < 0 ? 0 : Math.sign(para - de);
+    entrada.estreia = !entrada.vistas.has(rota);
+    entrada.direto = peloTeclado();
+    entrada.vistas.add(rota);
+    entrada.rota = rota;
+  }
+  return entrada;
 }
 
 function App() {
@@ -148,7 +175,7 @@ function App() {
   useRelogioSessao();
 
   const rota = parseRoute();
-  useEffect(() => window.scrollTo(0, 0), [rota.join('/')]);
+  useLayoutEffect(() => window.scrollTo(0, 0), [rota.join('/')]); // antes de pintar: a página nova já entra no topo
 
   if (!store.user) return html`<${ConviteInstalar} /><${AuthPage} /><${Toaster} />`;
 
@@ -178,13 +205,16 @@ function App() {
     inicio: Dashboard, edital: EditalPage, ciclo: CicloPage, questoes: QuestoesPage, estatisticas: EstatisticasPage, meta: MetaPage,
   }[aba] || Dashboard;
 
-  return html`<div class="app ${sessaoAberta ? 'com-sessao' : ''} ${concurso ? 'com-barra' : ''}">
+  const { estreia, lado, direto } = entradaDaPagina(concurso?.id, concurso ? aba : 'concursos');
+
+  return html`<div class="app ${sessaoAberta ? 'com-sessao' : ''} ${concurso ? 'com-barra' : ''} ${direto ? 'direto' : estreia ? 'estreia' : ''}" style=${{ '--lado': lado }}>
     <${Cabecalho} concurso=${concurso} aba=${aba} />
     <${ConviteInstalar} />
     ${concurso ? html`<${Pagina} key=${concurso.id + aba} concurso=${concurso} />` : html`<${ConcursosPage} />`}
     ${concurso && html`<${BarraInferior} concurso=${concurso} aba=${aba} />`}
     ${ui.iniciar && concurso && !sessao && html`<${IniciarModal} concursoId=${concurso.id} preset=${ui.iniciar} onClose=${() => setUi({ iniciar: null })} />`}
     ${sessao && html`<${SessaoOverlay} key=${sessao.id} />`}
+    ${ui.fecho && !sessao && html`<${FechoSessao} key=${ui.fecho.id} fecho=${ui.fecho} />`}
     ${ui.trocarSenha && html`<${TrocarSenhaModal} onClose=${() => setUi({ trocarSenha: false })} />`}
     <${Toaster} />
   </div>`;
