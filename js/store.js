@@ -2,7 +2,7 @@
 // Os dados de cada conta ficam neste navegador/dispositivo, em uma chave própria; nas contas da nuvem,
 // js/nuvem.js sincroniza essa cópia com o Supabase.
 
-import { uid } from './utils.js';
+import { uid, tsToISO, todayISO } from './utils.js';
 import { mesclarDados } from './merge.js';
 import { nuvemConfigurada, entrarNuvem, criarContaNuvem, sairNuvem } from './auth-nuvem.js';
 
@@ -178,7 +178,7 @@ const TABELAS = {
     inicio: numero, fim: numero, segundosLiquidos: numero, pausas: listaOpcional(pausas), manual: numero, foraDoCiclo: numero,
   }),
   questoes: registro({
-    concursoId: ref, disciplinaId: ref, assuntoId: ref, data, feitas: numero, acertos: numero, fonte: texto,
+    concursoId: ref, disciplinaId: ref, assuntoId: ref, sessaoId: ref, data, feitas: numero, acertos: numero, fonte: texto,
   }),
   vinculos: registro({ a: ref, b: ref, ligado: numero, em: numero }),
 };
@@ -189,12 +189,24 @@ const sessaoAtiva = registro({
   questoes: listaOpcional(registro({ assuntoId: ref, feitas: numero, acertos: numero, fonte: texto, em: numero })),
 });
 
+const diaDe = (ts) => (typeof ts === 'number' && ts > 0 && !isNaN(new Date(ts)) ? tsToISO(ts) : null);
+
 /** Completa e limpa dados vindos de fora (backup, nuvem, outra aba, versão antiga). Não altera o argumento. */
 export function migrate(dados) {
   const d = { ...emptyData(), ...(ehObjeto(dados) && !Array.isArray(dados) ? semProto(dados) : {}) };
   // `vinculos` só existe em quem já ligou assuntos: criá-lo aqui regravaria a nuvem de todo mundo à toa.
   for (const [k, limpar] of Object.entries(TABELAS)) if (k in d) d[k] = lista(limpar)(d[k]);
   d.sessaoAtiva = sessaoAtiva(d.sessaoAtiva);
+  if (d.sessaoAtiva && 'questoes' in d.sessaoAtiva) { // até a v31 ficavam na sessão até ela acabar
+    const { questoes, ...s } = d.sessaoAtiva;
+    const novas = (questoes || []).filter((q) => Number.isInteger(q.feitas) && Number.isInteger(q.acertos) && q.feitas > 0 && q.acertos >= 0 && q.acertos <= q.feitas)
+      .map(({ em, ...q }) => ({ ...q, concursoId: s.concursoId, disciplinaId: s.disciplinaId, sessaoId: s.id, data: diaDe(em) ?? diaDe(s.inicio) ?? todayISO() }));
+    d.questoes = [...d.questoes, ...novas];
+    d.sessaoAtiva = s;
+  }
+  // Um aparelho na versão anterior pode lançar de novo, ao finalizar, o que este já tinha convertido
+  const vistos = new Set();
+  d.questoes = d.questoes.filter((q) => !vistos.has(q.id) && vistos.add(q.id));
   d.version = SCHEMA_VERSION;
   return d;
 }

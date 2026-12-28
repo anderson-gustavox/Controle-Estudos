@@ -48,7 +48,7 @@ const completo = () => ({
     id: 's1', concursoId: 'c1', cicloId: 'k1', cicloBlocoId: 'b1', disciplinaId: 'd1', assuntoIds: ['a1', 'a2'], inicio: 1790000000000, fim: 1790000700000,
     segundosLiquidos: 600, pausas: [{ inicio: 1790000100000, fim: 1790000200000 }], foraDoCiclo: true, manual: true,
   }],
-  questoes: [{ id: 'q1', concursoId: 'c1', disciplinaId: 'd1', assuntoId: 'a1', data: '2026-10-02', feitas: 20, acertos: 15, fonte: 'IAUPE' }],
+  questoes: [{ id: 'q1', concursoId: 'c1', disciplinaId: 'd1', assuntoId: 'a1', sessaoId: 's1', data: '2026-10-02', feitas: 20, acertos: 15, fonte: 'IAUPE' }],
   sessaoAtiva: {
     id: 's2', concursoId: 'c1', disciplinaId: 'd1', assuntoId: 'a1', blocoId: 'b1', cicloId: 'k1', foraDoCiclo: false, limiteSeg: 2400, alvoSeg: 2400,
     inicio: 1790001000000, pausas: [{ inicio: 1790001100000, fim: 1790001200000 }], pausadoEm: null, avisado: false, avisadoLimite: false,

@@ -240,6 +240,9 @@ export function Modal({ title, onClose, children, footer, wide = false, size = '
 /* ------------------------------- Toast ------------------------------- */
 
 let toastSet = null;
+let noAr = null;
+/** O aviso que está na tela agora, ou null. */
+export const avisoNaTela = () => noAr;
 /** `acao` (opcional): { rotulo, fazer, descricao? } vira um botão no aviso, que então fica mais tempo na tela. */
 export function toast(msg, tipo = 'ok', acao = null) {
   toastSet?.({ msg, tipo, acao, id: Date.now() });
@@ -257,6 +260,7 @@ const TEMPO_TOAST_ACAO = 9000;
 
 export function Toaster() {
   const [t, setT] = useState(null);
+  noAr = t;
   const [parado, setParado] = useState(false); // com o mouse ou o foco no aviso, ele espera
   const veioDe = useRef(null);
   const usado = useRef(null);
