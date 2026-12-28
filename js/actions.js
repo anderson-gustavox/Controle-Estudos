@@ -156,7 +156,6 @@ export function removerAssuntos(d, ids) {
   for (const s of d.sessoes) if (s.assuntoIds?.some((x) => ids.has(x))) s.assuntoIds = s.assuntoIds.filter((x) => !ids.has(x));
   for (const q of d.questoes) if (ids.has(q.assuntoId)) q.assuntoId = null;
   if (ids.has(d.sessaoAtiva?.assuntoId)) d.sessaoAtiva.assuntoId = null;
-  for (const q of d.sessaoAtiva?.questoes || []) if (ids.has(q.assuntoId)) q.assuntoId = null;
 }
 
 /**
@@ -422,33 +421,34 @@ export function marcarAvisado(campo = 'avisado') {
   });
 }
 
-/** Questões lançadas com o relógio ligado: ficam na sessão e só entram nas estatísticas quando ela é finalizada. */
+/** Questões lançadas com o relógio da sessão `id` ligado. Já estão nas estatísticas; a sessão só as mostra para conferir. */
+export const questoesDaSessao = (id = store.data.sessaoAtiva?.id) => (id ? store.data.questoes.filter((q) => q.sessaoId === id) : []);
+
+/** Lança na hora, sem esperar o fim da sessão. */
 export function lancarNaSessao({ assuntoId = null, feitas, acertos, fonte = '' }) {
-  const erro = erroQuestoes(feitas, acertos);
-  if (erro) throw new Error(erro);
-  update((d) => {
-    const s = d.sessaoAtiva;
-    if (s) s.questoes = [...(s.questoes || []), { id: uid(), assuntoId, feitas, acertos, fonte, em: Date.now() }];
-  });
-}
-
-/** Tira um lançamento da sessão. @returns função que o devolve ao mesmo lugar, enquanto a sessão estiver aberta */
-export function tirarDaSessao(id) {
   const s = store.data.sessaoAtiva;
-  const onde = (s?.questoes || []).findIndex((q) => q.id === id);
+  if (!s) return;
+  registrarQuestoes({ concursoId: s.concursoId, disciplinaId: s.disciplinaId, assuntoId, sessaoId: s.id, data: todayISO(), feitas, acertos, fonte });
+}
+
+/** Exclui um lançamento de questões. @returns função que o devolve ao mesmo lugar */
+export function tirarQuestoes(id) {
+  const onde = store.data.questoes.findIndex((q) => q.id === id);
   if (onde < 0) return () => {};
-  const tirada = { ...s.questoes[onde] };
-  update((d) => { d.sessaoAtiva.questoes = d.sessaoAtiva.questoes.filter((q) => q.id !== id); });
+  const tirada = { ...store.data.questoes[onde] };
+  excluirQuestoes(id);
   return () => update((d) => {
-    const atual = d.sessaoAtiva;
-    if (atual?.id !== s.id || atual.questoes?.some((q) => q.id === id)) return;
-    atual.questoes = [...(atual.questoes || [])];
-    atual.questoes.splice(onde, 0, tirada);
+    if (d.questoes.some((q) => q.id === id) || !d.concursos.some((c) => c.id === tirada.concursoId)) return;
+    const existe = d.assuntos.some((a) => a.id === tirada.assuntoId);
+    d.questoes.splice(onde, 0, existe ? tirada : { ...tirada, assuntoId: null });
   });
 }
 
-export function descartarSessao() {
+/** Encerra sem registrar o tempo. As questões lançadas durante a sessão ficam, a não ser com `comQuestoes`. */
+export function descartarSessao({ comQuestoes = false } = {}) {
   update((d) => {
+    const id = d.sessaoAtiva?.id;
+    if (comQuestoes && id) d.questoes = d.questoes.filter((q) => q.sessaoId !== id);
     d.sessaoAtiva = null;
   });
 }
@@ -458,7 +458,7 @@ export function descartarSessao() {
  * @param {object} r { assuntoIds, concluirIds, incompletosIds?, desfazerIds?, marcarBlocoFeito, questoes, segundosAjustados? }
  *   questoes: {feitas, acertos, fonte} do total (vai para o assunto quando só um foi estudado), ou uma lista com um
  *   lançamento por assunto: {assuntoId, feitas, acertos, fonte}[]; null se não houve. As lançadas com o relógio ligado
- *   (lancarNaSessao) entram junto
+ *   (lancarNaSessao) já foram registradas e não vêm aqui
  *   incompletosIds: estudados sem terminar; o que foi concluído nesta sessão volta para em andamento
  *   desfazerIds: marcados sem querer durante a sessão; voltam ao status de antes
  * @returns o que foi concluído também nos outros concursos (como em definirStatus)
@@ -506,14 +506,6 @@ export function finalizarSessao(r) {
       } else if (r.assuntoIds?.includes(a.id) && a.status === 'nao_iniciado') a.status = 'andamento';
     }
     sincronizados = propagarConclusao(d, novos, agora);
-    for (const q of s.questoes || []) {
-      if (erroQuestoes(q.feitas, q.acertos)) continue; // backup alterado à mão
-      d.questoes.push({
-        id: q.id, concursoId: s.concursoId, disciplinaId: s.disciplinaId,
-        assuntoId: d.assuntos.some((a) => a.id === q.assuntoId && a.disciplinaId === s.disciplinaId) ? q.assuntoId : null,
-        data: tsToISO(q.em || agora), feitas: q.feitas, acertos: q.acertos, fonte: q.fonte || '',
-      });
-    }
     for (const q of lancamentos) {
       d.questoes.push({
         id: uid(), concursoId: s.concursoId, disciplinaId: s.disciplinaId,

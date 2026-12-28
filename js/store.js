@@ -2,7 +2,7 @@
 // Os dados de cada conta ficam neste navegador/dispositivo, em uma chave própria; nas contas da nuvem,
 // js/nuvem.js sincroniza essa cópia com o Supabase.
 
-import { uid } from './utils.js';
+import { uid, tsToISO } from './utils.js';
 import { mesclarDados } from './merge.js';
 import { nuvemConfigurada, entrarNuvem, criarContaNuvem, sairNuvem } from './auth-nuvem.js';
 
@@ -178,7 +178,7 @@ const TABELAS = {
     inicio: numero, fim: numero, segundosLiquidos: numero, pausas: listaOpcional(pausas), manual: numero, foraDoCiclo: numero,
   }),
   questoes: registro({
-    concursoId: ref, disciplinaId: ref, assuntoId: ref, data, feitas: numero, acertos: numero, fonte: texto,
+    concursoId: ref, disciplinaId: ref, assuntoId: ref, sessaoId: ref, data, feitas: numero, acertos: numero, fonte: texto,
   }),
   vinculos: registro({ a: ref, b: ref, ligado: numero, em: numero }),
 };
@@ -195,6 +195,14 @@ export function migrate(dados) {
   // `vinculos` só existe em quem já ligou assuntos: criá-lo aqui regravaria a nuvem de todo mundo à toa.
   for (const [k, limpar] of Object.entries(TABELAS)) if (k in d) d[k] = lista(limpar)(d[k]);
   d.sessaoAtiva = sessaoAtiva(d.sessaoAtiva);
+  if (d.sessaoAtiva && 'questoes' in d.sessaoAtiva) { // até a v31 ficavam na sessão até ela acabar
+    const { questoes, ...s } = d.sessaoAtiva;
+    const ja = new Set(d.questoes.map((q) => q.id));
+    const novas = (questoes || []).filter((q) => !ja.has(q.id) && q.feitas > 0 && q.acertos >= 0 && q.acertos <= q.feitas)
+      .map(({ em, ...q }) => ({ ...q, concursoId: s.concursoId, disciplinaId: s.disciplinaId, sessaoId: s.id, data: tsToISO(em || s.inicio) }));
+    d.questoes = [...d.questoes, ...novas];
+    d.sessaoAtiva = s;
+  }
   d.version = SCHEMA_VERSION;
   return d;
 }

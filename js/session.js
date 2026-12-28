@@ -4,7 +4,7 @@ import { html, useState, useEffect, useLayoutEffect, useMemo, useRef } from '../
 import { store, ui, setUi, avisarMudanca } from './store.js';
 import {
   iniciarSessao, pausarSessao, retomarSessao, adicionarTempo, finalizarSessao, descartarSessao,
-  segundosLiquidos, marcarAvisado, MINUTOS_MAX, erroQuestoes, marcadosNaSessao, lancarNaSessao, tirarDaSessao,
+  segundosLiquidos, marcarAvisado, MINUTOS_MAX, erroQuestoes, marcadosNaSessao, lancarNaSessao, tirarQuestoes, questoesDaSessao,
 } from './actions.js';
 import {
   cicloAtual, proximoBloco, proximoAssunto, disciplinasDe, assuntosDe, getDisciplina, getAssunto,
@@ -384,7 +384,8 @@ export function SessaoOverlay() {
   // Guarda de qual sessão é a janela: se ela acabar em outro aparelho, a janela não reabre na próxima
   const [lancando, setLancando] = useState(null);
   // O relógio redesenha a cada segundo; a janela, só quando os lançamentos mudam
-  const janelaQuestoes = useMemo(() => s && lancando === s.id && html`<${LancarQuestoes} sessao=${s} onClose=${() => setLancando(null)} />`, [lancando, s?.id, s?.questoes]);
+  const lancadas = questoesDaSessao(s?.id);
+  const janelaQuestoes = useMemo(() => s && lancando === s.id && html`<${LancarQuestoes} sessao=${s} onClose=${() => setLancando(null)} />`, [lancando, s?.id, lancadas.map((q) => `${q.id}|${q.assuntoId}`).join()]);
   useVoltar(!!s && !ui.sessaoMinimizada, () => setUi({ sessaoMinimizada: true })); // Voltar minimiza; o tempo continua
   if (!s) return null;
   const seg = segundosLiquidos(s);
@@ -413,11 +414,11 @@ export function SessaoOverlay() {
   }
 
   function cancelar() {
-    if (!confirm(`Cancelar esta sessão? ${s.questoes?.length ? 'O tempo e as questões lançadas não serão registrados' : 'O tempo não será registrado'} em lugar nenhum.`)) return;
+    if (!confirm(`Cancelar esta sessão? O tempo não será registrado em lugar nenhum.${avisoQuestoesFicam(lancadas)}`)) return;
     descartarSessao();
     setUi({ finalizar: false, sessaoMinimizada: false });
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    toast('Sessão cancelada. Nada foi registrado.');
+    toast(lancadas.length ? 'Sessão cancelada. As questões lançadas continuam na aba Questões.' : 'Sessão cancelada. Nada foi registrado.');
   }
 
   const progresso = Math.min(1, seg / s.alvoSeg);
@@ -470,7 +471,7 @@ export function SessaoOverlay() {
       </button>
     </div>
     <button class="btn sessao-questoes" onClick=${() => setLancando(s.id)}>
-      <${Icon} name="checkbox" size=${18} /> Lançar questões${s.questoes?.length ? html` <small class="texto-suave">· ${resumoQuestoes(s.questoes)}</small>` : ''}
+      <${Icon} name="checkbox" size=${18} /> Lançar questões${lancadas.length ? html` <small class="texto-suave">· ${resumoQuestoes(lancadas)}</small>` : ''}
     </button>
     <p class="sessao-dica texto-suave pequeno">Pausas não contam como hora líquida. Pode fechar ou trocar de aba: o tempo é calculado pelo horário de início.</p>
 
@@ -646,16 +647,18 @@ const resumoQuestoes = (lista) => {
   return `${contar(total('feitas'), 'questão', 'questões')}, ${contar(total('acertos'), 'acerto', 'acertos')}`;
 };
 
+const avisoQuestoesFicam = (lista) => (lista.length ? ` O que você já lançou (${resumoQuestoes(lista)}) continua na aba Questões.` : '');
+
 /** O que já foi lançado com o relógio ligado, com a opção de tirar o que saiu errado. */
 function QuestoesLancadas({ lista, titulo, onTirar }) {
   const ref = useRef();
   function tirar(q) {
     const janela = ref.current.closest('.modal');
     const aoDesfazer = onTirar?.(q);
-    const tirada = tirarDaSessao(q.id);
+    const tirada = tirarQuestoes(q.id);
     const devolver = () => { tirada(); aoDesfazer?.(); };
     setTimeout(() => (ref.current || janela)?.focus({ preventScroll: true }), 0); // a lixeira tocada some: o foco fica por perto
-    toast('Lançamento retirado.', 'ok', { rotulo: 'Desfazer', descricao: 'Devolver o lançamento', fazer: devolver });
+    toast('Lançamento excluído.', 'ok', { rotulo: 'Desfazer', descricao: 'Devolver o lançamento', fazer: devolver });
   }
   return html`<div class="lancadas" ref=${ref} tabindex="-1" role="group" aria-label=${titulo}>
     <p class="lancadas-titulo">${titulo} <span class="texto-suave">· ${resumoQuestoes(lista)}</span></p>
@@ -666,7 +669,7 @@ function QuestoesLancadas({ lista, titulo, onTirar }) {
         return html`<li key=${q.id}>
           <span class="lancadas-nome">${nome}</span>
           <span class="lancadas-valor"><b>${q.acertos}</b> de <b>${q.feitas}</b> · ${fmtPct(q.acertos / q.feitas)}</span>
-          <button type="button" class="btn-icone btn-icone-p" title="Retirar" aria-label=${`Retirar ${contar(q.feitas, 'questão', 'questões')} de ${nome}`} onClick=${() => tirar(q)}><${Icon} name="trash" size=${15} /></button>
+          <button type="button" class="btn-icone btn-icone-p" title="Excluir" aria-label=${`Excluir ${contar(q.feitas, 'questão', 'questões')} de ${nome}`} onClick=${() => tirar(q)}><${Icon} name="trash" size=${15} /></button>
         </li>`;
       })}
     </ul>
@@ -676,7 +679,7 @@ function QuestoesLancadas({ lista, titulo, onTirar }) {
 /** Lançar questões sem parar o relógio. O tópico vem escolhido quando dá para saber qual é; no tópico livre, a pessoa diz. */
 function LancarQuestoes({ sessao, onClose }) {
   const assuntos = assuntosDe(sessao.disciplinaId);
-  const lancadas = sessao.questoes || [];
+  const lancadas = questoesDaSessao(sessao.id);
   const ultima = lancadas.at(-1);
   const existe = (id) => assuntos.some((a) => a.id === id);
   const [topico, setTopico] = useState(() => { // null: falta escolher; '': matéria inteira
@@ -737,9 +740,9 @@ function LancarQuestoes({ sessao, onClose }) {
         <${Field} label="Fonte / banca"><input value=${fonte} onInput=${(e) => setFonte(e.target.value)} /><//>
       </div>
       ${erro && !falta() && html`<p class="erro-msg" role="alert">${erro}</p>`}
-      <p class="texto-suave pequeno">O relógio continua contando. No fim da sessão você confere tudo antes de salvar.</p>
+      <p class="texto-suave pequeno">O relógio continua contando. As questões já entram na aba Questões e nas estatísticas.</p>
     </form>
-    ${lancadas.length > 0 && html`<${QuestoesLancadas} lista=${lancadas} titulo="Já lançadas" />`}
+    ${lancadas.length > 0 && html`<${QuestoesLancadas} lista=${lancadas} titulo="Já lançadas nesta sessão" />`}
   <//>`;
 }
 
@@ -748,7 +751,7 @@ function FinalizarModal({ sessao, bloco, onClose }) {
   const assuntos = assuntosDe(sessao.disciplinaId);
   const conc = getConcurso(sessao.concursoId);
   // Quem lançou questões de um assunto com o relógio ligado o estudou: ele já vem marcado, para confirmar
-  const lancadas = sessao.questoes || [];
+  const lancadas = questoesDaSessao(sessao.id);
   const idsLancados = [...new Set(lancadas.map((q) => q.assuntoId))].filter((id) => id && id !== sessao.assuntoId && assuntos.some((a) => a.id === id));
   const [sel, setSel] = useState([...(sessao.assuntoId ? [sessao.assuntoId] : []), ...idsLancados]);
   const [terminou, setTerminou] = useState({}); // só o que a pessoa respondeu
@@ -829,7 +832,7 @@ function FinalizarModal({ sessao, bloco, onClose }) {
   }
 
   function descartar() {
-    if (!confirm(`Descartar esta sessão? ${lancadas.length ? 'O tempo e as questões lançadas não serão registrados' : 'O tempo não será registrado'}.`)) return;
+    if (!confirm(`Descartar esta sessão? O tempo não será registrado.${avisoQuestoesFicam(lancadas)}`)) return;
     descartarSessao();
     setUi({ finalizar: false, sessaoMinimizada: false });
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -885,7 +888,7 @@ function FinalizarModal({ sessao, bloco, onClose }) {
           <${ChecklistAssuntos} assuntos=${demais} sel=${sel} onMarcar=${marcar} terminouDe=${terminouDe} onTerminou=${responderTerminou} />`}
 
     ${(perguntarMais || lancadas.length > 0) && html`<h3 class="subtitulo">Questões</h3>`}
-    ${lancadas.length > 0 && html`<${QuestoesLancadas} lista=${lancadas} titulo="Lançadas durante o estudo" onTirar=${aoTirar} />`}
+    ${lancadas.length > 0 && html`<${QuestoesLancadas} lista=${lancadas} titulo="Já lançadas durante o estudo" onTirar=${aoTirar} />`}
     ${perguntarMais && html`<div class="pergunta-extra">
         <span>Quer lançar ${lancadas.length ? 'mais alguma' : 'alguma'} questão?</span>
         <${Deslizante} cls="abas-mini abas-sim-nao" rotulo="Lançar mais alguma questão?" valor=${maisQuestoes} onChange=${setMaisQuestoes}

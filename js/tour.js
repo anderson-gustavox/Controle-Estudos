@@ -141,7 +141,7 @@ export function semearExemplo(cid) {
 /** Encerra a sessão aberta pelo tour (e só ela): um teste de segundos não pode virar hora de estudo. */
 export function descartarTeste(ctx) {
   if (!ctx.sessaoId || store.data.sessaoAtiva?.id !== ctx.sessaoId) return;
-  descartarSessao();
+  descartarSessao({ comQuestoes: true });
   setUi({ finalizar: false, sessaoMinimizada: false });
 }
 
