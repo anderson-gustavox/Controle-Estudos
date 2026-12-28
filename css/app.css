@@ -867,6 +867,8 @@ textarea { resize: vertical; }
   .buscando .topico-livre { order: 1; } /* com o teclado aberto cabem poucas linhas: os resultados vêm primeiro */
   .busca-topico { scroll-margin-top: 0.5rem; }
   .modal .erro-msg { scroll-margin: 1rem; }
+  .questoes-nome { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } /* o nome completo está logo acima, em "o que você estudou" */
+  .questoes-linha input { scroll-margin: 3rem 0 4.5rem; } /* ao focar, o nome do assunto e o erro da linha também aparecem */
   .sem-topico { margin: 0; padding: 0.7rem 0.6rem; }
 
   .so-mouse { display: none; }
@@ -1096,5 +1098,20 @@ textarea { resize: vertical; }
   .modal-fundo { padding: 0.25rem; }
   .modal { max-height: calc(100dvh - 0.5rem); }
   .modal-topo { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+  /* Questões da sessão: com o teclado sobrava só uma linha para os campos. Com erro o título não volta, senão empurraria a mensagem */
+  .teclado-aberto .modal:has(.questoes-sessao) > .modal-topo, .modal:has(.questoes-sessao .erro-msg) > .modal-topo { display: none; }
   .modal-rodape { padding-top: 0.4rem; padding-bottom: 0.4rem; }
+}
+
+/* Celular em pé: na linha de cada assunto, o nome (e o %) em cima e os dois campos embaixo, com o rótulo ao lado para a
+   lista não crescer. Deitado e no tablet cabem as quatro colunas do computador */
+@media (max-width: 560px) {
+  .questoes-topo .abas-mini { flex: 1 1 100%; }
+  .questoes-linha { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem 0.75rem; }
+  .questoes-nome { grid-column: 1 / -1; grid-row: 1; line-height: 1.35; }
+  .questoes-pct { grid-column: 2; grid-row: 1; justify-self: end; align-self: start; padding: 0; line-height: 1.45; }
+  .questoes-nome:has(~ .questoes-pct:not(:empty)) { padding-right: 3.4rem; }
+  .questoes-linha .campo { flex-direction: row; align-items: center; gap: 0.5rem; }
+  .questoes-linha .campo-label { flex: 0 0 3.35rem; }
+  .questoes-linha .campo input { flex: 1; min-width: 0; padding-inline: 0.6rem; }
 }

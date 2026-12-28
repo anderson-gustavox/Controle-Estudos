@@ -556,13 +556,27 @@ function useQuestoes(estudados) {
   const varios = estudados.length > 1;
   const linhaDe = (a) => linhas[a.id] || EM_BRANCO;
   // Quem digitou o total antes de marcar os assuntos continua vendo o total
-  const porAssunto = estudados.length > 0 && (modo && varios ? modo === 'assunto' : !temValor(geral) || (!varios && modo === 'assunto'));
-  const total = geral ?? somar(estudados.length ? estudados.map(linhaDe) : Object.values(linhas));
+  const porAssunto = varios ? (modo ? modo === 'assunto' : !temValor(geral)) : estudados.length > 0 && (geral === null || modo === 'assunto');
+  const soma = somar(estudados.length ? estudados.map(linhaDe) : Object.values(linhas));
+  const total = modo === 'assunto' && temValor(soma) ? soma : geral ?? soma; // quem separou e desmarcou tudo vê a soma, não um total antigo
+  const soltarTotalVazio = () => setGeral((g) => (temValor(g) ? g : null)); // apagado, o total volta a ser a soma
+  function mudarLinha(id, v) {
+    setLinhas((l) => ({ ...l, [id]: { ...EM_BRANCO, ...l[id], ...v } }));
+    soltarTotalVazio();
+  }
+  function mudarTotal(v) {
+    setGeral({ ...total, ...v });
+    setModo(varios ? 'total' : null); // apagar para digitar de novo não troca a tela no meio, e o total não some ao marcar assuntos
+  }
   const itens = porAssunto
-    ? estudados.map((a) => ({ assunto: a, valor: linhaDe(a), mudar: (v) => setLinhas((l) => ({ ...l, [a.id]: { ...EM_BRANCO, ...l[a.id], ...v } })) }))
-    : [{ assunto: varios ? null : estudados[0] || null, valor: total, mudar: (v) => setGeral({ ...total, ...v }) }];
+    ? estudados.map((a) => ({ assunto: a, valor: linhaDe(a), mudar: (v) => mudarLinha(a.id, v) }))
+    : [{ assunto: varios ? null : estudados[0] || null, valor: total, mudar: mudarTotal }];
   return {
-    varios, porAssunto, itens, conferir, setModo,
+    varios, porAssunto, itens, conferir,
+    setModo(m) {
+      setModo(m);
+      soltarTotalVazio();
+    },
     soma: somar(itens.map((i) => i.valor)),
     /** Lançamentos prontos para salvar, ou null se algum tem erro (que passa a aparecer na linha). */
     fechar(fonte) {
