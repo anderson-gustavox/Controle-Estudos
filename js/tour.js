@@ -178,7 +178,7 @@ async function abrirImportacao() {
 }
 async function abrirEdital(c) {
   await abrirTela(`/c/${c.cid}/edital`);
-  if (await esperarPor(primeiraDisc) && !primeiraDisc().querySelector('.assunto')) primeiraDisc().querySelector('.disc-toggle')?.click();
+  if (await esperarPor(primeiraDisc)) primeiraDisc().querySelector('.disc-toggle[aria-expanded="false"]')?.click();
 }
 async function abrirWizard(c, passo) {
   if (abaAtual() !== 'ciclo') await abrirTela(`/c/${c.cid}/ciclo`);
@@ -281,7 +281,7 @@ export const CENAS = [
   {
     id: 'status', passo: 5,
     disponivel: temCurso,
-    preparar: (c) => abrirTela(`/c/${c.cid}/edital`),
+    preparar: abrirEdital,
     alvo: () => primeiraDisc()?.querySelector('.status-select'),
     get passivo() { return !ehExemplo(T.ctx); },
     titulo: 'Diga em que ponto está',

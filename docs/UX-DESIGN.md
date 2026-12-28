@@ -15,8 +15,8 @@ Os 19 princípios aplicados ao Zera Edital em 27/12/2026 ([PR #16](https://githu
 | 7 | **Antecipação** | Um pequeno recuo prepara para a ação | O marcador encolhe ao apertar a outra opção; a caixa encolhe antes de marcar; o troféu agacha antes de pular |
 | 8 | **Lei de Fitts** | Alvo maior e mais perto é mais fácil de acertar | Área de clique maior que o desenho nos botões de ícone, caixas do edital e blocos do ciclo |
 | 9 | **Entrada e saída suave** | Chegar freando, partir acelerando | Janelas, menus, avisos e o relógio da sessão, tanto ao abrir quanto ao fechar |
-| 10 | **Lei de Hick** | Mais opções, mais demora para decidir | "Próximo bloco" é a ação principal do Início. Nenhuma opção foi escondida ou reagrupada |
-| 11 | **Continuidade** | Mostrar para onde as coisas foram | O marcador das abas desliza até a aba aberta; a página entra pelo lado da aba; o assistente do ciclo avança e volta em lados opostos |
+| 10 | **Lei de Hick** | Mais opções, mais demora para decidir | "Próximo bloco" é a ação principal do Início. No Edital, as disciplinas entram recolhidas: primeiro se escolhe a matéria, depois o assunto |
+| 11 | **Continuidade** | Mostrar para onde as coisas foram | O marcador das abas desliza até a aba aberta; a página entra pelo lado da aba; o assistente do ciclo avança e volta em lados opostos; a disciplina aberta embaixo na tela sobe suavemente até caber |
 | 12 | **Arcos** | Movimento natural é em curva | O relógio minimizado voa até a pílula; a bolinha do assunto concluído vai até a contagem; o bloco feito vai até a rosca |
 | 13 | **Efeito von Restorff** | O que é diferente é lembrado | O cartão "Próximo bloco" tem borda e sombra próprias; "Ainda não" é âmbar e "Sim, terminei" é verde |
 | 14 | **Tempo** | A duração combina com a importância | Escala única: 110, 180, 260, 380 e 700 ms (tabela abaixo) |

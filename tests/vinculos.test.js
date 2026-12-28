@@ -39,7 +39,11 @@ export async function testesVinculos(t, ta, eq, ok, palco) {
     render(vnode, palco);
     await espera();
   };
-  const edital = (c) => mostrar(html`<div><${EditalPage} concurso=${S.getConcurso(c.id)} /><${Toaster} /></div>`);
+  const edital = async (c) => {
+    await mostrar(html`<div><${EditalPage} concurso=${S.getConcurso(c.id)} /><${Toaster} /></div>`);
+    com('Expandir tudo').click(); // o edital entra recolhido
+    await espera();
+  };
 
   await caso('o texto resume um ou vários concursos e assuntos', () => {
     const f = (assuntoId, concursoNome) => ({ assuntoId, concursoId: concursoNome, concursoNome });
