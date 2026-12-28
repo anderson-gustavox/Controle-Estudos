@@ -5,7 +5,7 @@ import {
   nomeDisciplina, labelAssunto, ritmo, horasHojeSemana, sequencia, questoesStats, disciplinasMaisFracas,
   temPenalidade, totalSegundos, ciclosDe, modoCiclo, materiasDoCiclo,
 } from '../selectors.js';
-import { Donut, BarrasQueCrescem, useVirou } from '../charts.js';
+import { Donut, BarrasQueCrescem, useVirou, useHoje } from '../charts.js';
 import { Icon, navigate, ProgressBar, Badge } from '../ui.js';
 import { SituacaoConcurso } from '../posEditalModal.js';
 import { Termo } from '../dicas.js';
@@ -35,9 +35,9 @@ export function StatusRitmo({ r, compacto = false, naMeta = false }) {
     <//>
     ${!compacto && html`<ul class="ritmo-info">
       ${r.diasMeta >= 0 && r.porSemana !== null && r.total > r.concluidos
-        ? html`<li>Para zerar até <b>${fmtDate(r.meta)}</b>, conclua <b>${fmtNum(Math.ceil(r.porSemana))} assuntos por semana</b>.</li>`
+        ? html`<li>Para zerar até <b>${fmtDate(r.meta)}</b>, conclua <b>${r.diasMeta < 7 ? plural(r.total - r.concluidos, 'assunto', 'assuntos') : `${plural(Math.ceil(r.porSemana), 'assunto', 'assuntos')} por semana`}</b>.</li>`
         : r.total > r.concluidos ? html`<li>A data meta (${fmtDate(r.meta)}) já passou. Atualize sua meta.</li>` : null}
-      ${r.projecao
+      ${r.total === r.concluidos ? html`<li>Você concluiu todos os assuntos do edital.</li>` : r.projecao
         ? html`<li>No ritmo atual, você zera o edital em <b>${fmtDate(r.projecao)}</b>${r.projecao > r.meta ? html` <span class="txt-perigo">(depois da meta)</span>` : html` <span class="txt-ok">(antes da meta)</span>`}.</li>`
         : html`<li>Conclua o primeiro assunto para ver a projeção.</li>`}
     </ul>`}
@@ -45,6 +45,7 @@ export function StatusRitmo({ r, compacto = false, naMeta = false }) {
 }
 
 export function Dashboard({ concurso }) {
+  useHoje(); // "hoje", "nesta semana" e o ritmo viram junto com o dia
   const cid = concurso.id;
   const discs = disciplinasDe(cid);
   const ciclo = cicloAtual(cid);
@@ -189,7 +190,7 @@ export function Dashboard({ concurso }) {
           ${infos.total_questoes && html`<div><dt>Questões</dt><dd>${infos.total_questoes}${infos.tipo_questao ? ` · ${infos.tipo_questao}` : ''}</dd></div>`}
           ${infos.penalidade_erro && html`<div><dt><${Termo} dica="penalidade">Penalidade<//></dt><dd>${infos.penalidade_erro}</dd></div>`}
           ${infos.vagas && html`<div><dt>Vagas</dt><dd>${infos.vagas}</dd></div>`}
-          ${infos.etapas && html`<div class="span-2"><dt>Etapas</dt><dd>${infos.etapas.split(/;\s*/).map((e) => html`<${Badge}>${e}<//> `)}</dd></div>`}
+          ${infos.etapas && html`<div class="span-2"><dt>Etapas</dt><dd>${String(infos.etapas).split(/;\s*/).map((e) => html`<${Badge}>${e}<//> `)}</dd></div>`}
         </dl>
         <button class="btn btn-link" onClick=${() => navigate(`/c/${cid}/meta`)}>Dados do concurso e meta <${Icon} name="arrowRight" size=${14} /></button>
       </section>

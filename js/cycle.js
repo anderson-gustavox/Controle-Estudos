@@ -4,14 +4,20 @@ import { uid, parseNumberBR } from './utils.js';
 
 export const PESO_MAX = 10;
 
+/** Nº de questões ou peso → número (null se inválido). Aqui "1.125" é 1,125: ninguém tem mil e tantas questões na disciplina. */
+export const numeroDisciplina = (v) => {
+  const s = String(v ?? '').trim();
+  return s && Number.isFinite(Number(s)) ? Number(s) : parseNumberBR(s);
+};
+
 /**
  * Peso inicial sugerido (1..PESO_MAX) a partir do edital:
  * nº de questões × peso da disciplina. Sem dados, todas ficam com peso médio.
  */
 export function pesosSugeridos(disciplinas) {
   const brutos = disciplinas.map((d) => {
-    const q = parseNumberBR(d.qtdQuestoes) || 0;
-    const p = parseNumberBR(d.peso) || 1;
+    const q = Math.max(0, numeroDisciplina(d.qtdQuestoes) || 0);
+    const p = Math.max(0, numeroDisciplina(d.peso) || 0) || 1;
     return q * p;
   });
   const max = Math.max(...brutos, 0);
@@ -114,6 +120,7 @@ export function gerarCiclo(cfg) {
   const blocos = seq.map((disciplinaId, posicao) => ({
     id: uid(), disciplinaId, posicao, duracaoMin: cfg.duracaoBlocoMin, segundosFeitos: 0, status: 'pendente',
   }));
+  const semPeso = cfg.ordem.filter((id) => !(cfg.pesos[id] > 0)); // deixadas de fora de propósito: o próximo ciclo lembra
   return {
     id: uid(),
     concursoId: cfg.concursoId,
@@ -130,5 +137,6 @@ export function gerarCiclo(cfg) {
       disciplinaId, peso: pesos[disciplinaId], horasPlanejadas: horas[disciplinaId],
     })),
     blocos,
+    ...(semPeso.length ? { semPeso } : {}),
   };
 }

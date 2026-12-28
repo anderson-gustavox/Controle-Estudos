@@ -31,6 +31,8 @@ function Pips({ valor, onChange, cor }) {
   </div>`;
 }
 
+const HORAS_MAX = 500; // acima disso são milhares de blocos, e a tela congela
+
 function CicloWizard({ concurso, base, substituir, onClose }) {
   const cid = concurso.id;
   const discs = disciplinasDe(cid).filter((d) => !d.foraDoEdital);
@@ -38,7 +40,7 @@ function CicloWizard({ concurso, base, substituir, onClose }) {
   const pesosIniciais = {};
   for (const d of discs) {
     const anterior = base?.disciplinas.find((x) => x.disciplinaId === d.id);
-    pesosIniciais[d.id] = base ? (anterior ? anterior.peso : sugeridos[d.id]) : sugeridos[d.id];
+    pesosIniciais[d.id] = anterior ? anterior.peso : base?.semPeso?.includes(d.id) ? 0 : sugeridos[d.id];
   }
   const [horasDia, setHorasDia] = useState(base?.horasDia ?? 3);
   const [dias, setDias] = useState(base?.diasSemana ?? 6);
@@ -56,13 +58,14 @@ function CicloWizard({ concurso, base, substituir, onClose }) {
   }, [passo]);
 
   const sugerido = Math.round(Number(horasDia) * Number(dias) * 10) / 10;
-  const horasTotal = totalManual ?? sugerido;
-  const { blocos, total: totalBlocos, excedeMinimo } = resumoBlocos(pesos, Number(horasTotal) || 0, Number(duracao) || 50);
+  const horasTotal = totalManual ?? sugerido; // vazio enquanto a pessoa digita
+  const grande = Number(horasTotal) > HORAS_MAX;
+  const { blocos, total: totalBlocos, excedeMinimo } = resumoBlocos(pesos, Math.min(Number(horasTotal) || 0, HORAS_MAX), Math.max(5, Number(duracao) || 50));
   const horasReais = (totalBlocos * (Number(duracao) || 0)) / 60;
   const ativos = discs.filter((d) => pesos[d.id] > 0);
   const numero = substituir ? substituir.numero : (ultimoCiclo(cid)?.numero ?? 0) + 1;
 
-  const valido = horasDia > 0 && dias > 0 && horasTotal > 0 && duracao >= 5 && ativos.length > 0;
+  const valido = horasDia > 0 && dias > 0 && horasTotal > 0 && !grande && duracao >= 5 && ativos.length > 0;
 
   function gerar() {
     if (!valido) return toast('Revise as configurações: horas, dias, duração e ao menos uma disciplina com peso.', 'erro');
@@ -124,9 +127,10 @@ function CicloWizard({ concurso, base, substituir, onClose }) {
         </div>
         <${Field} label="Horas do ciclo">
           <input type="number" inputmode="decimal" min="1" step="0.5" class="input-curto" value=${horasTotal}
-            onInput=${(e) => setTotalManual(e.target.value === '' ? null : Number(e.target.value))} />
+            max=${HORAS_MAX} onInput=${(e) => setTotalManual(e.target.value)} onBlur=${() => Number(totalManual) > 0 || setTotalManual(null)} />
         <//>
       </div>
+      ${grande && html`<p class="alerta alerta-aviso pequeno">Um ciclo vai até ${HORAS_MAX} horas. Diminua as horas do ciclo.</p>`}
       <${Field} label="4. Duração de cada bloco (min)">
         <div class="chips">
           ${[30, 50, 60, 90, 120].map((m) => html`<button type="button" class="chip ${Number(duracao) === m ? 'ativo' : ''}" onClick=${() => setDuracao(m)}>${m}</button>`)}

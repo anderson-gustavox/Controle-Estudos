@@ -148,7 +148,7 @@ export function ritmo(c) {
 
   const totalDias = Math.max(1, daysBetween(inicio, c.dataMetaZerar));
   const passados = Math.max(0, daysBetween(inicio, hoje));
-  res.esperado = Math.min(1, passados / totalDias);
+  res.esperado = res.diasMeta < 0 ? 1 : Math.min(1, passados / totalDias); // meta vencida: já era para ter zerado
   const diff = prog.pct - res.esperado; // positivo = adiantado
   res.diffAssuntos = Math.round(Math.abs(diff) * prog.total);
   const tolerancia = Math.max(0.5 / prog.total, 0.01);
@@ -160,7 +160,7 @@ export function ritmo(c) {
 
   const restantes = prog.total - prog.concluidos;
   const semanas = Math.max(res.diasMeta, 1) / 7;
-  res.porSemana = res.diasMeta > 0 ? restantes / semanas : restantes;
+  res.porSemana = res.diasMeta > 0 ? Math.min(restantes, restantes / semanas) : restantes;
 
   // Projeção pelo ritmo atual (assuntos/dia desde o início)
   if (restantes === 0) res.projecao = hoje;
@@ -326,6 +326,7 @@ export function disciplinasMaisFracas(cid, minQuestoes = 5, limite = 3) {
 export function evolucaoAcertos(cid) {
   const semanas = {};
   for (const q of questoesDe(cid)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(q.data ?? '')) continue; // backup alterado à mão
     const w = weekStartISO(q.data);
     semanas[w] ??= acc();
     semanas[w].feitas += q.feitas;

@@ -167,6 +167,7 @@ const TABELAS = {
   ciclos: registro({
     concursoId: ref, numero, horasDia: numero, diasSemana: numero, horasTotal: numero, duracaoBlocoMin: numero,
     priorizaIncidencia: numero, modo: opcao, iniciadoEm: numero, concluidoEm: numero,
+    semPeso: listaOpcional(itemRef),
     disciplinas: lista(registro({ peso: numero, horasPlanejadas: numero }, 'disciplinaId')),
     blocos: lista(registro({
       disciplinaId: ref, posicao: numero, duracaoMin: numero, segundosFeitos: numero, status: simples('pendente'),
@@ -375,7 +376,12 @@ export function exportBackup() {
 }
 
 export function importBackup(text) {
-  const parsed = JSON.parse(text);
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error('Arquivo de backup inválido.');
+  }
   const data = parsed?.data ?? parsed;
   if (!data || !Array.isArray(data.concursos)) throw new Error('Arquivo de backup inválido.');
   const limpo = migrate(data);

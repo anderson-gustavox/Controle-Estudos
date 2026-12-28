@@ -19,6 +19,7 @@ export function ConcursoForm({ concurso, onClose, onSaved }) {
     if (!f.nome.trim()) return setErro('Dê um nome ao concurso.');
     if (!concurso && !f.situacao) return setErro(ERRO_SITUACAO);
     if (f.dataMetaZerar && f.dataProva && f.dataMetaZerar > f.dataProva) return setErro('A meta de zerar o edital deve ser antes da prova.');
+    if (f.dataMetaZerar && f.dataMetaZerar < todayISO() && f.dataMetaZerar !== concurso?.dataMetaZerar) return setErro('A meta de zerar o edital já passou. Escolha uma data a partir de hoje.');
     const campos = { ...f, nome: f.nome.trim() };
     if (concurso) {
       salvarConcurso(concurso.id, campos);
@@ -53,7 +54,7 @@ function CardConcurso({ c, onEdit }) {
   return html`<article class="card card-concurso" onClick=${() => navigate(`/c/${c.id}/inicio`)}>
     <div class="card-concurso-topo">
       <div>
-        <h3>${c.nome}</h3>
+        <h3><a href=${`#/c/${c.id}/inicio`} onClick=${(e) => e.stopPropagation()}>${c.nome}</a></h3>
         <p class="texto-suave">${[c.orgao, c.banca, c.cargo].filter(Boolean).join(' · ') || 'Sem detalhes'}</p>
         <${SeloSituacao} situacao=${c.situacao} />
       </div>

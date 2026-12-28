@@ -15,7 +15,7 @@ import { PosEditalModal, SituacaoConcurso } from '../posEditalModal.js';
 import { textoAtualizar } from '../situacaoEdital.js';
 import { Badge, Icon, Modal, Field, useForm, Empty, Menu, ProgressBar, Deslizante } from '../ui.js';
 import { semAnimacao, voarEmArco } from '../movimento.js';
-import { STATUS, STATUS_ORDEM, INCIDENCIA_LABEL, fmtHM, fmtPct, isConcluido, plural, norm } from '../utils.js';
+import { STATUS, STATUS_ORDEM, INCIDENCIA_LABEL, fmtHM, fmtPct, isConcluido, plural, norm, separarLista } from '../utils.js';
 
 function DisciplinaForm({ concursoId, disc, onClose }) {
   const [f, set] = useForm({
@@ -28,6 +28,7 @@ function DisciplinaForm({ concursoId, disc, onClose }) {
     e?.preventDefault();
     const nome = f.nome.trim();
     if (!nome) return setErro('Informe o nome da disciplina.');
+    if (Number(f.qtdQuestoes) < 0 || Number(f.peso) < 0) return setErro('Nº de questões e peso não podem ser negativos.');
     const dup = disciplinasDe(concursoId).some((d) => d.id !== disc?.id && norm(d.nome) === norm(nome));
     if (dup) return setErro('Já existe uma disciplina com esse nome.');
     let r;
@@ -77,7 +78,7 @@ function AssuntoForm({ disciplinaId, assunto, onClose }) {
   }
   function gravar() {
     if (varios) {
-      const nomes = lista.split('\n').map((s) => s.replace(/^\s*[-•*\d.)]+\s*/, '').trim()).filter(Boolean);
+      const nomes = separarLista(lista);
       if (!nomes.length) return setErro('Escreva pelo menos um assunto.');
       const r = salvarAssunto(disciplinaId, null, { incidencia: f.incidencia }, nomes);
       avisarHerdados(r, `${plural(nomes.length, 'assunto adicionado', 'assuntos adicionados')}.`);

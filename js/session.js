@@ -4,7 +4,7 @@ import { html, useState, useEffect, useLayoutEffect, useRef } from '../vendor/pr
 import { store, ui, setUi, avisarMudanca } from './store.js';
 import {
   iniciarSessao, pausarSessao, retomarSessao, adicionarTempo, finalizarSessao, descartarSessao,
-  segundosLiquidos, marcarAvisado, erroQuestoes, marcadosNaSessao,
+  segundosLiquidos, marcarAvisado, MINUTOS_MAX, erroQuestoes, marcadosNaSessao,
 } from './actions.js';
 import {
   cicloAtual, proximoBloco, proximoAssunto, disciplinasDe, assuntosDe, getDisciplina, getAssunto,
@@ -94,7 +94,7 @@ export function IniciarModal({ concursoId, preset, onClose }) {
   function iniciar() {
     if (!did) return toast('Escolha uma disciplina.', 'erro');
     let min = Number(duracao);
-    if (!(min > 0)) return toast('Informe a duração.', 'erro');
+    if (!(min >= 1 && min <= MINUTOS_MAX)) return toast(`Informe a duração: de 1 a ${MINUTOS_MAX} minutos.`, 'erro');
     if (comLimite) {
       if (limiteSeg < 60) return toast('Essa matéria já atingiu o tempo máximo neste ciclo. Escolha outra.', 'erro');
       if (min > limiteSeg / 60) {
@@ -576,9 +576,11 @@ function FinalizarModal({ sessao, bloco, onClose }) {
       if (erroQ) return setErro(erroQ);
     }
     const min = Number(minutos);
-    if (!(min >= 0)) return setErro('Tempo inválido.');
+    const editou = min !== Math.round(seg / 60);
+    if (String(minutos).trim() === '' || !(min >= 0)) return setErro('Informe o tempo líquido, em minutos.');
+    if (editou && min > MINUTOS_MAX) return setErro(`O tempo líquido vai até ${MINUTOS_MAX} minutos (24 horas).`);
     // Usa o tempo exato do relógio se não foi editado
-    const segundosAjustados = min === Math.round(seg / 60) ? seg : min * 60;
+    const segundosAjustados = editou ? min * 60 : seg;
     const terminados = assuntos.filter((a) => estudados.includes(a.id) && terminouDe(a)).map((a) => a.id);
     const sincronizados = finalizarSessao({
       assuntoIds: estudados, concluirIds: terminados, incompletosIds: estudados.filter((id) => !terminados.includes(id)), desfazerIds: marcadosCom('desfazer'), marcarBlocoFeito: blocoFeito,
