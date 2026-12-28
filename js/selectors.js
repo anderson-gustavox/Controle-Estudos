@@ -197,11 +197,47 @@ export function horasPorDisciplina(cid) {
   return map;
 }
 
+/**
+ * Segundos de uma sessão em cada dia: { 'AAAA-MM-DD': segundos }. O que passa da meia-noite conta no dia seguinte,
+ * e as pausas saem do dia em que aconteceram. A soma é sempre `segundosLiquidos`.
+ * Se a pessoa corrigiu o tempo: para menos, vale o começo da sessão (o relógio ficou ligado à toa no fim);
+ * para mais, o que sobra vai para o dia em que começou.
+ */
+export function segundosPorDia(s) {
+  const primeiro = tsToISO(s.inicio);
+  const total = s.segundosLiquidos;
+  if (s.manual || !(s.fim > s.inicio) || tsToISO(s.fim) === primeiro) return { [primeiro]: total };
+  const pausas = [...(s.pausas || [])].sort((a, b) => a.inicio - b.inicio);
+  const res = {};
+  let resta = total;
+  let de = s.inicio;
+  const contar = (ate) => {
+    while (de < ate && resta > 0) {
+      const d = new Date(de);
+      const corte = Math.min(ate, new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime());
+      const seg = Math.min(resta, Math.round((corte - de) / 1000));
+      if (seg > 0) res[tsToISO(de)] = (res[tsToISO(de)] || 0) + seg;
+      resta -= seg;
+      de = corte;
+    }
+  };
+  for (const p of pausas) {
+    contar(Math.min(p.inicio, s.fim));
+    de = Math.max(de, p.fim);
+  }
+  contar(s.fim);
+  if (resta > 0) {
+    // Sobra de arredondamento fica no último dia contado; tempo acrescentado à mão, no dia em que começou
+    const dia = resta <= pausas.length + 2 ? Object.keys(res).pop() || primeiro : primeiro;
+    res[dia] = (res[dia] || 0) + resta;
+  }
+  return res;
+}
+
 export function horasPorDia(cid) {
   const map = {};
   for (const s of sessoesDe(cid)) {
-    const dia = tsToISO(s.inicio);
-    map[dia] = (map[dia] || 0) + s.segundosLiquidos;
+    for (const [dia, seg] of Object.entries(segundosPorDia(s))) map[dia] = (map[dia] || 0) + seg;
   }
   return map;
 }

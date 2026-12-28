@@ -8,13 +8,13 @@ import {
 } from './actions.js';
 import {
   cicloAtual, proximoBloco, proximoAssunto, disciplinasDe, assuntosDe, getDisciplina, getAssunto,
-  corDisciplina, labelAssunto, nomeDisciplina, getConcurso, materiasDoCiclo, saldoDisciplina, modoCiclo, horasHojeSemana, sequencia,
+  corDisciplina, labelAssunto, nomeDisciplina, getConcurso, materiasDoCiclo, saldoDisciplina, modoCiclo, horasHojeSemana, segundosPorDia, sequencia,
 } from './selectors.js';
 import { Ring } from './charts.js';
 import { Modal, Icon, Field, toast, ProgressBar, Deslizante, useVoltar, ehToque } from './ui.js';
 import { semAnimacao, despedir, voarEmArco } from './movimento.js';
 import { avisarSincronia } from './vinculosModal.js';
-import { fmtClock, fmtHM, STATUS, isConcluido, norm } from './utils.js';
+import { fmtClock, fmtHM, fmtDateShort, STATUS, isConcluido, norm } from './utils.js';
 
 /* ------------------------- Escolher o que estudar ------------------------- */
 
@@ -481,6 +481,7 @@ export function FechoSessao({ fecho }) {
       <span class="sobretitulo">Sessão registrada${fecho.ciclo ? html` · <span class="txt-ok">ciclo ${fecho.ciclo} completo</span>` : ''}</span>
       <strong class="fecho-tempo">${fmtHM(fecho.segundos)}</strong>
       <span class="texto-suave">${nomeDisciplina(fecho.disciplinaId)}${fecho.terminados ? html` · <span class="txt-ok">${fecho.terminados === 1 ? '1 assunto terminado' : `${fecho.terminados} assuntos terminados`}</span>` : ''}</span>
+      ${fecho.porDia?.length > 1 && html`<span class="texto-suave pequeno">Passou da meia-noite: ${fecho.porDia.map(([d, seg]) => `${fmtHM(seg)} em ${fmtDateShort(d)}`).join(' e ')}</span>`}
       <p class="fecho-resumo">Hoje: <b>${fmtHM(hoje)}</b>${dias > 1 ? html` · <b>${dias} dias</b> seguidos` : ''}</p>
       <button type="button" class="btn">Continuar</button>
     </div>
@@ -562,7 +563,9 @@ function FinalizarModal({ sessao, bloco, onClose }) {
     const aviso = `Sessão registrada: ${fmtHM(segundosAjustados)} líquidos.`;
     if (segundosAjustados < 60 || document.querySelector('#tour > *')) return avisarSincronia(sincronizados, aviso);
     const ciclo = store.data.ciclos.find((c) => c.id === sessao.cicloId);
-    setUi({ fecho: { id: Date.now(), concursoId: sessao.concursoId, segundos: segundosAjustados, disciplinaId: sessao.disciplinaId, terminados: terminados.length, ciclo: ciclo?.concluidoEm ? ciclo.numero : null } });
+    const salva = store.data.sessoes.find((s) => s.id === sessao.id);
+    const porDia = salva ? Object.entries(segundosPorDia(salva)) : [];
+    setUi({ fecho: { id: Date.now(), porDia, concursoId: sessao.concursoId, segundos: segundosAjustados, disciplinaId: sessao.disciplinaId, terminados: terminados.length, ciclo: ciclo?.concluidoEm ? ciclo.numero : null } });
     avisarSincronia(sincronizados);
   }
 
