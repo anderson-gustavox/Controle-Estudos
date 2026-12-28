@@ -759,6 +759,24 @@ textarea { resize: vertical; }
 .questoes-soma { margin: 0 0 0.9rem; color: var(--texto-suave); }
 .questoes-soma b { color: var(--texto); }
 [aria-invalid='true'] { border-color: var(--perigo); }
+.questoes-sessao, .lancadas { outline: none; } /* recebem o foco só para a leitura continuar dali */
+
+/* Questões lançadas com o relógio ligado */
+.sessao-questoes { margin-top: 1.25rem; border-radius: 999px; }
+.topico-escolhido { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 0.8rem; border: 1px solid var(--borda); border-left: 3px solid var(--cor); border-radius: var(--raio-p); outline: none; }
+.topico-escolhido > span { min-width: 0; overflow-wrap: anywhere; }
+.topico-escolhido small { display: block; }
+.topico-escolhido .btn-link { flex-shrink: 0; }
+.form-lancar .grade-form { margin-top: 0.9rem; }
+.form-lancar > p:last-child { margin: 0.8rem 0 0; }
+.lancadas { border: 1px solid var(--borda); border-radius: var(--raio-p); margin-top: 0.9rem; }
+.subtitulo + .lancadas { margin-top: 0; }
+.lancadas-titulo { margin: 0; padding: 0.6rem 0.7rem; font-size: 0.85rem; font-weight: 600; }
+.lancadas ul { list-style: none; margin: 0; padding: 0; }
+.lancadas li { display: flex; align-items: center; gap: 0.7rem; padding: 0.3rem 0.4rem 0.3rem 0.7rem; border-top: 1px solid var(--borda); font-size: 0.88rem; }
+.lancadas-nome { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lancadas-valor { flex-shrink: 0; color: var(--texto-suave); font-variant-numeric: tabular-nums; }
+.lancadas-valor b { color: var(--texto); }
 
 /* Cancelar sessão */
 .btn-cancelar { color: var(--texto-suave); }
@@ -868,8 +886,12 @@ textarea { resize: vertical; }
   .busca-topico { scroll-margin-top: 0.5rem; }
   .modal .erro-msg { scroll-margin: 1rem; }
   .questoes-nome { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } /* o nome completo está logo acima, em "o que você estudou" */
+  .topico-escolhido b, .lancadas-nome { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } /* o nome inteiro está na lista de tópicos */
   .questoes-linha input { scroll-margin: 3rem 0 4.5rem; } /* ao focar, o nome do assunto e o erro da linha também aparecem */
   .sem-topico { margin: 0; padding: 0.7rem 0.6rem; }
+  .sessao-questoes { max-width: 100%; flex-shrink: 0; flex-wrap: wrap; row-gap: 0; } /* com números grandes, o resumo desce para a segunda linha */
+
+  .modal-aberto .toast { top: calc(env(safe-area-inset-top, 0px) + 0.75rem); bottom: auto; } /* embaixo, cobria o rodapé de uma janela alta */
 
   .so-mouse { display: none; }
   .so-toque { display: block; }
@@ -1059,6 +1081,7 @@ textarea { resize: vertical; }
   .sessao-titulo > .texto-suave { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
   .anel { max-width: min(86vw, 52dvh); max-height: min(86vw, 52dvh); }
   .sessao-controles .btn-redondo { width: 54px; height: 54px; flex-shrink: 0; }
+  .sessao-questoes { margin-top: 1rem; }
 
   /* Login */
   .auth { grid-template-rows: auto 1fr; }
@@ -1072,6 +1095,22 @@ textarea { resize: vertical; }
   /* Com um concurso aberto, o espaço do logo fica para o nome dele (Início está na barra de baixo) */
   .topo .marca:has(+ .seletor-concurso) { display: none; }
   .sessao-controles { gap: 0.55rem; }
+  .sessao-questoes { padding-inline: 0.8rem; }
+}
+@media (max-width: 340px) {
+  .sessao-controles { gap: 0.25rem; }
+  .sessao-controles .btn-grande { padding-inline: 0.7rem; }
+}
+
+/* Celular em pé e baixo: o relógio, os controles e "Lançar questões" cabem sem rolar */
+@media (max-width: 760px) and (max-height: 700px) and (orientation: portrait) {
+  .sessao { padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px)); }
+  .sessao-relogio { padding: 0.6rem 0; }
+  .sessao-questoes { margin-top: 0.75rem; }
+  .sessao-dica { margin-top: 0.75rem; }
+  .aviso-limite { margin-bottom: 0.75rem; }
+  .sessao:has(> .aviso-limite) .anel { max-width: 36dvh; max-height: 36dvh; } /* o aviso manda finalizar: o botão precisa estar à vista */
+  .sessao:has(> .aviso-limite) .relogio-tempo { font-size: 2.9rem; }
 }
 
 /* O assistente do ciclo volta ao começo a cada passo: desconta o cabeçalho fixo */
@@ -1091,15 +1130,19 @@ textarea { resize: vertical; }
 
 /* Celular deitado: relógio à esquerda, controles à direita */
 @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
-  .sessao { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto auto; align-content: center; gap: 0.5rem 1.5rem; padding-top: 0.5rem; padding-bottom: 0.5rem; }
-  .sessao-relogio { grid-column: 1; grid-row: 1 / 5; padding: 0; min-height: 0; }
-  .sessao-topo, .sessao-controles, .sessao-dica, .aviso-limite { grid-column: 2; margin: 0; justify-self: center; }
+  .sessao { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto auto; align-content: safe center; gap: 0.5rem 1.5rem; padding-top: 0.5rem; padding-bottom: 0.5rem; }
+  .sessao-relogio { grid-column: 1; grid-row: 1 / 6; padding: 0; min-height: 0; }
+  .sessao-topo, .sessao-controles, .sessao-questoes, .sessao-dica, .aviso-limite { grid-column: 2; margin: 0; justify-self: center; }
   .anel { max-width: 88dvh; max-height: 88dvh; }
+  .sessao-controles { gap: 0.5rem; }
+  .aviso-limite { padding-block: 0.4rem; }
+  .sessao:has(> .aviso-limite) .sessao-dica { display: none; } /* com o aviso, os controles não cabiam na tela */
   .modal-fundo { padding: 0.25rem; }
+  .com-sessao > .toast { top: 0.5rem; bottom: auto; } /* também nos celulares com mais de 760px deitados */
   .modal { max-height: calc(100dvh - 0.5rem); }
   .modal-topo { padding-top: 0.25rem; padding-bottom: 0.25rem; }
   /* Questões da sessão: com o teclado sobrava só uma linha para os campos. Com erro o título não volta, senão empurraria a mensagem */
-  .teclado-aberto .modal:has(.questoes-sessao) > .modal-topo, .modal:has(.questoes-sessao .erro-msg) > .modal-topo { display: none; }
+  .teclado-aberto .modal:has(.questoes-sessao, .form-lancar) > .modal-topo, .modal:has(.questoes-sessao .erro-msg, .form-lancar .erro-msg) > .modal-topo { display: none; }
   .modal-rodape { padding-top: 0.4rem; padding-bottom: 0.4rem; }
 }
 
@@ -1107,6 +1150,10 @@ textarea { resize: vertical; }
    lista não crescer. Deitado e no tablet cabem as quatro colunas do computador */
 @media (max-width: 560px) {
   .questoes-topo .abas-mini { flex: 1 1 100%; }
+  .lancadas li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.1rem 0.5rem; padding-block: 0.5rem; }
+  .lancadas-nome { line-height: 1.35; }
+  .lancadas-valor { grid-row: 2; }
+  .lancadas .btn-icone { grid-column: 2; grid-row: 1 / 3; align-self: center; }
   .questoes-linha { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem 0.75rem; }
   .questoes-nome { grid-column: 1 / -1; grid-row: 1; line-height: 1.35; }
   .questoes-pct { grid-column: 2; grid-row: 1; justify-self: end; align-self: start; padding: 0; line-height: 1.45; }
@@ -1115,3 +1162,6 @@ textarea { resize: vertical; }
   .questoes-linha .campo-label { flex: 0 0 3.35rem; }
   .questoes-linha .campo input { flex: 1; min-width: 0; padding-inline: 0.6rem; }
 }
+
+/* Com uma janela aberta, o aviso com Desfazer fica em cima: embaixo ele cobriria o Salvar enquanto espera */
+@media (min-width: 761px) { .modal-aberto .toast-acao { top: 1rem; bottom: auto; } }

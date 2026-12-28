@@ -156,6 +156,7 @@ export function removerAssuntos(d, ids) {
   for (const s of d.sessoes) if (s.assuntoIds?.some((x) => ids.has(x))) s.assuntoIds = s.assuntoIds.filter((x) => !ids.has(x));
   for (const q of d.questoes) if (ids.has(q.assuntoId)) q.assuntoId = null;
   if (ids.has(d.sessaoAtiva?.assuntoId)) d.sessaoAtiva.assuntoId = null;
+  for (const q of d.sessaoAtiva?.questoes || []) if (ids.has(q.assuntoId)) q.assuntoId = null;
 }
 
 /**
@@ -421,6 +422,31 @@ export function marcarAvisado(campo = 'avisado') {
   });
 }
 
+/** Questões lançadas com o relógio ligado: ficam na sessão e só entram nas estatísticas quando ela é finalizada. */
+export function lancarNaSessao({ assuntoId = null, feitas, acertos, fonte = '' }) {
+  const erro = erroQuestoes(feitas, acertos);
+  if (erro) throw new Error(erro);
+  update((d) => {
+    const s = d.sessaoAtiva;
+    if (s) s.questoes = [...(s.questoes || []), { id: uid(), assuntoId, feitas, acertos, fonte, em: Date.now() }];
+  });
+}
+
+/** Tira um lançamento da sessão. @returns função que o devolve ao mesmo lugar, enquanto a sessão estiver aberta */
+export function tirarDaSessao(id) {
+  const s = store.data.sessaoAtiva;
+  const onde = (s?.questoes || []).findIndex((q) => q.id === id);
+  if (onde < 0) return () => {};
+  const tirada = { ...s.questoes[onde] };
+  update((d) => { d.sessaoAtiva.questoes = d.sessaoAtiva.questoes.filter((q) => q.id !== id); });
+  return () => update((d) => {
+    const atual = d.sessaoAtiva;
+    if (atual?.id !== s.id || atual.questoes?.some((q) => q.id === id)) return;
+    atual.questoes = [...(atual.questoes || [])];
+    atual.questoes.splice(onde, 0, tirada);
+  });
+}
+
 export function descartarSessao() {
   update((d) => {
     d.sessaoAtiva = null;
@@ -431,7 +457,8 @@ export function descartarSessao() {
  * Finaliza a sessão ativa.
  * @param {object} r { assuntoIds, concluirIds, incompletosIds?, desfazerIds?, marcarBlocoFeito, questoes, segundosAjustados? }
  *   questoes: {feitas, acertos, fonte} do total (vai para o assunto quando só um foi estudado), ou uma lista com um
- *   lançamento por assunto: {assuntoId, feitas, acertos, fonte}[]; null se não houve
+ *   lançamento por assunto: {assuntoId, feitas, acertos, fonte}[]; null se não houve. As lançadas com o relógio ligado
+ *   (lancarNaSessao) entram junto
  *   incompletosIds: estudados sem terminar; o que foi concluído nesta sessão volta para em andamento
  *   desfazerIds: marcados sem querer durante a sessão; voltam ao status de antes
  * @returns o que foi concluído também nos outros concursos (como em definirStatus)
@@ -479,6 +506,14 @@ export function finalizarSessao(r) {
       } else if (r.assuntoIds?.includes(a.id) && a.status === 'nao_iniciado') a.status = 'andamento';
     }
     sincronizados = propagarConclusao(d, novos, agora);
+    for (const q of s.questoes || []) {
+      if (erroQuestoes(q.feitas, q.acertos)) continue; // backup alterado à mão
+      d.questoes.push({
+        id: q.id, concursoId: s.concursoId, disciplinaId: s.disciplinaId,
+        assuntoId: d.assuntos.some((a) => a.id === q.assuntoId && a.disciplinaId === s.disciplinaId) ? q.assuntoId : null,
+        data: tsToISO(q.em || agora), feitas: q.feitas, acertos: q.acertos, fonte: q.fonte || '',
+      });
+    }
     for (const q of lancamentos) {
       d.questoes.push({
         id: uid(), concursoId: s.concursoId, disciplinaId: s.disciplinaId,
