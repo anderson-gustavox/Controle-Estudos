@@ -760,6 +760,23 @@ textarea { resize: vertical; }
 .questoes-soma b { color: var(--texto); }
 [aria-invalid='true'] { border-color: var(--perigo); }
 
+/* Questões lançadas com o relógio ligado */
+.sessao-questoes { margin-top: 1.25rem; border-radius: 999px; }
+.topico-escolhido { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 0.8rem; border: 1px solid var(--borda); border-left: 3px solid var(--cor); border-radius: var(--raio-p); outline: none; }
+.topico-escolhido > span { min-width: 0; overflow-wrap: anywhere; }
+.topico-escolhido small { display: block; }
+.topico-escolhido .btn-link { flex-shrink: 0; }
+.form-lancar .grade-form { margin-top: 0.9rem; }
+.form-lancar > p:last-child { margin: 0.8rem 0 0; }
+.lancadas { border: 1px solid var(--borda); border-radius: var(--raio-p); margin-top: 0.9rem; }
+.subtitulo + .lancadas { margin-top: 0; }
+.lancadas-titulo { margin: 0; padding: 0.6rem 0.7rem; font-size: 0.85rem; font-weight: 600; }
+.lancadas ul { list-style: none; margin: 0; padding: 0; }
+.lancadas li { display: flex; align-items: center; gap: 0.7rem; padding: 0.3rem 0.4rem 0.3rem 0.7rem; border-top: 1px solid var(--borda); font-size: 0.88rem; }
+.lancadas-nome { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lancadas-valor { flex-shrink: 0; color: var(--texto-suave); font-variant-numeric: tabular-nums; }
+.lancadas-valor b { color: var(--texto); }
+
 /* Cancelar sessão */
 .btn-cancelar { color: var(--texto-suave); }
 .btn-cancelar:hover { color: var(--primaria-texto); border-color: var(--primaria); background: var(--primaria-fundo); }

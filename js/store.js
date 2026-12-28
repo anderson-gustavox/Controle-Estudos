@@ -186,6 +186,7 @@ const sessaoAtiva = registro({
   concursoId: ref, disciplinaId: ref, assuntoId: ref, blocoId: ref, cicloId: ref, foraDoCiclo: numero, limiteSeg: numero,
   alvoSeg: numero, inicio: numero, pausas: lista(pausas), pausadoEm: numero, avisado: numero, avisadoLimite: numero,
   marcados: listaOpcional(registro({ antes: opcao, de: progressoDe })),
+  questoes: listaOpcional(registro({ assuntoId: ref, feitas: numero, acertos: numero, fonte: texto, em: numero })),
 });
 
 /** Completa e limpa dados vindos de fora (backup, nuvem, outra aba, versão antiga). Não altera o argumento. */

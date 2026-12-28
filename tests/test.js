@@ -2,7 +2,7 @@
 // Abra tests/test.html pelo servidor local (http://localhost:5173/tests/test.html).
 
 import { html, render } from '../vendor/preact-htm.js';
-import { store, subscribe, emptyData, importBackup, ui, entrarSemConta, logout, CONVIDADO_ID } from '../js/store.js';
+import { store, subscribe, migrate, emptyData, importBackup, ui, entrarSemConta, logout, CONVIDADO_ID } from '../js/store.js';
 import { parseDate, parseIncidencia, norm, normKey, parseNumberBR, fmtHM, fmtClock, addDaysISO, todayISO, separarLista } from '../js/utils.js';
 import { intercalar, distribuirHoras, contarBlocos, gerarCiclo, pesosSugeridos, blocosMinimos, resumoBlocos } from '../js/cycle.js';
 import { validarWorkbook, workbookExemplo, aplicarImportacao, lerArquivo, semRepetidos } from '../js/importer.js';
@@ -505,6 +505,84 @@ await ta('finalizar: questões separadas por assunto', async () => {
   await marcar(1);
   eq(valores(), ['30', ''], 'nem ao marcar o segundo');
   A.descartarSessao();
+  Object.assign(ui, { finalizar: false, fecho: null });
+  render(null, palco);
+  A.excluirConcurso(cx.id);
+});
+await ta('questões com o relógio ligado: pergunta o tópico, confere no fim e soma com as novas', async () => {
+  const cx = A.criarConcurso({ nome: 'No cronômetro' });
+  A.salvarDisciplina(cx.id, null, { nome: 'Português' });
+  const [p] = S.disciplinasDe(cx.id);
+  A.salvarAssunto(p.id, null, {}, ['Morfologia', 'Crase', 'Verbos']);
+  const [mor, crase, verbos] = S.assuntosDe(p.id).map((a) => a.id);
+  const espera = () => new Promise((f) => setTimeout(f, 50));
+  const tocar = async (texto) => {
+    [...palco.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(texto)).click();
+    await espera();
+  };
+  const digitar = async (i, valor) => {
+    const el = palco.querySelectorAll('.modal .questoes-sessao input[type=number], .form-lancar input[type=number]')[i];
+    el.value = valor;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    await espera();
+  };
+  const desenhar = async () => { render(null, palco); render(html`<${SessaoOverlay} />`, palco); await espera(); };
+  const abrir = async (assuntoId = null) => {
+    A.iniciarSessao({ concursoId: cx.id, disciplinaId: p.id, assuntoId, duracaoMin: 30 });
+    ui.finalizar = false;
+    await desenhar();
+  };
+  const lancadas = () => S.questoesDe(cx.id).map((q) => [q.assuntoId, q.feitas, q.acertos]);
+
+  await abrir();
+  await tocar('Lançar questões');
+  await digitar(0, '10');
+  await digitar(1, '8');
+  await tocar('Lançar');
+  await palco.querySelector('.modal-rodape .btn-primario').click();
+  await espera();
+  ok(palco.querySelector('.erro-msg')?.textContent.includes('tópico'), 'tópico livre: exige dizer o tópico');
+  [...palco.querySelectorAll('.topico-opcao')].find((b) => b.textContent.includes('Crase')).click();
+  await espera();
+  await palco.querySelector('.modal-rodape .btn-primario').click();
+  await espera();
+  ok(!palco.querySelector('.modal'), 'lançou e voltou ao relógio');
+  eq([store.data.sessaoAtiva.questoes.map((q) => [q.assuntoId, q.feitas, q.acertos]), !!store.data.sessaoAtiva.pausadoEm, lancadas()], [[[crase, 10, 8]], false, []], 'fica na sessão, sem pausar');
+  ok(palco.querySelector('.sessao-questoes').textContent.includes('10 questões, 8 acertos'), 'resumo no botão');
+  eq(migrate(structuredClone(store.data)).sessaoAtiva.questoes, store.data.sessaoAtiva.questoes, 'sobrevive a recarregar');
+
+  A.lancarNaSessao({ assuntoId: verbos, feitas: 4, acertos: 1 });
+  A.lancarNaSessao({ assuntoId: mor, feitas: 9, acertos: 9 });
+  const devolver = A.tirarDaSessao(store.data.sessaoAtiva.questoes[1].id);
+  eq(store.data.sessaoAtiva.questoes.length, 2);
+  devolver();
+  devolver();
+  eq(store.data.sessaoAtiva.questoes.map((q) => q.assuntoId), [crase, verbos, mor], 'desfazer devolve ao lugar, uma vez só');
+  A.tirarDaSessao(store.data.sessaoAtiva.questoes[2].id);
+
+  ui.finalizar = true;
+  await desenhar();
+  eq([...palco.querySelectorAll('.lista-planejado .linha-check.sel b')].map((b) => b.textContent), ['Crase', 'Verbos'], 'assuntos das questões vêm marcados');
+  eq(palco.querySelectorAll('.lancadas li').length, 2);
+  ok(!palco.querySelector('.questoes-sessao'), 'só pergunta se quer lançar mais');
+  [...palco.querySelectorAll('.abas-sim-nao')].at(-1).querySelectorAll('button')[1].click();
+  await espera();
+  await digitar(0, '5');
+  await digitar(1, '5');
+  await tocar('Salvar');
+  eq(lancadas(), [[crase, 10, 8], [verbos, 4, 1], [crase, 5, 5]], 'as do relógio e as do fim');
+  eq(store.data.sessoes.at(-1).assuntoIds, [crase, verbos]);
+  eq(S.getAssunto(crase).status, 'andamento');
+
+  await abrir(mor);
+  await tocar('Lançar questões');
+  eq(palco.querySelector('.topico-escolhido b').textContent, 'Morfologia', 'o tópico planejado já vem escolhido');
+  A.lancarNaSessao({ assuntoId: mor, feitas: 2, acertos: 1 });
+  A.excluirAssunto(mor);
+  eq(store.data.sessaoAtiva.questoes[0].assuntoId, null, 'assunto excluído: fica na matéria');
+  A.descartarSessao();
+  eq(lancadas().length, 3, 'descartar a sessão descarta os lançamentos');
+  await espera();
   Object.assign(ui, { finalizar: false, fecho: null });
   render(null, palco);
   A.excluirConcurso(cx.id);
