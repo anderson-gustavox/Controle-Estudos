@@ -527,6 +527,14 @@ await ta('edital: entra recolhido, abre uma por vez e volta recolhido', async ()
   palco.querySelectorAll('.disc-toggle')[1].click();
   await new Promise((r2) => setTimeout(r2, 600));
   eq(estado(), [['false', 'false'], 0], 'encolheu e saiu');
+  await abrirTudo();
+  await new Promise((r2) => setTimeout(r2, 600));
+  eq([estado(), [...palco.querySelectorAll('.assuntos')].map((l) => l.style.height + l.style.overflow)], [[['true', 'true'], 4], ['', '']], 'expandiu e soltou a altura');
+  palco.querySelectorAll('.btn-recolher')[1].click();
+  await new Promise((r2) => setTimeout(r2, 600));
+  eq(estado(), [['true', 'false'], 2], 'recolheu pelo fim da lista');
+  palco.querySelectorAll('.disc-toggle')[0].click();
+  await new Promise((r2) => setTimeout(r2, 600));
   palco.querySelectorAll('.disc-toggle')[1].click();
   await espera();
   entrar();

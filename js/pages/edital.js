@@ -181,17 +181,21 @@ function CheckAssunto({ assunto, conta, discCompleta, editalCompleto }) {
 }
 
 /**
+ * No celular, a linha ainda não desenhada conta como 100px (content-visibility), e a conta da altura sairia errada.
+ * As primeiras, que enchem qualquer tela de celular, passam a valer a altura real.
+ */
+const alturaReal = (lista) => [...lista.querySelectorAll('.assunto')].slice(0, 12).forEach((l) => { l.style.contentVisibility = 'visible'; });
+
+/**
  * Rola a página até a disciplina que acabou de abrir caber na tela. Se ela for maior que a tela, para com o nome dela logo
  * abaixo do cabeçalho. Anda só o necessário: se já cabe, a tela fica parada.
  */
 function enquadrarDisciplina(disc) {
   if (!disc || document.body.classList.contains('tour-ativo')) return; // o tour faz o próprio enquadramento
   const folga = 8;
-  // No celular, a linha ainda não desenhada conta como 100px (content-visibility), e a lista curta de nomes longos ficaria
-  // cortada. As primeiras, que enchem qualquer tela de celular, passam a valer a altura real.
-  [...disc.querySelectorAll('.assunto')].slice(0, 12).forEach((l) => { l.style.contentVisibility = 'visible'; });
+  alturaReal(disc);
   const { top, bottom } = disc.getBoundingClientRect();
-  const teto = (document.querySelector('.topo')?.getBoundingClientRect().bottom || 0) + folga;
+  const teto = baseDoTopo() + folga;
   const embaixo = [...document.querySelectorAll('.barra-inferior, .pilula-sessao')].map((e) => e.getBoundingClientRect()).filter((r) => r.height);
   const chao = Math.min(innerHeight, ...embaixo.map((r) => r.top)) - folga; // a barra só existe no celular
   const coberta = top < teto - folga; // o cabeçalho do app tapa parte do nome: volta um pouco
@@ -207,54 +211,110 @@ function enquadrarDisciplina(disc) {
   setTimeout(() => ouvir.abort(), 600);
 }
 
-/**
- * Muda a altura da lista aos poucos: a página encurta junto, e a tela acompanha em vez de pular. Só anda a parte que está à
- * vista (o resto é cortado antes, fora da tela), então uma lista enorme custa o mesmo que uma pequena.
- */
-function animarAltura(lista, de, ate, aoFim) {
-  const fechando = !ate;
-  const espaco = getComputedStyle(lista);
-  const cheio = { paddingTop: espaco.paddingTop, paddingBottom: espaco.paddingBottom };
-  const vazio = { paddingTop: 0, paddingBottom: 0 };
+const alturas = new WeakMap(); // lista → animação de altura em andamento
+/** Muda a altura da lista aos poucos, para a página encurtar ou crescer junto e a tela acompanhar em vez de pular. */
+function animarAltura(lista, de, ate, aoFim, duracao = Math.abs(de - ate) > 300 ? 380 : 260) {
+  const { paddingTop, paddingBottom } = getComputedStyle(lista);
+  const quadro = (h) => ({ height: `${h}px`, ...(h ? { paddingTop, paddingBottom } : { paddingTop: 0, paddingBottom: 0 }) });
+  alturas.get(lista)?.cancel();
   lista.style.overflow = 'hidden';
-  const a = lista.animate(
-    [{ height: `${de}px`, ...cheio }, { height: `${ate}px`, ...(fechando ? vazio : cheio) }],
-    { duration: Math.abs(de - ate) > 300 ? 380 : 260, easing: 'cubic-bezier(0.45, 0, 0.25, 1)', fill: 'forwards' },
-  );
+  const a = lista.animate([quadro(de), quadro(ate)], { duration: duracao, easing: 'cubic-bezier(0.45, 0, 0.25, 1)', fill: 'forwards' });
   a.onfinish = () => {
-    if (!fechando) {
-      a.cancel();
-      lista.style.overflow = '';
-    }
-    aoFim();
+    if (ate) soltarAltura(lista);
+    aoFim?.();
   };
+  alturas.set(lista, a);
   return a;
 }
+/** A lista volta à altura natural. */
+function soltarAltura(lista) {
+  alturas.get(lista)?.cancel();
+  alturas.delete(lista);
+  Object.assign(lista.style, { overflow: '', height: '', padding: '' });
+}
+
+const baseDoTopo = () => document.querySelector('.topo')?.getBoundingClientRect().bottom || 0;
 const alturaAVista = (lista) => {
   const { top, height } = lista.getBoundingClientRect();
   return Math.max(0, Math.min(height, innerHeight - top));
 };
 
+/**
+ * Fecha a lista. Só anda a parte à vista: o que está acima e abaixo da tela é cortado antes, sem ninguém ver, então uma lista
+ * enorme custa o mesmo que uma pequena. Fechada pelo botão do fim, o nome da disciplina entra por cima enquanto ela encolhe.
+ */
+function encolher(lista, aoFim) {
+  const { top, bottom } = lista.getBoundingClientRect();
+  const teto = baseDoTopo();
+  const cortado = Math.max(0, teto - top);
+  const de = Math.min(bottom, innerHeight) - top - cortado;
+  if (de <= 0) {
+    aoFim();
+    return mostrarNome(lista.closest('.disc'));
+  }
+  const raiz = document.documentElement;
+  raiz.style.overflowAnchor = 'none'; // o navegador não pode corrigir a rolagem por conta própria no meio
+  const y = scrollY - cortado;
+  const a = animarAltura(lista, de, 0, aoFim);
+  lista.scrollTop = cortado;
+  window.scrollTo(0, y); // também para a rolagem de abertura, se ainda estiver andando
+  const falta = Math.max(0, teto + 8 - lista.closest('.disc').getBoundingClientRect().top);
+  const ouvir = new AbortController(); // o dedo ou a roda do mouse assumem a rolagem
+  for (const tipo of ['touchstart', 'wheel']) addEventListener(tipo, () => ouvir.abort(), { passive: true, signal: ouvir.signal });
+  const acompanhar = () => {
+    const p = a.effect.getComputedTiming().progress; // null: cancelada, porque a pessoa reabriu
+    if (p !== null && falta && !ouvir.signal.aborted) window.scrollTo(0, y - falta * p);
+    if (p !== null && p < 1) return requestAnimationFrame(acompanhar);
+    ouvir.abort();
+    raiz.style.overflowAnchor = '';
+  };
+  requestAnimationFrame(acompanhar);
+}
+
+/** Sem animação: se o nome da disciplina ficou para cima da tela, vai até ele. */
+function mostrarNome(disc) {
+  const falta = disc.getBoundingClientRect().top - baseDoTopo() - 8;
+  if (falta < 0) window.scrollBy(0, falta);
+}
+
+/** "Expandir tudo": as listas à vista crescem juntas; as que vão parar fora da tela só aparecem inteiras no fim. */
+function crescer(listas, aoFim) {
+  const de = listas.map((l) => (alturas.has(l) ? l.offsetHeight : 0)); // estava fechando: volta de onde está
+  listas.forEach(soltarAltura);
+  const ate = listas.map((l) => {
+    if (l.getBoundingClientRect().top >= innerHeight) return 0;
+    alturaReal(l);
+    return alturaAVista(l);
+  });
+  const animacoes = listas.map((l, i) => {
+    if (ate[i]) return animarAltura(l, de[i], Math.max(de[i], ate[i]), null, 380);
+    Object.assign(l.style, { overflow: 'hidden', height: 0, padding: 0 });
+  });
+  // Montar as linhas demora em aparelho lento, e o relógio das animações fica para trás: partindo já, ele pularia quase até o fim.
+  // Parte no primeiro quadro em dia (ou no 10º, se o aparelho não alcançar).
+  animacoes.forEach((a) => a?.pause());
+  const partir = (n) => requestAnimationFrame((quadro) => {
+    if (n < 10 && (!n || performance.now() - quadro > 30)) return partir(n + 1);
+    animacoes.forEach((a, i) => a && alturas.get(listas[i]) === a && a.play());
+  });
+  partir(0);
+  Promise.allSettled(animacoes.map((a) => a?.finished)).then(() => {
+    listas.forEach((l, i) => !ate[i] && soltarAltura(l));
+    aoFim();
+  });
+}
+
 /** Lista de assuntos: os primeiros entram em sequência só quando a pessoa abre a disciplina. `saindo`: já fechada, encolhendo até sumir. */
-function Assuntos({ disciplinaId, saindo, aoSair, children }) {
+function Assuntos({ disciplinaId, saindo, emGrupo, aoSair, children }) {
   const ref = useRef();
-  const anim = useRef(null);
   useLayoutEffect(() => {
     const lista = ref.current;
-    if (saindo) {
-      const de = alturaAVista(lista);
-      anim.current?.cancel();
-      if (!de) return aoSair(disciplinaId);
-      window.scrollTo(0, scrollY); // para a rolagem de abertura, se ainda estiver andando
-      anim.current = animarAltura(lista, de, 0, () => aoSair(disciplinaId));
-    } else if (anim.current) { // reabriu no meio do caminho: volta de onde está
+    if (saindo) encolher(lista, () => aoSair(disciplinaId));
+    else if (alturas.has(lista) && !emGrupo) { // reabriu no meio do caminho: volta de onde está
       const de = lista.offsetHeight;
-      anim.current.cancel();
+      soltarAltura(lista);
       abriu = null;
-      anim.current = animarAltura(lista, de, Math.max(de, alturaAVista(lista)), () => {
-        anim.current = null;
-        enquadrarDisciplina(lista.closest('.disc'));
-      });
+      animarAltura(lista, de, Math.max(de, alturaAVista(lista)), () => enquadrarDisciplina(lista.closest('.disc')));
     }
   }, [saindo]);
   useLayoutEffect(() => {
@@ -331,13 +391,14 @@ const LINHAS_NA_ENTRADA = 60;
  * Quantas linhas já podem ser montadas, das que estão à mostra (`total`). Em "Expandir tudo" e na busca, primeiro só as do começo (bem mais
  * do que cabe na tela); o resto vem em seguida, aos poucos, para a tela responder na hora e não congelar.
  */
-function useLinhasAosPoucos(total) {
+function useLinhasAosPoucos(total, espera) {
   const [n, setN] = useState(LINHAS_NA_ENTRADA);
   useEffect(() => {
+    if (espera) return; // trocar o espaço vazio pelas linhas agora atrapalharia a animação
     if (n >= total) return void setN(Math.min(n, Math.max(LINHAS_NA_ENTRADA, total))); // sobrou: a próxima lista grande recomeça
     const h = setTimeout(() => setN(n + LINHAS_NA_ENTRADA), n === LINHAS_NA_ENTRADA ? 200 : 16); // na 1ª vez, espera a animação de abertura
     return () => clearTimeout(h);
-  }, [n, total]);
+  }, [n, total, espera]);
   return n;
 }
 
@@ -373,8 +434,9 @@ export function EditalPage({ concurso }) {
       (!termo || norm(`${a.nome} ${a.subassunto} ${a.legislacao}`).includes(termo)));
   const todosPorDisc = discs.map((d) => assuntosDe(d.id));
   const listaPorDisc = todosPorDisc.map(filtrar);
+  const [expandindo, setExpandindo] = useState(null); // ids que estão crescendo juntas
   const aberta = (d) => !!termo || !!abertas[d.id]; // na busca, todas ficam abertas
-  const podeMontar = useLinhasAosPoucos(listaPorDisc.reduce((t, l, i) => t + (aberta(discs[i]) ? l.length : 0), 0));
+  const podeMontar = useLinhasAosPoucos(listaPorDisc.reduce((t, l, i) => t + (aberta(discs[i]) ? l.length : 0), 0), !!expandindo);
   const montadas = useRef(new Set()).current; // o que já está na tela não volta a ser espaço vazio quando se abre outra acima
   let linhasAntes = 0;
 
@@ -384,8 +446,28 @@ export function EditalPage({ concurso }) {
     setAbertas(Object.fromEntries(Object.entries(abertas).filter(([id]) => !ids.includes(id))));
     if (!semAnimacao() && !peloTeclado()) setSaindo({ ...saindo, ...Object.fromEntries(ids.map((id) => [id, true])) });
   };
+  /** Pelo botão do fim da lista, que some junto com ela: o foco vai para o nome da disciplina. */
+  const fecharPeloFim = (id, botao) => {
+    const disc = botao.closest('.disc');
+    disc.querySelector('.disc-toggle').focus({ preventScroll: true });
+    fechar([id]);
+    if (semAnimacao() || peloTeclado()) requestAnimationFrame(() => mostrarNome(disc));
+  };
   const fecharTodas = () => fechar(Object.keys(abertas).filter((id) => abertas[id]));
-  const abrirTodas = () => setAbertas(Object.fromEntries(discs.map((d) => [d.id, true])));
+  const lista = useRef();
+  const abrirTodas = () => {
+    const todas = Object.fromEntries(discs.map((d) => [d.id, true]));
+    const novas = discs.filter((d) => !abertas[d.id]).map((d) => d.id);
+    setAbertas(todas);
+    setSaindo({});
+    if (novas.length && !semAnimacao() && !peloTeclado()) setExpandindo(novas);
+    return todas;
+  };
+  useLayoutEffect(() => {
+    if (!expandindo) return;
+    const listas = expandindo.map((id) => lista.current?.querySelector(`[data-disc="${id}"] > .assuntos`)).filter(Boolean);
+    crescer(listas, () => setExpandindo((e) => (e === expandindo ? null : e)));
+  }, [expandindo]);
   const adicionarAssunto = (disciplinaId) => {
     setAbertas({ ...abertas, [disciplinaId]: true }); // para o assunto novo aparecer
     setAssuntoForm({ disciplinaId });
@@ -394,8 +476,7 @@ export function EditalPage({ concurso }) {
   const mudarFiltro = (marcado) => {
     setSoAltaMedia(marcado);
     if (marcado && !discs.some((d) => abertas[d.id])) { // com tudo recolhido, o filtro não mostraria nada
-      peloFiltro.current = Object.fromEntries(discs.map((d) => [d.id, true]));
-      setAbertas(peloFiltro.current);
+      peloFiltro.current = abrirTodas();
     } else if (!marcado && abertas === peloFiltro.current) fecharTodas();
   };
 
@@ -457,7 +538,7 @@ export function EditalPage({ concurso }) {
           <button class="btn btn-link" disabled=${!!termo} onClick=${fecharTodas}>Recolher tudo</button>
           <button class="btn btn-link" disabled=${!!termo} onClick=${abrirTodas}>Expandir tudo</button>
         </div>
-        <div class="lista-disc">
+        <div class="lista-disc" ref=${lista}>
           ${discs.map((d, i) => {
             const todos = todosPorDisc[i];
             const lista = listaPorDisc[i];
@@ -472,7 +553,7 @@ export function EditalPage({ concurso }) {
             const q = qs.porDisc[d.id];
             const completa = noEdital.length > 0 && concl === noEdital.length;
             if (termo && !lista.length) return null;
-            return html`<section class="card disc" key=${d.id} style=${{ '--cor': corDisciplina(d.id) }}>
+            return html`<section class="card disc" key=${d.id} data-disc=${d.id} style=${{ '--cor': corDisciplina(d.id) }}>
               <header class="disc-topo">
                 <button class="disc-toggle" onClick=${() => {
                   if (termo) return; // na busca, todas ficam abertas
@@ -504,14 +585,17 @@ export function EditalPage({ concurso }) {
               </header>
               <${ProgressBar} value=${noEdital.length ? concl / noEdital.length : 0} cor="var(--cor)" />
               ${!fechada && !montar && html`<div class="assuntos" style=${{ height: `${lista.length * 100}px` }}></div>`}
-              ${(encolhendo || (!fechada && montar)) && html`<${Assuntos} disciplinaId=${d.id} saindo=${encolhendo} aoSair=${saiu}>
+              ${(encolhendo || (!fechada && montar)) && html`<${Assuntos} disciplinaId=${d.id} saindo=${encolhendo} emGrupo=${!!expandindo} aoSair=${saiu}>
                 ${lista.length === 0 && html`<p class="texto-suave pequeno assunto-vazio">${todos.length ? 'Nenhum assunto com esse filtro.' : 'Nenhum assunto ainda.'}</p>`}
                 ${lista.map((a) => {
                   const qa = qs.porAssunto[a.id];
                   return html`<${LinhaAssunto} key=${a.id} assunto=${a} retrato=${retrato(a)} segundos=${hA[a.id]} feitas=${qa?.feitas} pct=${qa?.pct}
                     discCompleta=${completa} editalCompleto=${prog.total > 0 && prog.concluidos === prog.total} onEditar=${setAssuntoForm} />`;
                 })}
-                <button class="btn btn-link btn-add-assunto" onClick=${() => setAssuntoForm({ disciplinaId: d.id })}><${Icon} name="plus" size=${15} /> Adicionar assunto</button>
+                <div class="assuntos-fim">
+                  <button class="btn btn-link" onClick=${() => setAssuntoForm({ disciplinaId: d.id })}><${Icon} name="plus" size=${15} /> Adicionar assunto</button>
+                  ${!termo && html`<button class="btn btn-link btn-recolher" aria-label=${`Recolher ${d.nome}`} onClick=${(e) => fecharPeloFim(d.id, e.currentTarget)}>Recolher <${Icon} name="chevronUp" size=${15} /></button>`}
+                </div>
               <//>`}
             </section>`;
           })}
