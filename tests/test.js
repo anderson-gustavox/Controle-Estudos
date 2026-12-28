@@ -556,6 +556,9 @@ await ta('questões com o relógio ligado: pergunta o tópico, confere no fim e 
   const nova = migrate(antiga);
   eq([nova.questoes, 'questoes' in nova.sessaoAtiva], [[{ id: 'v31', assuntoId: crase, feitas: 6, acertos: 2, fonte: 'X', concursoId: cx.id, disciplinaId: p.id, sessaoId: antiga.sessaoAtiva.id, data: todayISO() }], false], 'sessão aberta na versão anterior');
   eq(migrate(structuredClone(nova)), nova, 'uma vez só');
+  eq(migrate({ ...nova, questoes: [...nova.questoes, ...nova.questoes] }).questoes.length, 1, 'mesmo lançamento vindo de dois aparelhos');
+  const torta = (q) => migrate({ ...antiga, sessaoAtiva: { ...antiga.sessaoAtiva, inicio: null, questoes: [{ id: 'x', assuntoId: crase, feitas: 6, acertos: 2, ...q }] } }).questoes;
+  eq([torta({ em: 'abc' })[0].data, torta({ em: 9e99 })[0].data, torta({ feitas: 2.5 }).length, torta({ acertos: null }).length], [todayISO(), todayISO(), 0, 0], 'backup alterado à mão');
 
   A.lancarNaSessao({ assuntoId: verbos, feitas: 4, acertos: 1 });
   A.lancarNaSessao({ assuntoId: mor, feitas: 9, acertos: 9 });
@@ -584,6 +587,13 @@ await ta('questões com o relógio ligado: pergunta o tópico, confere no fim e 
   await abrir();
   A.lancarNaSessao({ assuntoId: crase, feitas: 10, acertos: 8 });
   ui.finalizar = true;
+  await desenhar();
+  const naMao = A.questoesDaSessao()[0].id;
+  A.excluirQuestoes(naMao);
+  render(html`<${SessaoOverlay} />`, palco);
+  await espera();
+  ok(!palco.querySelector('.linha-check.sel'), 'excluído em outra aba: o assunto não fica marcado às escondidas');
+  A.lancarNaSessao({ assuntoId: crase, feitas: 10, acertos: 8 });
   await desenhar();
   const sim = async () => { [...palco.querySelectorAll('.abas-sim-nao')].at(-1).querySelectorAll('button')[1].click(); await espera(); };
   await sim();

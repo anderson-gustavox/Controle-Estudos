@@ -1,5 +1,6 @@
 import { html, useState } from '../../vendor/preact-htm.js';
-import { registrarQuestoes, excluirQuestoes, erroQuestoes } from '../actions.js';
+import { registrarQuestoes, erroQuestoes } from '../actions.js';
+import { excluirComDesfazer } from '../session.js';
 import {
   disciplinasDe, assuntosDe, questoesDe, questoesStats, corDisciplina, nomeDisciplina, getAssunto, labelAssunto,
   notaMinimaFracao, temPenalidade,
@@ -65,7 +66,8 @@ export function QuestoesPage({ concurso }) {
   const [aberta, setAberta] = useState(null);
   const [limite, setLimite] = useState(15);
   const [antigas] = useState(() => new Set(questoesDe(cid).map((q) => q.id))); // o que já estava aqui não anima
-  const registros = [...questoesDe(cid)].sort((a, b) => (b.data > a.data ? 1 : b.data < a.data ? -1 : 0));
+  const registros = [...questoesDe(cid)].reverse().sort( // no mesmo dia, o último lançado vem primeiro
+    (a, b) => (b.data > a.data ? 1 : b.data < a.data ? -1 : 0));
   const novo = (q) => !antigas.has(q.id);
 
   if (!discs.length) {
@@ -142,7 +144,7 @@ export function QuestoesPage({ concurso }) {
               <td class="num" data-rotulo="Feitas">${q.feitas}</td><td class="num" data-rotulo="Acertos">${q.acertos}</td>
               <td class="num" data-rotulo="%"><b class=${corPct(q.acertos / q.feitas)}>${fmtPct(q.acertos / q.feitas)}</b></td>
               <td class="texto-suave" data-rotulo="Fonte">${q.fonte || '—'}</td>
-              <td class="celula-acao"><button class="btn-icone btn-icone-p" title="Excluir" aria-label="Excluir registro" onClick=${() => confirm('Excluir este registro?') && excluirQuestoes(q.id)}><${Icon} name="trash" size=${15} /></button></td>
+              <td class="celula-acao"><button class="btn-icone btn-icone-p" title="Excluir" aria-label="Excluir registro" onClick=${() => excluirComDesfazer(q.id)}><${Icon} name="trash" size=${15} /></button></td>
             </tr>`)}</tbody>
           </table>
           ${registros.length > limite && html`<button class="btn btn-link" onClick=${() => setLimite(limite + 30)}>Mostrar mais</button>`}`}

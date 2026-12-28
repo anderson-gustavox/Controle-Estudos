@@ -11,7 +11,7 @@ import {
   corDisciplina, labelAssunto, nomeDisciplina, getConcurso, materiasDoCiclo, saldoDisciplina, modoCiclo, horasHojeSemana, segundosPorDia, sequencia,
 } from './selectors.js';
 import { Ring } from './charts.js';
-import { Modal, Icon, Field, toast, ProgressBar, Deslizante, useVoltar, ehToque } from './ui.js';
+import { Modal, Icon, Field, toast, ProgressBar, Deslizante, useVoltar, ehToque, avisoNaTela } from './ui.js';
 import { semAnimacao, despedir, voarEmArco } from './movimento.js';
 import { avisarSincronia } from './vinculosModal.js';
 import { fmtClock, fmtHM, fmtDateShort, fmtPct, STATUS, isConcluido, norm, todayISO } from './utils.js';
@@ -649,19 +649,30 @@ const resumoQuestoes = (lista) => {
 
 const avisoQuestoesFicam = (lista) => (lista.length ? ` O que você já lançou (${resumoQuestoes(lista)}) continua na aba Questões.` : '');
 
+/**
+ * Exclui um lançamento de questões e oferece Desfazer. Excluindo outro com o aviso ainda na tela, o Desfazer devolve todos.
+ * `aoDesfazer` (opcional) roda junto com a volta deste.
+ */
+export function excluirComDesfazer(id, aoDesfazer) {
+  const devolver = tirarQuestoes(id);
+  const lote = [...(avisoNaTela()?.acao?.lote || []), () => { devolver(); aoDesfazer?.(); }];
+  toast(lote.length > 1 ? `${lote.length} lançamentos excluídos.` : 'Lançamento excluído.', 'ok', {
+    lote, rotulo: 'Desfazer', descricao: lote.length > 1 ? 'Devolver os lançamentos' : 'Devolver o lançamento',
+    fazer: () => [...lote].reverse().forEach((f) => f()), // do último para o primeiro: cada um volta ao seu lugar
+  });
+}
+
 /** O que já foi lançado com o relógio ligado, com a opção de tirar o que saiu errado. */
-function QuestoesLancadas({ lista, titulo, onTirar }) {
+function QuestoesLancadas({ lista, titulo, nota, onTirar }) {
   const ref = useRef();
   function tirar(q) {
     const janela = ref.current.closest('.modal');
     const aoDesfazer = onTirar?.(q);
-    const tirada = tirarQuestoes(q.id);
-    const devolver = () => { tirada(); aoDesfazer?.(); };
+    excluirComDesfazer(q.id, aoDesfazer);
     setTimeout(() => (ref.current || janela)?.focus({ preventScroll: true }), 0); // a lixeira tocada some: o foco fica por perto
-    toast('Lançamento excluído.', 'ok', { rotulo: 'Desfazer', descricao: 'Devolver o lançamento', fazer: devolver });
   }
   return html`<div class="lancadas" ref=${ref} tabindex="-1" role="group" aria-label=${titulo}>
-    <p class="lancadas-titulo">${titulo} <span class="texto-suave">· ${resumoQuestoes(lista)}</span></p>
+    <p class="lancadas-titulo">${titulo} <span class="texto-suave">· ${resumoQuestoes(lista)}</span>${nota && html`<small class="texto-suave">${nota}</small>`}</p>
     <ul>
       ${lista.map((q) => {
         const a = q.assuntoId && getAssunto(q.assuntoId);
@@ -740,7 +751,7 @@ function LancarQuestoes({ sessao, onClose }) {
         <${Field} label="Fonte / banca"><input value=${fonte} onInput=${(e) => setFonte(e.target.value)} /><//>
       </div>
       ${erro && !falta() && html`<p class="erro-msg" role="alert">${erro}</p>`}
-      <p class="texto-suave pequeno">O relógio continua contando. As questões já entram na aba Questões e nas estatísticas.</p>
+      <p class="texto-suave pequeno">O relógio continua contando. Ao tocar em Lançar, as questões entram na hora na aba Questões e nas estatísticas.</p>
     </form>
     ${lancadas.length > 0 && html`<${QuestoesLancadas} lista=${lancadas} titulo="Já lançadas nesta sessão" />`}
   <//>`;
@@ -786,6 +797,13 @@ function FinalizarModal({ sessao, bloco, onClose }) {
   useEffect(() => {
     if (maisQuestoes) rolarAte(camposQuestoes.current?.querySelector('.questoes-sessao'), ehToque()); // os campos nascem fora da vista
   }, [maisQuestoes]);
+  // Excluído em outra aba ou aparelho com esta janela aberta: o assunto some da lista e não pode ficar marcado às escondidas
+  const lancadosAntes = useRef(idsLancados);
+  useEffect(() => {
+    const sairam = lancadosAntes.current.filter((id) => !idsLancados.includes(id));
+    lancadosAntes.current = idsLancados;
+    if (sairam.length) setSel((atual) => atual.filter((id) => !sairam.includes(id)));
+  }, [idsLancados.join()]);
   /** Sem nenhum lançamento, o assunto que só estava marcado por causa deles deixa de estar; desfazer marca de novo. */
   function aoTirar(q) {
     const id = q.assuntoId;
@@ -835,6 +853,7 @@ function FinalizarModal({ sessao, bloco, onClose }) {
     if (!confirm(`Descartar esta sessão? O tempo não será registrado.${avisoQuestoesFicam(lancadas)}`)) return;
     descartarSessao();
     setUi({ finalizar: false, sessaoMinimizada: false });
+    toast(lancadas.length ? 'Sessão descartada. As questões lançadas continuam na aba Questões.' : 'Sessão descartada. Nada foi registrado.');
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }
 
@@ -888,10 +907,10 @@ function FinalizarModal({ sessao, bloco, onClose }) {
           <${ChecklistAssuntos} assuntos=${demais} sel=${sel} onMarcar=${marcar} terminouDe=${terminouDe} onTerminou=${responderTerminou} />`}
 
     ${(perguntarMais || lancadas.length > 0) && html`<h3 class="subtitulo">Questões</h3>`}
-    ${lancadas.length > 0 && html`<${QuestoesLancadas} lista=${lancadas} titulo="Já lançadas durante o estudo" onTirar=${aoTirar} />`}
+    ${lancadas.length > 0 && html`<${QuestoesLancadas} lista=${lancadas} titulo="Já lançadas pelo relógio" nota="Já estão na aba Questões. Não precisa lançar de novo." onTirar=${aoTirar} />`}
     ${perguntarMais && html`<div class="pergunta-extra">
         <span>Quer lançar ${lancadas.length ? 'mais alguma' : 'alguma'} questão?</span>
-        <${Deslizante} cls="abas-mini abas-sim-nao" rotulo="Lançar mais alguma questão?" valor=${maisQuestoes} onChange=${setMaisQuestoes}
+        <${Deslizante} cls="abas-mini abas-sim-nao" rotulo=${lancadas.length ? 'Lançar mais alguma questão?' : 'Lançar alguma questão?'} valor=${maisQuestoes} onChange=${setMaisQuestoes}
           opcoes=${[{ v: false, rotulo: 'Não' }, { v: true, rotulo: 'Sim' }]} />
       </div>`}
     <div ref=${camposQuestoes}>${(!perguntarMais || maisQuestoes) && html`<${QuestoesDaSessao} q=${questoes} fonte=${fonte} onFonte=${setFonte} titulo=${lancadas.length ? 'Mais questões' : perguntarMais ? 'Novas questões' : 'Questões (opcional)'} />`}</div>

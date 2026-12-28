@@ -38,7 +38,7 @@ export function criarSincronizador({ local, remoto, base = null }) {
       if (!r) return false;
       const atual = local.ler();
       // migrate: um único registro sem id na nuvem faria a mescla tratar a lista inteira como um valor só e perdê-la.
-      const junto = mesclarDados(base?.dados, atual, migrate(r.dados));
+      const junto = mesclarDados(base && migrate(base.dados), atual, migrate(r.dados));
       if (!igual(junto, atual)) local.aplicar(junto);
       definirBase({ versao: r.versao, dados: r.dados });
     }
