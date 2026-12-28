@@ -128,7 +128,9 @@ export function Ring({ progress, size = 300, thickness = 14, cor = 'var(--primar
   const p = Math.round(Math.max(0, Math.min(1, progress)) * circ * 2) / (circ * 2);
   // Só desliza quando o salto aparece (bloco curto, "+5"): menos de 2px por vez, deslizar seria repintar sem ninguém ver
   const antes = useRef(p);
-  const desliza = Math.abs(p - antes.current) * circ > 2;
+  const deslizaAte = useRef(0); // o segundo pode virar no meio do caminho: a transição (0,5 s) continua ligada até o fim
+  if (Math.abs(p - antes.current) * circ > 2) deslizaAte.current = performance.now() + 600;
+  const desliza = performance.now() < deslizaAte.current;
   antes.current = p;
   const ticks = useMemo(() => Array.from({ length: 60 }, (_, i) => {
     const a = (i / 60) * TAU;

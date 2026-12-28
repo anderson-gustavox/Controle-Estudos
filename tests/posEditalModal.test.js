@@ -124,6 +124,7 @@ export async function testesPosEditalTela(t, ta, eq, ok, palco) {
     eq([S.getAssunto(ids.Atos).status, S.getAssunto(ids['Licitações']).foraDoEdital, achar(cid, 'Contratos'), achar(cid, 'Improbidade').status], ['concluido', true, undefined, 'nao_iniciado']);
     eq([S.disciplinasDe(cid).map((d) => d.nome), S.getConcurso(cid).situacao], [['Direito'], 'pos']);
     await mostrar(html`<${EditalPage} concurso=${S.getConcurso(cid)} />`);
+    await clicar(com('Expandir tudo'));
     ok(palco.textContent.includes('Fora do edital novo') && $('.situacao-concurso').textContent.includes('Pós-edital'), 'selos');
   });
 

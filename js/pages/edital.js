@@ -14,7 +14,7 @@ import { VinculosModal, AvisoVinculos, useAssuntosEmComum, avisarSincronia, avis
 import { PosEditalModal, SituacaoConcurso } from '../posEditalModal.js';
 import { textoAtualizar } from '../situacaoEdital.js';
 import { Badge, Icon, Modal, Field, useForm, Empty, Menu, ProgressBar, Deslizante } from '../ui.js';
-import { semAnimacao, voarEmArco } from '../movimento.js';
+import { semAnimacao, peloTeclado, voarEmArco } from '../movimento.js';
 import { STATUS, STATUS_ORDEM, INCIDENCIA_LABEL, fmtHM, fmtPct, isConcluido, plural, norm, separarLista } from '../utils.js';
 
 function DisciplinaForm({ concursoId, disc, onClose }) {
@@ -180,11 +180,41 @@ function CheckAssunto({ assunto, conta, discCompleta, editalCompleto }) {
   </button>`;
 }
 
+/**
+ * Rola a página até a disciplina que acabou de abrir caber na tela. Se ela for maior que a tela, para com o nome dela logo
+ * abaixo do cabeçalho. Anda só o necessário: se já cabe, a tela fica parada.
+ */
+function enquadrarDisciplina(disc) {
+  if (!disc || document.body.classList.contains('tour-ativo')) return; // o tour faz o próprio enquadramento
+  const folga = 8;
+  // No celular, a linha ainda não desenhada conta como 100px (content-visibility), e a lista curta de nomes longos ficaria
+  // cortada. As primeiras, que enchem qualquer tela de celular, passam a valer a altura real.
+  [...disc.querySelectorAll('.assunto')].slice(0, 12).forEach((l) => { l.style.contentVisibility = 'visible'; });
+  const { top, bottom } = disc.getBoundingClientRect();
+  const teto = (document.querySelector('.topo')?.getBoundingClientRect().bottom || 0) + folga;
+  const embaixo = [...document.querySelectorAll('.barra-inferior, .pilula-sessao')].map((e) => e.getBoundingClientRect()).filter((r) => r.height);
+  const chao = Math.min(innerHeight, ...embaixo.map((r) => r.top)) - folga; // a barra só existe no celular
+  const coberta = top < teto - folga; // o cabeçalho do app tapa parte do nome: volta um pouco
+  const falta = coberta ? top - teto : Math.max(0, Math.min(top - teto, bottom - chao));
+  if (!falta) return;
+  const suave = !semAnimacao() && !peloTeclado();
+  window.scrollBy({ top: falta, behavior: suave ? 'smooth' : 'auto' });
+  if (!suave) return;
+  // O dedo na tela ou a roda do mouse interrompem: sozinho, o navegador iria até o fim
+  const ouvir = new AbortController();
+  const parar = () => { ouvir.abort(); window.scrollTo(0, scrollY); };
+  for (const tipo of ['touchstart', 'wheel']) addEventListener(tipo, parar, { passive: true, signal: ouvir.signal });
+  setTimeout(() => ouvir.abort(), 600);
+}
+
 /** Lista de assuntos: os primeiros entram em sequência só quando a pessoa abre a disciplina. */
 function Assuntos({ disciplinaId, children }) {
   const ref = useRef();
   useLayoutEffect(() => {
-    if (abriu === disciplinaId) tocar(ref.current, 'abriu', 600);
+    if (abriu === disciplinaId) {
+      tocar(ref.current, 'abriu', 600);
+      enquadrarDisciplina(ref.current.closest('.disc'));
+    }
     abriu = null;
   }, []);
   return html`<div class="assuntos" ref=${ref}>${children}</div>`;
@@ -251,14 +281,14 @@ class LinhaAssunto extends Component {
 
 const LINHAS_NA_ENTRADA = 60;
 /**
- * Quantas linhas já podem ser montadas. Ao entrar na página, só as primeiras (bem mais do que cabe na tela); o resto vem
- * em seguida, aos poucos, para a troca de aba responder na hora e a tela não congelar enquanto a lista é montada.
+ * Quantas linhas já podem ser montadas, das que estão à mostra (`total`). Em "Expandir tudo" e na busca, primeiro só as do começo (bem mais
+ * do que cabe na tela); o resto vem em seguida, aos poucos, para a tela responder na hora e não congelar.
  */
 function useLinhasAosPoucos(total) {
   const [n, setN] = useState(LINHAS_NA_ENTRADA);
   useEffect(() => {
-    if (n >= total) return;
-    const h = setTimeout(() => setN(n + LINHAS_NA_ENTRADA), n === LINHAS_NA_ENTRADA ? 200 : 16); // na 1ª vez, espera a animação de entrada
+    if (n >= total) return void setN(Math.min(n, Math.max(LINHAS_NA_ENTRADA, total))); // sobrou: a próxima lista grande recomeça
+    const h = setTimeout(() => setN(n + LINHAS_NA_ENTRADA), n === LINHAS_NA_ENTRADA ? 200 : 16); // na 1ª vez, espera a animação de abertura
     return () => clearTimeout(h);
   }, [n, total]);
   return n;
@@ -276,7 +306,7 @@ export function EditalPage({ concurso }) {
   const [posEdital, setPosEdital] = useState(false);
   const [soAltaMedia, setSoAltaMedia] = useState(false);
   const [busca, setBusca] = useState('');
-  const [fechadas, setFechadas] = useState({});
+  const [abertas, setAbertas] = useState({}); // por id; a página sempre entra com tudo recolhido
 
   const discs = disciplinasDe(cid);
   const hA = horasPorAssunto(cid);
@@ -284,15 +314,36 @@ export function EditalPage({ concurso }) {
   const qs = questoesStats(cid);
   const prog = editalProgresso(cid);
   const emComum = useAssuntosEmComum(cid);
-  const termo = norm(busca);
-  const todosPorDisc = discs.map((d) => assuntosDe(d.id));
-  const podeMontar = useLinhasAosPoucos(todosPorDisc.reduce((t, l) => t + l.length, 0));
-  let linhasAntes = 0;
-
+  const [buscado, setBuscado] = useState(''); // segue `busca` depois de uma pausa curta: a letra aparece na hora, a lista vem em seguida
+  useEffect(() => {
+    const h = setTimeout(() => setBuscado(busca), busca ? 150 : 0);
+    return () => clearTimeout(h);
+  }, [busca]);
+  const termo = norm(buscado);
   const filtrar = (lista) =>
     lista.filter((a) =>
       (!soAltaMedia || a.incidencia === 'alta' || a.incidencia === 'media') &&
       (!termo || norm(`${a.nome} ${a.subassunto} ${a.legislacao}`).includes(termo)));
+  const todosPorDisc = discs.map((d) => assuntosDe(d.id));
+  const listaPorDisc = todosPorDisc.map(filtrar);
+  const aberta = (d) => !!termo || !!abertas[d.id]; // na busca, todas ficam abertas
+  const podeMontar = useLinhasAosPoucos(listaPorDisc.reduce((t, l, i) => t + (aberta(discs[i]) ? l.length : 0), 0));
+  const montadas = useRef(new Set()).current; // o que já está na tela não volta a ser espaço vazio quando se abre outra acima
+  let linhasAntes = 0;
+
+  const abrirTodas = () => setAbertas(Object.fromEntries(discs.map((d) => [d.id, true])));
+  const adicionarAssunto = (disciplinaId) => {
+    setAbertas({ ...abertas, [disciplinaId]: true }); // para o assunto novo aparecer
+    setAssuntoForm({ disciplinaId });
+  };
+  const peloFiltro = useRef(null); // o `abertas` que o filtro criou: continua o mesmo se a pessoa não abriu nem fechou nada
+  const mudarFiltro = (marcado) => {
+    setSoAltaMedia(marcado);
+    if (marcado && !discs.some((d) => abertas[d.id])) { // com tudo recolhido, o filtro não mostraria nada
+      peloFiltro.current = Object.fromEntries(discs.map((d) => [d.id, true]));
+      setAbertas(peloFiltro.current);
+    } else if (!marcado && abertas === peloFiltro.current) setAbertas({});
+  };
 
   const importarPlanilha = html`<${Icon} name="upload" /> Importar planilha`;
   const temEmComum = emComum.iguais.length + emComum.parecidos.length > 0;
@@ -347,28 +398,31 @@ export function EditalPage({ concurso }) {
         </div>`
       : html`<div class="filtros">
           <input class="busca" type="search" placeholder="Buscar assunto…" value=${busca} onInput=${(e) => setBusca(e.target.value)} />
-          <label class="check"><input type="checkbox" checked=${soAltaMedia} onChange=${(e) => setSoAltaMedia(e.target.checked)} /><span>Só incidência Alta e Média</span></label>
+          <label class="check"><input type="checkbox" checked=${soAltaMedia} onChange=${(e) => mudarFiltro(e.target.checked)} /><span>Só incidência Alta e Média</span></label>
           <span class="espaco"></span>
-          <button class="btn btn-link" onClick=${() => setFechadas(Object.fromEntries(discs.map((d) => [d.id, true])))}>Recolher tudo</button>
-          <button class="btn btn-link" onClick=${() => setFechadas({})}>Expandir tudo</button>
+          <button class="btn btn-link" disabled=${!!termo} onClick=${() => setAbertas({})}>Recolher tudo</button>
+          <button class="btn btn-link" disabled=${!!termo} onClick=${abrirTodas}>Expandir tudo</button>
         </div>
         <div class="lista-disc">
           ${discs.map((d, i) => {
             const todos = todosPorDisc[i];
-            const montar = linhasAntes < podeMontar || !!termo;
-            linhasAntes += todos.length;
-            const lista = filtrar(todos);
+            const lista = listaPorDisc[i];
+            const fechada = !aberta(d);
+            const montar = linhasAntes <= podeMontar || (!termo && montadas.has(d.id));
+            if (!fechada) linhasAntes += lista.length;
+            if (montar && !fechada && !termo) montadas.add(d.id);
+            else montadas.delete(d.id);
             const noEdital = todos.filter((a) => !a.foraDoEdital); // o que saiu do edital não conta
             const concl = noEdital.filter((a) => isConcluido(a.status)).length;
             const q = qs.porDisc[d.id];
             const completa = noEdital.length > 0 && concl === noEdital.length;
-            const fechada = fechadas[d.id] && !termo;
             if (termo && !lista.length) return null;
             return html`<section class="card disc" key=${d.id} style=${{ '--cor': corDisciplina(d.id) }}>
               <header class="disc-topo">
                 <button class="disc-toggle" onClick=${() => {
+                  if (termo) return; // na busca, todas ficam abertas
                   abriu = fechada ? d.id : null;
-                  setFechadas({ ...fechadas, [d.id]: !fechadas[d.id] });
+                  setAbertas({ ...abertas, [d.id]: fechada });
                 }} aria-expanded=${!fechada}>
                   <${Icon} name="chevronDown" />
                   <span class="ponto-cor"></span>
@@ -382,7 +436,7 @@ export function EditalPage({ concurso }) {
                   <span class="disc-contagem ${completa ? 'completa' : ''}" data-dica="Assuntos concluídos nesta disciplina, do total.">${concl}/${noEdital.length}</span>
                 </div>
                 <${Menu} trigger=${html`<button class="btn-icone" aria-label="Opções da disciplina"><${Icon} name="menu" /></button>`}>
-                  <button onClick=${() => setAssuntoForm({ disciplinaId: d.id })}><${Icon} name="plus" /> Adicionar assunto</button>
+                  <button onClick=${() => adicionarAssunto(d.id)}><${Icon} name="plus" /> Adicionar assunto</button>
                   <button onClick=${() => setDiscForm(d)}><${Icon} name="edit" /> Editar disciplina</button>
                   ${i > 0 && html`<button onClick=${(e) => mover(d.id, -1, e.currentTarget)}><${Icon} name="chevronUp" /> Mover para cima</button>`}
                   ${i < discs.length - 1 && html`<button onClick=${(e) => mover(d.id, 1, e.currentTarget)}><${Icon} name="chevronDown" /> Mover para baixo</button>`}

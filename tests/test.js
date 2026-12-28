@@ -501,6 +501,33 @@ t('render: wizard do ciclo (novo concurso sem ciclo)', () => {
   ok(palco.textContent.includes('Sua rotina'), 'wizard');
   A.excluirConcurso(c2.id);
 });
+const abrirTudo = async () => {
+  [...palco.querySelectorAll('.filtros button')].find((b) => b.textContent === 'Expandir tudo').click();
+  await new Promise((r2) => setTimeout(r2, 20));
+};
+await ta('edital: entra recolhido, abre uma por vez e volta recolhido', async () => {
+  const cx = A.criarConcurso({ nome: 'Recolhido' });
+  for (const nome of ['Um', 'Dois']) A.salvarDisciplina(cx.id, null, { nome });
+  S.disciplinasDe(cx.id).forEach((d) => A.salvarAssunto(d.id, null, {}, ['A', 'B']));
+  const espera = () => new Promise((r2) => setTimeout(r2, 20));
+  const entrar = () => { render(null, palco); render(html`<${EditalPage} concurso=${S.getConcurso(cx.id)} />`, palco); };
+  const estado = () => [[...palco.querySelectorAll('.disc-toggle')].map((b) => b.getAttribute('aria-expanded')), palco.querySelectorAll('.assunto').length];
+  entrar();
+  eq(estado(), [['false', 'false'], 0], 'na entrada');
+  palco.querySelectorAll('.disc-toggle')[1].click();
+  await espera();
+  eq(estado(), [['false', 'true'], 2], 'abriu só a segunda');
+  entrar();
+  eq(estado(), [['false', 'false'], 0], 'ao voltar');
+  palco.querySelectorAll('.filtros input')[1].click();
+  await espera();
+  eq(estado()[0], ['true', 'true'], 'o filtro mostra o resultado');
+  palco.querySelectorAll('.filtros input')[1].click();
+  await espera();
+  eq(estado()[0], ['false', 'false'], 'sem o filtro, recolhe o que ele abriu');
+  render(null, palco);
+  A.excluirConcurso(cx.id);
+});
 // As linhas do edital só se redesenham quando mudam: toda mudança que aparece nelas precisa chegar à tela
 await ta('edital: a linha acompanha status, edição, horas, questões e exclusão', async () => {
   const cx = A.criarConcurso({ nome: 'Linhas' });
@@ -512,6 +539,7 @@ await ta('edital: a linha acompanha status, edição, horas, questões e exclus�
   const linha = () => palco.querySelector('.assunto');
   render(null, palco);
   desenhar();
+  await abrirTudo();
   A.definirStatus(a.id, 'concluido');
   desenhar();
   ok(linha().classList.contains('concluido') && linha().querySelector('select').value === 'concluido', 'status');
@@ -529,13 +557,26 @@ await ta('edital: a linha acompanha status, edição, horas, questões e exclus�
   render(null, palco);
   A.excluirConcurso(cx.id);
 });
-await ta('edital grande: entra com as primeiras matérias e monta o resto em seguida', async () => {
+await ta('edital grande: expandir tudo monta as primeiras matérias e o resto em seguida', async () => {
   const cx = A.criarConcurso({ nome: 'Grande' });
   for (const nome of ['Um', 'Dois', 'Três']) A.salvarDisciplina(cx.id, null, { nome: `Matéria ${nome}` });
   S.disciplinasDe(cx.id).forEach((d) => A.salvarAssunto(d.id, null, {}, Array.from({ length: 50 }, (_, i) => `Assunto ${i} de ${d.nome}`)));
   render(null, palco);
   render(html`<${EditalPage} concurso=${S.getConcurso(cx.id)} />`, palco);
-  eq([palco.querySelectorAll('.disc').length, palco.querySelectorAll('.assunto').length], [3, 100], 'na entrada');
+  const buscar = async (v) => {
+    const campo = palco.querySelector('.busca');
+    campo.value = v;
+    campo.dispatchEvent(new Event('input', { bubbles: true }));
+    for (let i = 0; i < 50 && !!palco.querySelector('.assunto') !== !!v; i++) await new Promise((r2) => setTimeout(r2, 10)); // filtra depois de uma pausa
+  };
+  await buscar('assunto');
+  eq(palco.querySelectorAll('.assunto').length, 100, 'na busca');
+  for (let i = 0; i < 40 && palco.querySelectorAll('.assunto').length < 150; i++) await new Promise((r2) => setTimeout(r2, 50));
+  eq(palco.querySelectorAll('.assunto').length, 150, 'busca completa');
+  await buscar('');
+  eq(palco.querySelectorAll('.assunto').length, 0, 'limpar a busca recolhe');
+  await abrirTudo();
+  eq([palco.querySelectorAll('.disc').length, palco.querySelectorAll('.assunto').length], [3, 100], 'ao expandir');
   for (let i = 0; i < 40 && palco.querySelectorAll('.assunto').length < 150; i++) await new Promise((r2) => setTimeout(r2, 50));
   eq(palco.querySelectorAll('.assunto').length, 150, 'depois');
   render(null, palco);
