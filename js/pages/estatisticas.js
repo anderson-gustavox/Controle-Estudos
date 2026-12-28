@@ -1,5 +1,5 @@
 import { html, useState } from '../../vendor/preact-htm.js';
-import { excluirSessao, registrarSessaoManual } from '../actions.js';
+import { excluirSessao, registrarSessaoManual, erroSessaoManual, MINUTOS_MAX } from '../actions.js';
 import {
   disciplinasDe, assuntosDe, horasPorDia, horasPorDisciplina, totalSegundos, questoesStats, evolucaoAcertos,
   segundosPorDia, assuntosMaisFracos, corDisciplina, nomeDisciplina, sessoesDe, getAssunto, labelAssunto, ciclosDe, sequencia,
@@ -17,7 +17,9 @@ function SessaoManualModal({ concurso, onClose }) {
   const [f, setF] = useState({ disciplinaId: discs[0]?.id || '', assuntoId: '', data: todayISO(), minutos: 50 });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value, ...(k === 'disciplinaId' ? { assuntoId: '' } : {}) });
   function salvar() {
-    if (!f.disciplinaId || !(Number(f.minutos) > 0)) return toast('Preencha disciplina e minutos.', 'erro');
+    if (!f.disciplinaId) return toast('Escolha a disciplina.', 'erro');
+    const erro = erroSessaoManual(f.data, Number(f.minutos));
+    if (erro) return toast(erro, 'erro');
     registrarSessaoManual({
       concursoId: concurso.id, disciplinaId: f.disciplinaId, assuntoIds: f.assuntoId ? [f.assuntoId] : [],
       dataISO: f.data, minutos: Number(f.minutos),
@@ -31,7 +33,7 @@ function SessaoManualModal({ concurso, onClose }) {
       <${Field} label="Disciplina"><select value=${f.disciplinaId} onChange=${set('disciplinaId')}>${discs.map((d) => html`<option value=${d.id}>${d.nome}</option>`)}</select><//>
       <${Field} label="Assunto"><select value=${f.assuntoId} onChange=${set('assuntoId')}><option value="">—</option>${assuntosDe(f.disciplinaId).map((a) => html`<option value=${a.id}>${labelAssunto(a)}</option>`)}</select><//>
       <${Field} label="Data"><input type="date" value=${f.data} max=${todayISO()} onInput=${set('data')} /><//>
-      <${Field} label="Minutos líquidos"><input type="number" inputmode="numeric" min="1" value=${f.minutos} onInput=${set('minutos')} /><//>
+      <${Field} label="Minutos líquidos"><input type="number" inputmode="numeric" min="1" max=${MINUTOS_MAX} value=${f.minutos} onInput=${set('minutos')} /><//>
     </div>
     <p class="texto-suave pequeno">As horas entram nos próximos blocos pendentes dessa disciplina no ciclo atual.</p>
   <//>`;

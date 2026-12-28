@@ -151,6 +151,20 @@ let modaisAbertos = 0; // um modal pode abrir outro: só libera a rolagem quando
 
 const pilhaModais = []; // o Esc fecha só a janela de cima
 
+/** Tab dentro de uma janela dá a volta nela, em vez de passear pela página de trás. */
+function prenderTab(e, janela) {
+  const alvos = [...janela.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex]')]
+    .filter((x) => x.tabIndex >= 0 && !x.disabled && x.getClientRects().length);
+  if (!alvos.length) return e.preventDefault();
+  const [primeiro, ultimo] = [alvos[0], alvos.at(-1)];
+  const atual = document.activeElement;
+  const fora = !janela.contains(atual) || atual === janela;
+  if (e.shiftKey ? fora || atual === primeiro : fora || atual === ultimo) {
+    e.preventDefault();
+    (e.shiftKey ? ultimo : primeiro).focus();
+  }
+}
+
 /**
  * Fechar pelo X, pelo fundo, pelo Esc, pelo Voltar ou por um botão com `data-fechar` pergunta antes
  * quando algum campo foi alterado. `perguntar` (true/false) decide no lugar dessa detecção.
@@ -189,13 +203,22 @@ export function Modal({ title, onClose, children, footer, wide = false, size = '
   useEffect(() => {
     const eu = {};
     pilhaModais.push(eu);
-    const onKey = (e) => e.key === 'Escape' && pilhaModais.at(-1) === eu && pedir.current();
+    const janela = fundo.current.firstElementChild;
+    const onKey = (e) => {
+      if (pilhaModais.at(-1) !== eu) return;
+      if (e.key === 'Escape') pedir.current();
+      if (e.key === 'Tab') prenderTab(e, janela);
+    };
     document.addEventListener('keydown', onKey);
     const el = corpo.current;
     for (const t of ['focusin', 'input', 'change']) el.addEventListener(t, lembrar, true);
     modaisAbertos += 1;
     document.body.classList.add('modal-aberto');
+    // O foco entra na janela e volta para o botão que a abriu. No toque, focar um campo abriria o teclado sem pedir
+    const quem = document.activeElement;
+    if (!janela.contains(quem)) ((!ehToque() && janela.querySelector('[autofocus]')) || janela).focus({ preventScroll: true });
     return () => {
+      if (quem?.isConnected && !ehToque()) quem.focus?.({ preventScroll: true });
       document.removeEventListener('keydown', onKey);
       pilhaModais.splice(pilhaModais.indexOf(eu), 1);
       modaisAbertos -= 1;
@@ -203,7 +226,7 @@ export function Modal({ title, onClose, children, footer, wide = false, size = '
     };
   }, []);
   return html`<div class="modal-fundo" ref=${fundo} onMouseDown=${(e) => e.target === e.currentTarget && pedirFechar()}>
-    <div class="modal ${wide ? 'modal-largo' : ''} ${size}" role="dialog" aria-modal="true" aria-label=${title} onSubmit=${mostrarErro}>
+    <div class="modal ${wide ? 'modal-largo' : ''} ${size}" role="dialog" aria-modal="true" aria-label=${title} tabindex="-1" onSubmit=${mostrarErro}>
       <header class="modal-topo">
         <h2>${title}</h2>
         ${onClose && html`<button class="btn-icone" onClick=${pedirFechar} aria-label="Fechar"><${Icon} name="x" /></button>`}
@@ -339,8 +362,18 @@ export function Menu({ trigger, children, align = 'right', cls = '' }) {
   useEffect(() => {
     if (!open) return;
     const fn = (e) => !ref.current?.contains(e.target) && setOpen(false);
+    const tecla = (e) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation(); // fecha só o menu, e não a janela em que ele está
+      setOpen(false);
+      ref.current?.querySelector('button')?.focus();
+    };
     document.addEventListener('pointerdown', fn);
-    return () => document.removeEventListener('pointerdown', fn);
+    document.addEventListener('keydown', tecla, true);
+    return () => {
+      document.removeEventListener('pointerdown', fn);
+      document.removeEventListener('keydown', tecla, true);
+    };
   }, [open]);
   return html`<div class="menu ${cls}" ref=${ref}>
     <div onClick=${() => setOpen(!open)}>${trigger}</div>

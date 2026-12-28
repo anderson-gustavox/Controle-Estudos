@@ -1,7 +1,7 @@
 // Ações que alteram os dados (CRUD, sessões de estudo, ciclos, questões).
 
 import { store, update } from './store.js';
-import { uid, tsToISO, STATUS_ORDEM, isConcluido } from './utils.js';
+import { uid, tsToISO, todayISO, parseDate, STATUS_ORDEM, isConcluido } from './utils.js';
 import { cicloAtual } from './selectors.js';
 import { nivelStatus, daSincronia, idVinculo, propagarConclusao, recolherConclusao, devolverConclusao, herdarConclusao, parceiros, aposRenomear, semSeparar } from './cruzamento.js';
 
@@ -340,6 +340,11 @@ function creditarCiclo(d, { concursoId, blocoId, disciplinaId, segundos, marcarF
     resto -= usa;
     if (b.segundosFeitos >= b.duracaoMin * 60) b.status = 'feito';
   }
+  // Menos de 1 min não dá para estudar: as telas já mostram a matéria como completa, e o ciclo ficaria preso por segundos
+  const faltam = fila.filter((b) => b.status !== 'feito');
+  if (resto < segundos && faltam.reduce((t, b) => t + b.duracaoMin * 60 - (b.segundosFeitos || 0), 0) < 60) {
+    for (const b of faltam) b.status = 'feito';
+  }
   if (marcarFeito) {
     const b = escolhido || ciclo.blocos.find((x) => x.disciplinaId === disciplinaId && x.status !== 'feito' && x.segundosFeitos > 0);
     if (b) b.status = 'feito';
@@ -369,6 +374,8 @@ export const segundosLiquidos = (s, agora = Date.now()) => {
  * a duração nunca passa dele e o app avisa quando ele é atingido.
  */
 export function iniciarSessao({ concursoId, disciplinaId, assuntoId = null, blocoId = null, cicloId = null, duracaoMin, limiteSeg = null, foraDoCiclo = false }) {
+  const disciplina = store.data.disciplinas.find((d) => d.id === disciplinaId);
+  if (disciplina && disciplina.concursoId !== concursoId) throw new Error('Essa matéria é de outro concurso.');
   let alvoSeg = Math.round(duracaoMin * 60);
   if (limiteSeg !== null) alvoSeg = Math.min(alvoSeg, Math.round(limiteSeg));
   update((d) => {
@@ -481,8 +488,21 @@ export function finalizarSessao(r) {
   return sincronizados;
 }
 
+/** Um dia inteiro: teto para qualquer tempo digitado à mão. */
+export const MINUTOS_MAX = 1440;
+
+/** Valida o registro manual. Retorna a mensagem de erro ou null se estiver tudo certo. */
+export function erroSessaoManual(dataISO, minutos) {
+  if (parseDate(dataISO) !== dataISO) return 'Informe a data do estudo.';
+  if (dataISO > todayISO()) return 'A data não pode ser depois de hoje.';
+  if (!(minutos >= 1 && minutos <= MINUTOS_MAX)) return `Informe de 1 a ${MINUTOS_MAX} minutos (24 horas).`;
+  return null;
+}
+
 /** Registro manual de sessão (estudo feito fora do app). */
 export function registrarSessaoManual({ concursoId, disciplinaId, assuntoIds, dataISO, minutos }) {
+  const erro = erroSessaoManual(dataISO, minutos);
+  if (erro) throw new Error(erro);
   const [y, m, dd] = dataISO.split('-').map(Number);
   const inicio = new Date(y, m - 1, dd, 12, 0).getTime();
   const seg = Math.round(minutos * 60);

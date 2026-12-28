@@ -27,6 +27,9 @@ Aplicação web (responsiva e instalável como PWA) para quem estuda para concur
 - Horas de cada disciplina = horas do ciclo × peso ÷ soma dos pesos, divididas em blocos do tamanho escolhido.
 - Toda disciplina com peso tem **pelo menos 1 bloco**. Se isso deixar o ciclo maior que o pedido, os blocos a mais saem das disciplinas que ficaram acima da sua parte. O ciclo só passa do tamanho pedido quando há mais disciplinas que blocos, e o assistente avisa e sugere aumentar as horas, diminuir o bloco ou zerar o peso de alguma disciplina.
 - O tempo estudado enche os blocos da matéria; o que passar do máximo da matéria no ciclo fica só nas estatísticas. Estudo "fora do ciclo" também.
+- Quando falta menos de 1 minuto para o máximo da matéria, ela é dada como completa. Um ciclo vai até 500 horas.
+- Matéria com peso zero continua de fora ao reconfigurar e no ciclo seguinte, até você dar peso a ela.
+- Tempo digitado à mão (sessão, duração ou estudo manual) vai até 24 horas; estudo manual não aceita data futura.
 - Uma sessão registrada manualmente com data **anterior ao início do ciclo** não entra no ciclo (só nas estatísticas).
 - Excluir uma disciplina tira ela (e seus blocos pendentes) do ciclo aberto; as horas já estudadas continuam no histórico. Excluir um assunto mantém as horas e questões na disciplina.
 
@@ -175,6 +178,7 @@ Regras do importador:
 - Maiúsculas/minúsculas e acentos são ignorados nos nomes das colunas e na incidência (`Média` = `media` = `MEDIA`).
 - Disciplinas que aparecem só em `Assuntos` são criadas automaticamente.
 - Datas em `AAAA-MM-DD` ou `DD/MM/AAAA`. Números no padrão brasileiro: `4.500,00`, `2.400` (milhar) e `1,5` ou `1.5` (decimal).
+- No `.csv`, o texto entra como está escrito (`11.340` continua `11.340`). Assunto repetido na planilha entra uma vez só.
 - A pré-visualização mostra erros por linha antes de confirmar. No modo "adicionar", assuntos que já existem não são duplicados.
 
 ### Planilha de incidência

@@ -99,6 +99,21 @@ export const weekStartISO = (iso) => {
   return dateToISO(d);
 };
 
+/* ---------------------------- Listas ---------------------------- */
+
+/**
+ * Lista colada → um item por linha, sem marcador nem numeração ("- ", "1. ", "2.3 ", "a lista 1 X / 2 Y").
+ * Número que faz parte do nome fica: "1º Reinado", "8.112/90", "1988: a Constituição".
+ */
+export function separarLista(txt) {
+  const linhas = String(txt).split('\n').map((l) => l.replace(/^\s*(?:[-–—•*]+\s*)?/, '').trim()).filter(Boolean);
+  // "1 Crase", "2 Verbos": sem ponto, só é numeração se todas as linhas seguem a contagem
+  const soltos = linhas.map((l) => Number(l.match(/^(\d{1,3})\s+\p{L}/u)?.[1] ?? NaN));
+  const contagem = linhas.length > 1 && soltos.every((n, i) => n === soltos[0] + i);
+  const numeracao = contagem ? /^\d+\s+/ : /^(?:\d{1,3}(?:\.\d{1,2})*[.)](?:\s+|(?=(?![ºª])\p{L}))|\d{1,2}(?:\.\d{1,2})+\s+)/u;
+  return linhas.map((l) => l.replace(numeracao, '').trim()).filter(Boolean);
+}
+
 /* -------------------------- Formatação -------------------------- */
 
 /** 5400 -> "1h 30min" */

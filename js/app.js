@@ -164,12 +164,18 @@ function App() {
   const [, setN] = useState(0);
   useEffect(() => {
     const rerender = () => setN((n) => n + 1);
+    // "Iniciar estudo" é de um concurso: se a página vai para outro (Voltar do navegador), a janela não pode ir junto
+    const concursoDe = (url) => url?.split('#/c/')[1]?.split('/')[0];
+    const trocouRota = (e) => {
+      if (ui.iniciar && concursoDe(e.oldURL) !== concursoDe(e.newURL)) setUi({ iniciar: null });
+      rerender();
+    };
     const off = subscribe(rerender);
-    window.addEventListener('hashchange', rerender);
+    window.addEventListener('hashchange', trocouRota);
     rerender(); // a rota pode ter mudado antes destes ouvintes existirem (a tela ficaria em branco)
     return () => {
       off();
-      window.removeEventListener('hashchange', rerender);
+      window.removeEventListener('hashchange', trocouRota);
     };
   }, []);
   useRelogioSessao();
@@ -212,7 +218,7 @@ function App() {
     <${ConviteInstalar} />
     ${concurso ? html`<${Pagina} key=${concurso.id + aba} concurso=${concurso} />` : html`<${ConcursosPage} />`}
     ${concurso && html`<${BarraInferior} concurso=${concurso} aba=${aba} />`}
-    ${ui.iniciar && concurso && !sessao && html`<${IniciarModal} concursoId=${concurso.id} preset=${ui.iniciar} onClose=${() => setUi({ iniciar: null })} />`}
+    ${ui.iniciar && concurso && !sessao && html`<${IniciarModal} key=${concurso.id} concursoId=${concurso.id} preset=${ui.iniciar} onClose=${() => setUi({ iniciar: null })} />`}
     ${sessao && html`<${SessaoOverlay} key=${sessao.id} />`}
     ${ui.fecho && !sessao && html`<${FechoSessao} key=${ui.fecho.id} fecho=${ui.fecho} />`}
     ${ui.trocarSenha && html`<${TrocarSenhaModal} onClose=${() => setUi({ trocarSenha: false })} />`}

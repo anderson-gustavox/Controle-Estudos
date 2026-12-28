@@ -1,7 +1,7 @@
 // Modal de importação de planilha com validação e pré-visualização.
 
 import { html, useState } from '../vendor/preact-htm.js';
-import { lerArquivo, aplicarImportacao, baixarModelo, camposConcurso, CAMPOS_CONCURSO, PROMPT_IA } from './importer.js';
+import { lerArquivo, semRepetidos, aplicarImportacao, baixarModelo, camposConcurso, CAMPOS_CONCURSO, PROMPT_IA } from './importer.js';
 import { criarConcurso, excluirConcurso } from './actions.js';
 import { disciplinasDe, getConcurso } from './selectors.js';
 import { PerguntaSituacao, ERRO_SITUACAO } from './situacaoEdital.js';
@@ -47,7 +47,7 @@ export function ImportModal({ concursoId, onClose, onDone }) {
     setArquivo(file);
     setLendo(true);
     try {
-      setPrevia(await lerArquivo(file));
+      setPrevia(semRepetidos(await lerArquivo(file)));
     } catch (e) {
       console.error(e);
       setPrevia(null);

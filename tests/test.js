@@ -2,10 +2,10 @@
 // Abra tests/test.html pelo servidor local (http://localhost:5173/tests/test.html).
 
 import { html, render } from '../vendor/preact-htm.js';
-import { store, subscribe, emptyData, ui, entrarSemConta, logout, CONVIDADO_ID } from '../js/store.js';
-import { parseDate, parseIncidencia, norm, normKey, parseNumberBR, fmtHM, fmtClock, addDaysISO, todayISO } from '../js/utils.js';
+import { store, subscribe, emptyData, importBackup, ui, entrarSemConta, logout, CONVIDADO_ID } from '../js/store.js';
+import { parseDate, parseIncidencia, norm, normKey, parseNumberBR, fmtHM, fmtClock, addDaysISO, todayISO, separarLista } from '../js/utils.js';
 import { intercalar, distribuirHoras, contarBlocos, gerarCiclo, pesosSugeridos, blocosMinimos, resumoBlocos } from '../js/cycle.js';
-import { validarWorkbook, workbookExemplo, aplicarImportacao } from '../js/importer.js';
+import { validarWorkbook, workbookExemplo, aplicarImportacao, lerArquivo, semRepetidos } from '../js/importer.js';
 import * as A from '../js/actions.js';
 import * as S from '../js/selectors.js';
 import { AuthPage } from '../js/pages/auth.js';
@@ -887,6 +887,115 @@ await ta('constância: sair da tela limpa o timer e o aviso de aba visível', as
     delete document.addEventListener;
     delete document.removeEventListener;
   }
+});
+render(null, palco);
+
+/* ------------------------- caça a bugs (28/12/2026) ------------------------- */
+const recusa = (fn) => { try { fn(); } catch (e) { return e.message; } return null; };
+t('lista colada: tira marcador e numeração, e não o número que é do nome', () => {
+  const nomes = ['1º Reinado', '2ª Guerra Mundial', '1988: a Constituição Cidadã', '8.112/90 — Servidores', '11.340 de 2006', '5 Forças de Porter'];
+  eq(separarLista(nomes.join('\n')), nomes);
+  eq(separarLista('1. Crase\n2) Verbos\n- Sintaxe\n• 3.1 Regência\n2.3 Pontuação\n4.Ortografia\n\n  '), ['Crase', 'Verbos', 'Sintaxe', 'Regência', 'Pontuação', 'Ortografia']);
+  eq(separarLista('1 Crase\n2 Verbos\n3 Sintaxe'), ['Crase', 'Verbos', 'Sintaxe']);
+  eq(separarLista('1. 1º Reinado\n2. 2ª Guerra'), ['1º Reinado', '2ª Guerra']);
+});
+const csv = (txt) => lerArquivo(new File([txt], 'x.csv'));
+await ta('csv: o texto entra como está escrito, e linhas em branco no início não atrapalham', async () => {
+  const leis = ['11.340', '1.500', '1.10', '5/10/1988', '10/2003', '007', '50%'];
+  const p = await csv(`\n;;\ndisciplina;assunto;ordem;incidencia\n${leis.map((x, i) => `Leis;${x};${i + 1};Média`).join('\n')}`);
+  eq([p.erros, p.assuntos.map((a) => a.nome), p.assuntos[1].ordem, p.assuntos[0].incidencia], [[], leis, 2, 'media']);
+});
+await ta('planilha: linha repetida entra uma vez, e a prévia conta igual', async () => {
+  const p = semRepetidos(await csv('disciplina,assunto\nPort,Crase\nPort,crase\nPort,Crase\nPort,Verbos'));
+  eq(p.assuntos.length, 2);
+  store.data = emptyData();
+  const c1 = A.criarConcurso({ nome: 'R' });
+  for (const modo of ['adicionar', 'substituir']) eq(aplicarImportacao(c1.id, p, modo).assuntos, 2, modo);
+});
+t('planilha: peso quebrado não vira milhar, e valor inválido fica de fora', () => {
+  const wb = window.XLSX.utils.book_new();
+  const aba = (n, l) => window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(l), n);
+  aba('Disciplinas', [['disciplina', 'qtd_questoes', 'peso'], ['A', 10, 1.125], ['B', 10, 2.25], ['C', 'abc', -2]]);
+  aba('Assuntos', [['disciplina', 'assunto'], ['A', 'x']]);
+  const p = validarWorkbook(wb);
+  eq([p.erros.length, p.disciplinas[2].qtdQuestoes, p.disciplinas[2].peso], [2, '', '']);
+  eq(pesosSugeridos(p.disciplinas.map((d, i) => ({ ...d, id: 'abc'[i] }))), { a: 5, b: 10, c: 1 });
+});
+t('sessão: matéria de outro concurso é recusada', () => {
+  const { cp } = cenarioPequeno();
+  const outro = A.criarConcurso({ nome: 'Outro' });
+  A.salvarDisciplina(outro.id, null, { nome: 'Física' });
+  ok(recusa(() => A.iniciarSessao({ concursoId: cp.id, disciplinaId: S.disciplinasDe(outro.id)[0].id, duracaoMin: 30 })), 'aceitou');
+  ok(!store.data.sessaoAtiva, 'começou');
+});
+t('estudo manual: data vazia, inválida ou futura e tempo absurdo são recusados', () => {
+  const { cp, ds } = cenarioPequeno();
+  const registrar = (dataISO, minutos) => recusa(() => A.registrarSessaoManual({ concursoId: cp.id, disciplinaId: ds[0].id, assuntoIds: [], dataISO, minutos }));
+  for (const [d, m] of [['', 50], [undefined, 50], ['2026-02-31', 50], [addDaysISO(todayISO(), 1), 50], [todayISO(), 0], [todayISO(), 1441], [todayISO(), NaN]]) ok(registrar(d, m), `aceitou ${d} ${m}`);
+  eq([store.data.sessoes.length, registrar(todayISO(), 50), store.data.sessoes.length], [0, null, 1]);
+});
+await ta('finalizar: tempo apagado ou acima de 24h não é salvo', async () => {
+  const { cp, ds } = cenarioPequeno();
+  A.iniciarSessao({ concursoId: cp.id, disciplinaId: ds[0].id, duracaoMin: 50, foraDoCiclo: true });
+  store.data.sessaoAtiva.inicio -= 100 * 60000;
+  Object.assign(ui, { finalizar: true, sessaoMinimizada: false });
+  render(null, palco);
+  render(html`<${SessaoOverlay} />`, palco);
+  for (const v of ['', '99999']) {
+    const campo = palco.querySelector('.finalizar-tempo input');
+    campo.value = v;
+    campo.dispatchEvent(new Event('input', { bubbles: true }));
+    await espera();
+    palco.querySelector('.modal-rodape .btn-primario').click();
+    await espera();
+    ok(store.data.sessaoAtiva && !store.data.sessoes.length && palco.querySelector('.modal .erro-msg'), `salvou com "${v}"`);
+  }
+  render(null, palco);
+  A.descartarSessao();
+  ui.finalizar = false;
+});
+t('ciclo: sobra de segundos não prende o ciclo, e um bloco pela metade não é dado como feito', () => {
+  const { cp, ds } = cenarioPequeno();
+  const estudar = (d, seg) => {
+    A.iniciarSessao({ concursoId: cp.id, disciplinaId: d.id, duracaoMin: 30 });
+    A.finalizarSessao({ assuntoIds: [], concluirIds: [], questoes: null, segundosAjustados: seg });
+  };
+  estudar(ds[0], 3500); // de 3600: faltam 100 s
+  eq(S.cicloAtual(cp.id).blocos.filter((b) => b.status !== 'feito').length, 3);
+  estudar(ds[0], 72); // faltam 28 s
+  eq(S.saldoDisciplina(S.cicloAtual(cp.id), ds[0].id), 0);
+  estudar(ds[1], 3572);
+  ok(!S.cicloAtual(cp.id) && S.ultimoCiclo(cp.id).concluidoEm, 'o ciclo não fechou');
+});
+t('ciclo: guarda quem ficou com peso zero', () => {
+  const g = (pesos) => gerarCiclo({ concursoId: 'x', numero: 1, horasDia: 2, diasSemana: 1, horasTotal: 2, duracaoBlocoMin: 30, pesos, ordem: ['a', 'b'] });
+  eq([g({ a: 1, b: 0 }).semPeso, 'semPeso' in g({ a: 1, b: 1 })], [['b'], false]);
+});
+t('backup: arquivo estragado explica em português e não muda nada', () => {
+  cenarioPequeno();
+  const antes = JSON.stringify(store.data);
+  for (const txt of ['', '{"data":{"concursos":[', 'oi']) eq(recusa(() => importBackup(txt)), 'Arquivo de backup inválido.');
+  eq(JSON.stringify(store.data), antes);
+});
+t('backup alterado à mão: etapas em número e questão sem data não derrubam as telas', () => {
+  const { cp, ds } = cenarioPequeno();
+  store.data.concursos[0].infos = { etapas: 3 };
+  store.data.questoes.push({ id: 'q', concursoId: cp.id, disciplinaId: ds[0].id, assuntoId: null, data: null, feitas: 10, acertos: 5, fonte: '' });
+  for (const Tela of [Dashboard, EstatisticasPage, QuestoesPage]) {
+    render(null, palco);
+    render(html`<${Tela} concurso=${S.getConcurso(cp.id)} />`, palco);
+    ok(palco.querySelector('main'), Tela.name);
+  }
+});
+t('ritmo: meta vencida é atraso, a cobrança não passa do que falta e edital zerado não projeta', () => {
+  const { cp } = cenarioPequeno();
+  const com = (dias) => S.ritmo({ ...S.getConcurso(cp.id), dataMetaZerar: addDaysISO(todayISO(), dias) });
+  eq([com(-3).status, com(2).porSemana], ['atrasado', 2]);
+  store.data.assuntos.forEach((a) => A.definirStatus(a.id, 'concluido'));
+  A.salvarConcurso(cp.id, { dataMetaZerar: addDaysISO(todayISO(), -1), dataInicio: addDaysISO(todayISO(), -9) });
+  render(null, palco);
+  render(html`<${Dashboard} concurso=${S.getConcurso(cp.id)} />`, palco);
+  ok(palco.textContent.includes('Você concluiu todos') && !palco.textContent.includes('depois da meta'), 'texto do ritmo');
 });
 render(null, palco);
 store.data = dadosDoFluxo;

@@ -5,6 +5,7 @@ import { update } from './store.js';
 import { novaDisciplina, novoAssunto } from './actions.js';
 import { disciplinasDe, assuntosDe } from './selectors.js';
 import { normalizarNome, limparVinculos, herdarConclusao, ehExemplo } from './cruzamento.js';
+import { numeroDisciplina } from './cycle.js';
 import { normKey, norm, isBlank, parseDate, parseIncidencia, parseNumberBR } from './utils.js';
 
 const X = () => {
@@ -82,11 +83,12 @@ async function abrirWorkbook(file) {
   if (!ehCSV(file)) return X().read(buf, { type: 'array' });
   let texto = new TextDecoder('utf-8').decode(buf);
   if (texto.includes('\uFFFD')) texto = new TextDecoder('windows-1252').decode(buf);
-  return X().read(texto, { type: 'string', raw: false, FS: detectarSeparador(texto) });
+  // raw: o texto fica como está escrito. Sem isso, "11.340" viraria 11.34 e "5/10/1988", um número
+  return X().read(texto, { type: 'string', raw: true, FS: detectarSeparador(texto) });
 }
 
 function detectarSeparador(texto) {
-  const linha = texto.split(/\r?\n/)[0] || '';
+  const linha = texto.split(/\r?\n/).find((l) => /\p{L}/u.test(l)) || '';
   const conta = (c) => linha.split(c).length - 1;
   return conta(';') > conta(',') ? ';' : conta('\t') > conta(',') ? '\t' : ',';
 }
@@ -139,10 +141,15 @@ export function validarWorkbook(wb, { csv = false } = {}) {
           err('Disciplinas', l._linha, `Disciplina "${nome}" repetida.`);
           continue;
         }
-        const qtd = str(l.qtd_questoes);
-        if (qtd && parseNumberBR(qtd) === null) err('Disciplinas', l._linha, `qtd_questoes inválido: "${qtd}".`);
-        const peso = str(l.peso);
-        if (peso && parseNumberBR(peso) === null) err('Disciplinas', l._linha, `peso inválido: "${peso}".`);
+        const numeroOk = (campo) => {
+          const v = str(l[campo]);
+          const n = numeroDisciplina(v);
+          if (!v || n >= 0 && n !== null) return v;
+          err('Disciplinas', l._linha, `${campo} inválido: "${v}" (a disciplina entra sem esse dado).`);
+          return '';
+        };
+        const qtd = numeroOk('qtd_questoes');
+        const peso = numeroOk('peso');
         const d = {
           nome, tipo: str(l.tipo), bloco: str(l.bloco), qtdQuestoes: qtd, peso,
           notaMinima: str(l.nota_minima), notaCorteAnterior: str(l.nota_corte_anterior),
@@ -183,7 +190,7 @@ export function validarWorkbook(wb, { csv = false } = {}) {
           return;
         }
         const chave = `${norm(disc)}|${norm(nome)}|${norm(l.subassunto)}`;
-        if (vistos.has(chave)) avisos.push(`Assuntos, linha ${l._linha}: assunto repetido "${nome}" (mantido).`);
+        if (vistos.has(chave)) avisos.push(`Assuntos, linha ${l._linha}: assunto repetido "${nome}" (só o primeiro entra).`);
         vistos.add(chave);
         if (!porNome.has(norm(disc))) {
           const d = { nome: disc, tipo: '', bloco: '', qtdQuestoes: '', peso: '', notaMinima: '', notaCorteAnterior: '', professorMaterial: '', observacoes: '', auto: true };
@@ -208,6 +215,16 @@ export function validarWorkbook(wb, { csv = false } = {}) {
   if (semAssuntos.length) avisos.push(`Disciplina(s) sem nenhum assunto: ${semAssuntos.join(', ')}.`);
 
   return { concurso, disciplinas, assuntos, erros, avisos };
+}
+
+/** Tira as linhas repetidas da prévia. O pós-edital não usa: ele precisa delas quando o edital atual já tem repetições. */
+export function semRepetidos(previa) {
+  const vistos = new Set();
+  const assuntos = previa.assuntos.filter((a) => {
+    const chave = `${norm(a.disciplina)}|${norm(a.nome)}|${norm(a.subassunto)}`;
+    return !vistos.has(chave) && vistos.add(chave);
+  });
+  return { ...previa, assuntos };
 }
 
 /* ------------------------------ Gravação ------------------------------ */
@@ -275,7 +292,7 @@ export function aplicarImportacao(concursoId, previa, modo = 'adicionar') {
     for (const pa of previa.assuntos) {
       const disc = mapa.get(norm(pa.disciplina));
       const chave = `${disc.id}|${norm(pa.nome)}|${norm(pa.subassunto)}`;
-      if (modo === 'adicionar' && chaves.has(chave)) continue;
+      if (chaves.has(chave)) continue;
       chaves.add(chave);
       ordemPorDisc[disc.id] ??= Math.max(-1, ...d.assuntos.filter((a) => a.disciplinaId === disc.id).map((a) => a.ordem)) + 1;
       const novo = novoAssunto(disc.id, {

@@ -273,6 +273,8 @@ textarea { resize: vertical; }
 .card-concurso:hover { border-color: var(--borda-forte); transform: translateY(-2px); }
 .card-concurso-topo { display: flex; justify-content: space-between; gap: 0.5rem; }
 .card-concurso h3 { font-size: 1.1rem; margin-bottom: 0.2rem; }
+.card-concurso h3 a { color: inherit; text-decoration: none; }
+.card-concurso-topo > :first-child { min-width: 0; overflow-wrap: anywhere; }
 .card-concurso-meio { display: flex; align-items: baseline; gap: 0.6rem; }
 .card-concurso-rodape { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; font-size: 0.8rem; color: var(--texto-suave); }
 .card-concurso-rodape span { display: flex; align-items: center; gap: 0.3rem; }
@@ -352,7 +354,7 @@ textarea { resize: vertical; }
 .disc > .barra { border-radius: 0; height: 3px; }
 .disc-topo { display: flex; align-items: center; gap: 0.6rem; padding: 0.75rem 0.9rem; flex-wrap: wrap; }
 .disc-toggle { display: flex; align-items: center; gap: 0.55rem; background: none; border: none; padding: 0.2rem; text-align: left; flex: 1; min-width: 200px; }
-.disc-nome { font-weight: 700; font-size: 1rem; }
+.disc-nome { font-weight: 700; font-size: 1rem; min-width: 0; overflow-wrap: anywhere; }
 .disc-meta { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
 .disc-meta span { display: inline-flex; align-items: center; gap: 0.25rem; }
 .disc-contagem { font-family: var(--fonte-titulo); font-size: 1.15rem; font-weight: 700; min-width: 48px; text-align: right; }
@@ -617,6 +619,7 @@ textarea { resize: vertical; }
   width: 100%; max-width: 560px; max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); display: flex; flex-direction: column; background: var(--card);
   border: 1px solid var(--borda-forte); border-radius: var(--raio); box-shadow: var(--sombra); animation: surgir 0.2s ease-out;
 }
+.modal:focus { outline: none; }
 .modal-largo { max-width: 860px; }
 .modal-topo { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.25rem; border-bottom: 1px solid var(--borda); }
 .modal-topo h2 { font-size: 1.05rem; }
