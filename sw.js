@@ -1,6 +1,6 @@
 // Service worker: deixa o app funcionando offline (PWA).
 // Estratégia: rede primeiro para arquivos do app (pega atualizações), com cache como reserva.
-const CACHE = 'zera-edital-v28';
+const CACHE = 'zera-edital-v29';
 const ARQUIVOS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/movimento.css', 'css/mov-paginas.css', 'css/mov-dados.css', 'css/tour.css',
   'js/app.js', 'js/store.js', 'js/utils.js', 'js/selectors.js', 'js/actions.js', 'js/cycle.js',

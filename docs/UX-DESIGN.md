@@ -13,7 +13,7 @@ Os 19 princípios aplicados ao Zera Edital em 27/12/2026 ([PR #16](https://githu
 | 5 | **Efeito elástico** | Passar um pouco do ponto e voltar | Botões ao soltar, seta que abre a disciplina, avisos, pílula da sessão. Nunca nos gráficos: passar do ponto mostraria um valor falso |
 | 6 | **Limiar de Doherty** | Responder em menos de 400 ms mantém a pessoa no ritmo | Respostas a toque ficam entre 110 e 380 ms; "Lendo a planilha…" só aparece se demorar mais de 200 ms |
 | 7 | **Antecipação** | Um pequeno recuo prepara para a ação | O marcador encolhe ao apertar a outra opção; a caixa encolhe antes de marcar; o troféu agacha antes de pular |
-| 8 | **Lei de Fitts** | Alvo maior e mais perto é mais fácil de acertar | Área de clique maior que o desenho nos botões de ícone, caixas do edital e blocos do ciclo |
+| 8 | **Lei de Fitts** | Alvo maior e mais perto é mais fácil de acertar | Área de clique maior que o desenho nos botões de ícone, caixas do edital e blocos do ciclo; "Recolher" no fim de cada disciplina, sem voltar ao topo |
 | 9 | **Entrada e saída suave** | Chegar freando, partir acelerando | Janelas, menus, avisos e o relógio da sessão, tanto ao abrir quanto ao fechar; a disciplina fechada encolhe, sem sumir de uma vez |
 | 10 | **Lei de Hick** | Mais opções, mais demora para decidir | "Próximo bloco" é a ação principal do Início. No Edital, as disciplinas entram recolhidas: primeiro se escolhe a matéria, depois o assunto |
 | 11 | **Continuidade** | Mostrar para onde as coisas foram | O marcador das abas desliza até a aba aberta; a página entra pelo lado da aba; o assistente do ciclo avança e volta em lados opostos; a disciplina aberta embaixo na tela sobe suavemente até caber |
@@ -39,7 +39,7 @@ Os 19 princípios aplicados ao Zera Edital em 27/12/2026 ([PR #16](https://githu
 
 ## Regras para manter
 
-- Em animação, prefira `transform` e `opacity`. Largura, posição, sombra e desfoque pesam no celular. Exceção: a disciplina que fecha no Edital anima a altura, só da parte à vista, para a tela acompanhar.
+- Em animação, prefira `transform` e `opacity`. Largura, posição, sombra e desfoque pesam no celular. Exceção: no Edital, fechar uma disciplina e "Expandir tudo" animam a altura, só da parte à vista, para a tela acompanhar.
 - Tudo que abre com movimento também fecha com movimento: teste os dois lados.
 - Nada espera a animação terminar para funcionar.
 - O relógio da sessão redesenha só a si mesmo (`useSegundos` em `js/session.js`), nunca o app inteiro.
