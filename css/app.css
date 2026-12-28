@@ -772,6 +772,7 @@ textarea { resize: vertical; }
 .lancadas { border: 1px solid var(--borda); border-radius: var(--raio-p); margin-top: 0.9rem; }
 .subtitulo + .lancadas { margin-top: 0; }
 .lancadas-titulo { margin: 0; padding: 0.6rem 0.7rem; font-size: 0.85rem; font-weight: 600; }
+.lancadas-titulo small { display: block; margin-top: 0.15rem; font-weight: 400; }
 .lancadas ul { list-style: none; margin: 0; padding: 0; }
 .lancadas li { display: flex; align-items: center; gap: 0.7rem; padding: 0.3rem 0.4rem 0.3rem 0.7rem; border-top: 1px solid var(--borda); font-size: 0.88rem; }
 .lancadas-nome { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -891,7 +892,8 @@ textarea { resize: vertical; }
   .sem-topico { margin: 0; padding: 0.7rem 0.6rem; }
   .sessao-questoes { max-width: 100%; flex-shrink: 0; flex-wrap: wrap; row-gap: 0; } /* com números grandes, o resumo desce para a segunda linha */
 
-  .modal-aberto .toast { top: calc(env(safe-area-inset-top, 0px) + 0.75rem); bottom: auto; } /* embaixo, cobria o rodapé de uma janela alta */
+  .pilula-sessao ~ .toast { bottom: 5rem; } /* no tablet o aviso cobria o tempo da sessão minimizada */
+  .modal-aberto .toast, .com-sessao > .toast { top: calc(env(safe-area-inset-top, 0px) + 0.75rem); bottom: auto; } /* embaixo, cobria o rodapé de uma janela alta e, no modo foco, Lançar questões */
 
   .so-mouse { display: none; }
   .so-toque { display: block; }
@@ -956,6 +958,8 @@ textarea { resize: vertical; }
   .pilula-sessao ~ .toast { bottom: calc(var(--barra-h, 0px) + env(safe-area-inset-bottom, 0px) + 4.5rem); }
   /* Com um modal ou a sessão na frente, o aviso vai para o topo e não cobre os botões */
   .modal-aberto .toast, .com-sessao > .toast, .app:has(.menu-fundo) > .toast { top: calc(env(safe-area-inset-top, 0px) + 0.75rem); bottom: auto; }
+  .com-sessao > .toast { left: 4.25rem; right: 4.25rem; } /* entre Minimizar e Modo foco: quem lança e minimiza em seguida precisa do botão */
+  .modal-aberto .toast { left: 0.9rem; right: 4.25rem; } /* e sem cobrir o X da janela */
 
   /* Menus viram uma folha na parte de baixo da tela */
   .menu-fundo { display: block; position: fixed; inset: 0; z-index: 50; background: rgba(5, 5, 8, 0.6); animation: fade 0.15s ease-out; }
@@ -1098,6 +1102,8 @@ textarea { resize: vertical; }
   .sessao-questoes { padding-inline: 0.8rem; }
 }
 @media (max-width: 340px) {
+  body:not(.modal-aberto) .com-sessao > .toast-acao { flex-wrap: wrap; justify-content: flex-end; } /* entre os botões do relógio, Desfazer ao lado partia as palavras */
+  body:not(.modal-aberto) .com-sessao > .toast-acao > span { flex: 1 1 100%; padding-top: 0.4rem; }
   .sessao-controles { gap: 0.25rem; }
   .sessao-controles .btn-grande { padding-inline: 0.7rem; }
 }
@@ -1139,6 +1145,7 @@ textarea { resize: vertical; }
   .sessao:has(> .aviso-limite) .sessao-dica { display: none; } /* com o aviso, os controles não cabiam na tela */
   .modal-fundo { padding: 0.25rem; }
   .com-sessao > .toast { top: 0.5rem; bottom: auto; } /* também nos celulares com mais de 760px deitados */
+  body:not(.modal-aberto) .com-sessao > .toast { left: calc(env(safe-area-inset-left, 0px) + 0.75rem); right: auto; margin: 0; transform: none; max-width: 84dvh; } /* sobre o anel: no centro cobria Minimizar */
   .modal { max-height: calc(100dvh - 0.5rem); }
   .modal-topo { padding-top: 0.25rem; padding-bottom: 0.25rem; }
   /* Questões da sessão: com o teclado sobrava só uma linha para os campos. Com erro o título não volta, senão empurraria a mensagem */
@@ -1165,3 +1172,4 @@ textarea { resize: vertical; }
 
 /* Com uma janela aberta, o aviso com Desfazer fica em cima: embaixo ele cobriria o Salvar enquanto espera */
 @media (min-width: 761px) { .modal-aberto .toast-acao { top: 1rem; bottom: auto; } }
+@media (min-width: 761px) { .sessao-foco ~ .toast { top: 1rem; bottom: auto; } } /* no modo foco, "Lançar questões" fica onde o aviso aparece */
